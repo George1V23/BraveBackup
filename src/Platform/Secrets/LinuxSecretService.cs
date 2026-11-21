@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 
-namespace BraveBackup.Platform;
+namespace BraveBackup.Platform.Secrets;
 
 /// <summary>Lookup-only access to an existing default-collection Secret Service item on explicit invocation.</summary>
 public static class LinuxSecretService

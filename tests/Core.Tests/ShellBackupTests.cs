@@ -3,6 +3,7 @@ using UI.ViewModels;
 using BraveBackup.Platform;
 using Xunit;
 using BraveBackup.Core.Archive;
+using BraveBackup.Platform.Processes;
 
 namespace BraveBackup.Core.Tests;
 
@@ -173,7 +174,7 @@ public sealed class ShellBackupTests : IDisposable
     {
         AddData("extensions");
         using var shell = await Create();
-        shell.ExtensionBrowserState = () => BraveBackup.Platform.ProcessPresence.Stopped;
+        shell.ExtensionBrowserState = () => ProcessPresence.Stopped;
         shell.Options.EncryptBackup = false;
         shell.Installations[0].Profiles[0].IsSelected = true;
         shell.Options.Categories.Single(item => item.Id == "bookmarks").IsSelected = false;
@@ -199,10 +200,10 @@ public sealed class ShellBackupTests : IDisposable
     }
 
     [Theory]
-    [InlineData(BraveBackup.Platform.ProcessPresence.Running)]
-    [InlineData(BraveBackup.Platform.ProcessPresence.Unknown)]
+    [InlineData(ProcessPresence.Running)]
+    [InlineData(ProcessPresence.Unknown)]
     public async Task ExtensionUi_BlocksLiveOrIndeterminateBrowserWithSafeFeedback(
-        BraveBackup.Platform.ProcessPresence state)
+        ProcessPresence state)
     {
         AddData("extensions");
         using var shell = await Create();
@@ -260,7 +261,7 @@ public sealed class ShellBackupTests : IDisposable
     {
         TabManagerPlusBackupTests.PrepareProfile(_profile.ProfileDirectory);
         using var shell = await Create();
-        shell.ExtensionBrowserState = () => BraveBackup.Platform.ProcessPresence.Stopped;
+        shell.ExtensionBrowserState = () => ProcessPresence.Stopped;
         shell.Installations[0].Profiles[0].IsSelected = true;
         shell.Options.Categories.Single(item => item.Id == "bookmarks").IsSelected = false;
         shell.Options.Categories.Single(item => item.Id == "tabmanagerplus").IsSelected = true;
@@ -305,7 +306,7 @@ public sealed class ShellBackupTests : IDisposable
     {
         TabManagerPlusBackupTests.PrepareProfile(_profile.ProfileDirectory);
         using var shell = await Create();
-        shell.ExtensionBrowserState = () => BraveBackup.Platform.ProcessPresence.Stopped;
+        shell.ExtensionBrowserState = () => ProcessPresence.Stopped;
         shell.Installations[0].Profiles[0].IsSelected = true;
         shell.Options.EncryptBackup = false;
         var category = shell.Options.Categories.Single(item => item.Id == "tabmanagerplus");

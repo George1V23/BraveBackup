@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using BraveBackup.Platform;
 using Xunit;
+using BraveBackup.Platform.Recovery.Windows;
 namespace BraveBackup.Core.Tests;
 public sealed class WindowsRecoveryMetadataFormatTests
 {

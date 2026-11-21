@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using BraveBackup.Platform;
 using BraveBackup.Core.Archive;
+using BraveBackup.Platform.Files;
 
 namespace BraveBackup.Core;
 

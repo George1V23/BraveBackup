@@ -2,7 +2,7 @@ using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
-namespace BraveBackup.Platform;
+namespace BraveBackup.Platform.Recovery.Windows;
 
 /// <summary>Windows recovery metadata capture and handle-based application (native validation pending).</summary>
 public static class WindowsRecoveryMetadata

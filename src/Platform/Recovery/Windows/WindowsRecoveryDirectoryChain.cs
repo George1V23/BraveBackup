@@ -1,4 +1,4 @@
-namespace BraveBackup.Platform;
+namespace BraveBackup.Platform.Recovery.Windows;
 
 /// <summary>Retains local Windows directory ancestors to prevent cooperating path replacement through delete sharing.</summary>
 public sealed class WindowsRecoveryDirectoryChain : IDisposable

@@ -1,5 +1,7 @@
 using BraveBackup.Platform;
 using BraveBackup.Core.Portable;
+using BraveBackup.Platform.Host;
+using BraveBackup.Platform.Processes;
 
 namespace BraveBackup.Core;
 

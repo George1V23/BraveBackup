@@ -1,3 +1,4 @@
+using BraveBackup.Platform.Recovery.Linux;
 using Xunit;
 using BraveBackup.Core.Archive;
 namespace BraveBackup.Core.Tests;
@@ -48,7 +49,7 @@ public sealed class RestoreArtifactStorageTests : IDisposable
     public void ContendedLinuxRecoveryDirectoryCannotPublishOrLeaveStaging()
     {
         if (!OperatingSystem.IsLinux()) return;
-        using var owner = BraveBackup.Platform.RecoveryDirectoryIdentity.Open(_root); owner.AcquireExclusive();
+        using var owner = RecoveryDirectoryIdentity.Open(_root); owner.AcquireExclusive();
         using var output = new MemoryStream();
         using (var writer = ArchiveEncryption.CreateWriter(output, "synthetic-password")) writer.Write("fixture"u8);
         Assert.Throws<IOException>(() => RestoreArtifactStorage.Publish(Path.Combine(_root, "blocked"), output.ToArray()));

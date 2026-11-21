@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace BraveBackup.Platform;
+namespace BraveBackup.Platform.Processes;
 
 /// <summary>Distinguishes an observed match from a complete no-match scan and an indeterminate scan.</summary>
 public enum ProcessPresence

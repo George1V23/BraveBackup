@@ -3,6 +3,8 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using BraveBackup.Extensions.TabManagerPlus;
 using BraveBackup.Platform;
+using BraveBackup.Platform.Files;
+using BraveBackup.Platform.Processes;
 
 namespace BraveBackup.Core;
 

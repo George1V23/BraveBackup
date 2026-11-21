@@ -14,6 +14,7 @@ using UI;
 using UI.ViewModels;
 using UI.Views;
 using BraveBackup.Core.Archive;
+using BraveBackup.Platform.Processes;
 
 // This opt-in desktop test must never discover or unlock a real browser profile.
 if (!OperatingSystem.IsLinux())

@@ -4,6 +4,7 @@ using BraveBackup.Platform;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using BraveBackup.Platform.Host;
 
 namespace BraveBackup.Core;
 

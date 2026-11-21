@@ -2,7 +2,7 @@ using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
-namespace BraveBackup.Platform;
+namespace BraveBackup.Platform.Recovery.Linux;
 
 /// <summary>Handle-based Linux permission/mtime codec. Records owner/group without changing ownership; ACLs/xattrs and complete metadata recovery remain unsupported.</summary>
 public static class LinuxRecoveryMetadata

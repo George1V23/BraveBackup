@@ -1,7 +1,8 @@
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
+using BraveBackup.Platform.Files;
 
-namespace BraveBackup.Platform;
+namespace BraveBackup.Platform.Recovery.Linux;
 
 /// <summary>Retains a Linux directory handle and detects path replacement. It does not authorize writes or eliminate path races.</summary>
 public sealed class RecoveryDirectoryIdentity : IDisposable

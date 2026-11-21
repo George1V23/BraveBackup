@@ -2,6 +2,8 @@ using BraveBackup.Platform;
 using System.Security.Cryptography;
 using BraveBackup.Core.Archive;
 using BraveBackup.Core.Restore;
+using BraveBackup.Platform.Files;
+using BraveBackup.Platform.Recovery.Linux;
 
 namespace BraveBackup.Core;
 

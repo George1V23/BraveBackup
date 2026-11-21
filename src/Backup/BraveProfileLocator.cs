@@ -3,6 +3,7 @@ using BraveBackup.Platform;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using BraveBackup.Platform.Host;
 
 namespace BraveBackup.Core;
 

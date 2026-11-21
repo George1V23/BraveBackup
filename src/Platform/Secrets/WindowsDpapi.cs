@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 
-namespace BraveBackup.Platform;
+namespace BraveBackup.Platform.Secrets;
 
 /// <summary>Explicit current-user Windows DPAPI access. Does not read files or collect OS credentials.</summary>
 public static class WindowsDpapi

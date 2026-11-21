@@ -6,6 +6,7 @@ using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using BraveBackup.Core;
 using BraveBackup.Platform;
+using BraveBackup.Platform.Host;
 
 namespace UI.ViewModels;
 

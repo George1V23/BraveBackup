@@ -4,6 +4,7 @@ using System.Text.Json;
 using BraveBackup.Platform;
 using BraveBackup.Core.Archive;
 using BraveBackup.Core.Portable;
+using BraveBackup.Platform.Processes;
 
 namespace BraveBackup.Core;
 

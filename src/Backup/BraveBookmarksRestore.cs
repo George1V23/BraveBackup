@@ -5,6 +5,10 @@ using System.Text;
 using BraveBackup.Platform;
 using BraveBackup.Core.Archive;
 using BraveBackup.Core.Restore;
+using BraveBackup.Platform.Files;
+using BraveBackup.Platform.Processes;
+using BraveBackup.Platform.Recovery.Linux;
+using BraveBackup.Platform.Recovery.Windows;
 
 namespace BraveBackup.Core;
 

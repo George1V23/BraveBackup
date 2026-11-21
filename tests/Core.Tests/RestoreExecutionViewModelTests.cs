@@ -1,6 +1,7 @@
 using BraveBackup.Platform;
 using UI.ViewModels;
 using Xunit;
+using BraveBackup.Platform.Processes;
 
 namespace BraveBackup.Core.Tests;
 

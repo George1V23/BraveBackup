@@ -6,6 +6,7 @@ using BraveBackup.Platform;
 using BraveBackup.Core.Archive;
 using BraveBackup.Core.Archive.Formats;
 using BraveBackup.Core.Portable;
+using BraveBackup.Platform.Files;
 
 namespace BraveBackup.Core;
 
