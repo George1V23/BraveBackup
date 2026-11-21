@@ -17,7 +17,7 @@ must not change during R0–R8.
 | R5 Application project | done 2026-11-21: restore, backup and bookmark-export use cases; catalog/scope deferred to F1 |
 | R6 per-page view models and views | pending (riskiest: UI layout) |
 | R7 split archive writer/validator | done 2026-11-21 (partial by design, see below) |
-| R8 docs rewrite | pending |
+| R8 docs rewrite | done 2026-11-21: architecture.md rewritten, stale paths fixed |
 | F1–F4 | pending, each with a review checkpoint |
 
 ## Characterization tests (R1)
