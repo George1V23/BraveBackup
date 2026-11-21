@@ -50,7 +50,7 @@ binary markers and sync-area absence/emptiness. Another identity has retained st
 without installed files. The arbitrary binary markers are test files, not fabricated
 LevelDB files or evidence that a database can be reopened after restore.
 
-`tests/Core.Tests/Fixtures/Archive.v3.extensions.bravebackup` is a frozen independently
+`tests/Fixtures/Archive.v3.extensions.bravebackup` is a frozen independently
 Python-generated ZIP using the application-owned inventory schema. Its generator is
 `generate-extensions-v3-vector.py`. Adversarial tests recompute inventory hashes while
 altering structure, references or metadata so validation is not merely a checksum test.

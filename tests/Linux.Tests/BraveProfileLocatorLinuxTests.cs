@@ -2,7 +2,7 @@ using Xunit;
 using BraveBackup.Core;
 using BraveBackup.Backup.Discovery;
 
-namespace BraveBackup.Core.Tests;
+namespace BraveBackup.Linux.Tests;
 
 public class BraveProfileLocatorLinuxTests
 {

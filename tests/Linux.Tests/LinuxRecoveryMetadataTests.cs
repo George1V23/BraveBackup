@@ -1,7 +1,7 @@
 using BraveBackup.Platform;
 using Xunit;
 using BraveBackup.Platform.Recovery.Linux;
-namespace BraveBackup.Core.Tests;
+namespace BraveBackup.Linux.Tests;
 public sealed class LinuxRecoveryMetadataTests
 {
     [Theory]

@@ -61,7 +61,7 @@ reports and UI controls remain pending, as do real native authentication checks.
 ## Tests
 
 Seventeen synthetic tests compare exact bytes with independently generated Linux/Windows
-fixtures under `tests/Core.Tests/Fixtures/Passwords`, then cover quoting, CR/LF, Unicode,
+fixtures under `tests/Fixtures/Passwords`, then cover quoting, CR/LF, Unicode,
 embedded NUL, unchanged formula prefixes, five-column sorting, UTF-8 versus UTF-16 order,
 duplicates, header-only output, null usernames, ownership/disposal, redacted diagnostics,
 malformed/oversized input, row/output limits and cancellation. No real passwords or

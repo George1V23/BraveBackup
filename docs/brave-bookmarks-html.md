@@ -66,7 +66,7 @@ No browser profile is modified. No NuGet package was added. CLI JSON behavior is
 
 ## Fixtures and verification
 
-`tests/Brave.Tests/Fixtures/Bookmarks.html-export.json` and its expected HTML are synthetic,
+`tests/Fixtures/Bookmarks.html-export.json` and its expected HTML are synthetic,
 hand-authored fixtures based on the published writer, not a captured personal browser
 export. They exercise reordered roots, toolbar marking, flattening, nested folders,
 Unicode, title escaping, dates and null timestamps. Tests additionally cover quoted URLs,

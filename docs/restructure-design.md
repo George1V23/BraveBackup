@@ -134,18 +134,20 @@ and view per page, and folds `MainViewModel`'s `AppChannelItem`/`ProfileItem` in
 
 `Program.cs` keeps its current interactive behavior but uses Application services through a small composition root.
 
-### Tests
+### Tests (done in R3)
 
 | Project | Contents |
 |---|---|
-| `Core.Tests` | archive envelope/format/validation, portable formats, restore engine with synthetic ports |
-| `Backup.Tests` | absorbs `Brave.Tests` and the Brave, password, session, extension and TabManagerPlus tests now in `Core.Tests` (TabManagerPlus project tests in `Extensions/TabManagerPlus/`) |
-| `Application.Tests` | use cases and state machines (new in R5) |
-| `UI.Tests` | view-model tests now in `Core.Tests` (`Shell*`, `Restore*ViewModel`, `BackupOptions*`, `MainViewModel`, `PasswordCsvExportViewModel`) |
-| `Linux.Tests`, `Windows.Tests` | unchanged |
-| `Architecture.Tests` | dependency-rule checks now in `Core.Tests` |
+| `Core.Tests` | archive envelope/format validation, portable formats, restore engine with synthetic ports, snapshot platform tests |
+| `Backup.Tests` | former `Brave.Tests` plus the Brave, password, session, extension, TabManagerPlus (including the TabManagerPlus project's own reader tests) and archive characterization tests |
+| `UI.Tests` | view-model tests and Avalonia bootstrap (former `Shell*`, `Restore*ViewModel`, `BackupOptions*`, `MainViewModel`, `PasswordCsvExportViewModel` tests) |
+| `Architecture.Tests` | assembly dependency rules |
+| `Linux.Tests`, `Windows.Tests` | unchanged apart from namespaces |
+| `TestSupport` | non-test library for helpers shared across test projects (synthetic profile and session fixtures); no NuGet packages |
+| `Application.Tests` | added with the Application project in R5 |
 
-Fixtures move with their tests; `.gitattributes` `-text` entries move with byte-exact fixtures.
+Fixtures live once in `tests/Fixtures` and are linked into `Core.Tests`, `Backup.Tests` and `UI.Tests`, which copy them next to the
+test assembly. `.gitattributes` keeps byte-exact vectors `-text`. Linux-only fixtures stay in `tests/Linux.Tests/Fixtures`.
 
 ## Step order
 

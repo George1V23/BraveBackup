@@ -38,7 +38,7 @@ no OS calls, file writes, authentication, credential logging or save-consent sho
 
 ## Fixtures and validation
 
-`tests/Core.Tests/Fixtures/Passwords/CsvNotes.synthetic.json` independently computes its
+`tests/Fixtures/Passwords/CsvNotes.synthetic.json` independently computes its
 expected set/join result with Python: distinct nonempty strings sorted by their UTF-16BE
 encoding, then joined with LF. Values include supplementary Unicode, BMP Unicode,
 duplicates, quotes and CR/LF. All data is synthetic.

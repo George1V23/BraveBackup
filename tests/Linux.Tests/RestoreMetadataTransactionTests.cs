@@ -5,7 +5,7 @@ using BraveBackup.Platform.Files;
 using BraveBackup.Platform.Recovery.Linux;
 using BraveBackup.Backup.Restore;
 
-namespace BraveBackup.Core.Tests;
+namespace BraveBackup.Linux.Tests;
 
 /// <summary>Integrates native metadata, encrypted artifact ownership and rollback on synthetic files only.</summary>
 public sealed class RestoreMetadataTransactionTests

@@ -6,7 +6,7 @@ using BraveBackup.Core.Portable;
 using BraveBackup.Platform.Host;
 using BraveBackup.Backup.Categories.Bookmarks;
 
-namespace BraveBackup.Core.Tests;
+namespace BraveBackup.Linux.Tests;
 
 /// <summary>Checks native Linux services and linked-path export protection using temporary fixtures.</summary>
 public sealed class PlatformAndLinkedExportTests

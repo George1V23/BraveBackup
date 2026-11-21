@@ -12,13 +12,14 @@ must not change during R0–R8.
 | R0 docs (design, handoff, index, stale statuses) | done 2026-11-21 |
 | R1 characterization tests | done 2026-11-21 |
 | R2 namespaces and folders | done 2026-11-21 |
-| R3 split test projects | next |
-| R4–R8 | pending |
+| R3 split test projects | done 2026-11-21 |
+| R4 Core ports, OS restore classes to Platform | next |
+| R5–R8 | pending |
 | F1–F4 | pending, each with a review checkpoint |
 
 ## Characterization tests (R1)
 
-`tests/Core.Tests/Characterization/ArchiveCharacterizationTests.cs` writes 14 real archives from synthetic profiles
+`tests/Backup.Tests/Characterization/ArchiveCharacterizationTests.cs` writes 14 real archives from synthetic profiles
 (every format version v1–v8, plain and encrypted, all password modes) and compares a normalized description with
 approved files in `Snapshots/`: manifest, ZIP entries, report, summaries and the validator's verdict for fixed
 tampering. GUIDs, timestamps, archive size and the temp root are replaced by placeholders. If a restructure step
@@ -31,6 +32,7 @@ changes a snapshot, that is a behavior change: stop and investigate. Only after 
   root namespace because a `SavedWindows` namespace would collide with the `SavedWindows` class.
 - UI: namespaces are `BraveBackup.UI.*` but files stay in `ViewModels/` and `Views/` until R6 splits them per page.
 - Backup's OS-specific restore classes sit in `Backup/Restore` until R4 moves them to Platform.
+- Tests: `TestSupport` (shared synthetic-profile helpers) was added; fixtures moved to `tests/Fixtures`; the manual smoke runner reads them from there.
 - `architecture.md` still describes the old namespaces; it is rewritten in R8.
 
 ## Baseline
@@ -38,6 +40,7 @@ changes a snapshot, that is a behavior change: stop and investigate. Only after 
 2026-11-21, before restructuring: `dotnet test BraveBackup.slnx` → 1,127 passed, 11 skipped
 (Core 1,013; Brave 48; Linux 52 + 4 skipped; Windows 14 + 7 skipped).
 After R1: 1,141 passed, 11 skipped (Core 1,027).
+After R3 the same 1,141 passed / 11 skipped are spread over: Core 122, Backup 790, UI 162, Architecture 1, Linux 52 (+4 skipped), Windows 14 (+7 skipped).
 
 ## Open questions for the user
 

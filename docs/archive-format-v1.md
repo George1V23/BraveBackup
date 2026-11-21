@@ -125,7 +125,7 @@ The Linux desktop fixture also invoked the actual Create Backup and report butto
 verified the encrypted output, and checked that its source file remained unchanged.
 [Completion screenshot](screenshots/archive-completion.png) uses synthetic browser data.
 Fixture generation is documented in
-`tests/Core.Tests/Fixtures/generate-archive-vectors.py`; fixed salts/nonces are test-only.
+`tests/Fixtures/generate-archive-vectors.py`; fixed salts/nonces are test-only.
 
 Native Windows ACL/desktop/runtime validation and independent cryptographic review remain
 release checks. Restore, Import, other data categories and Merge/Sync still need their

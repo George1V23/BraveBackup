@@ -1,6 +1,6 @@
 using Xunit;
 using BraveBackup.Backup.Restore;
-namespace BraveBackup.Core.Tests;
+namespace BraveBackup.Linux.Tests;
 public sealed class LinuxRestoreTargetLeaseTests
 {
     [Fact]

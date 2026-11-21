@@ -4,7 +4,7 @@ using BraveBackup.Platform;
 using Xunit;
 using BraveBackup.Platform.Secrets;
 
-namespace BraveBackup.Core.Tests;
+namespace BraveBackup.Linux.Tests;
 
 /// <summary>Native calls run only under the isolated synthetic D-Bus fixture launcher.</summary>
 public sealed class LinuxSecretServiceTests

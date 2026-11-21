@@ -2,7 +2,7 @@ using BraveBackup.Platform;
 using Xunit;
 using BraveBackup.Platform.Host;
 
-namespace BraveBackup.Core.Tests;
+namespace BraveBackup.Windows.Tests;
 
 /// <summary>Validates native Windows environment/registry services when run on Windows.</summary>
 public sealed class HostEnvironmentWindowsTests

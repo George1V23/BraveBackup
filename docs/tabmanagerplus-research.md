@@ -70,7 +70,7 @@ alternative has not been selected.
 
 ## Independent fixtures and verification
 
-`tests/Core.Tests/Fixtures/TabManagerPlus/generate-storage.cpp` uses the pinned upstream
+`tests/Fixtures/TabManagerPlus/generate-storage.cpp` uses the pinned upstream
 LevelDB implementation (not application parsing code). It creates three small synthetic
 databases under `storage/`, verifies their final results through upstream DB::Get,
 and preserves CURRENT, MANIFEST, SSTable and WAL bytes. Diagnostic LOG/LOCK files are
@@ -95,7 +95,7 @@ Regenerate using the pinned source with Snappy development headers/library avail
 cmake -S /path/to/pinned-leveldb -B /tmp/tmp-leveldb-build \
   -DLEVELDB_BUILD_TESTS=OFF -DLEVELDB_BUILD_BENCHMARKS=OFF -DCMAKE_BUILD_TYPE=Release
 cmake --build /tmp/tmp-leveldb-build -j 4
-g++ -std=c++17 tests/Core.Tests/Fixtures/TabManagerPlus/generate-storage.cpp \
+g++ -std=c++17 tests/Fixtures/TabManagerPlus/generate-storage.cpp \
   -I/path/to/pinned-leveldb/include /tmp/tmp-leveldb-build/libleveldb.a \
   -lsnappy -lpthread -o /tmp/tmp-generate-storage
 /tmp/tmp-generate-storage /tmp/tmp-new-storage-fixtures

@@ -1,7 +1,7 @@
 using BraveBackup.Platform;
 using Xunit;
 using BraveBackup.Platform.Recovery.Linux;
-namespace BraveBackup.Core.Tests;
+namespace BraveBackup.Linux.Tests;
 public sealed class RecoveryDirectoryIdentityTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "RecoveryIdentity_" + Guid.NewGuid().ToString("N"));

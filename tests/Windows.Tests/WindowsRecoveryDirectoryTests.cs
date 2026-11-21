@@ -1,7 +1,7 @@
 using BraveBackup.Platform;
 using Xunit;
 using BraveBackup.Platform.Recovery.Windows;
-namespace BraveBackup.Core.Tests;
+namespace BraveBackup.Windows.Tests;
 public sealed class WindowsRecoveryDirectoryTests
 {
     [WindowsOnlyFact]

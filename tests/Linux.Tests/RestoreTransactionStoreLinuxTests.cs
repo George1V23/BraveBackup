@@ -6,7 +6,7 @@ using BraveBackup.Platform.Recovery.Linux;
 using BraveBackup.Backup.Discovery;
 using BraveBackup.Backup.Restore;
 
-namespace BraveBackup.Core.Tests;
+namespace BraveBackup.Linux.Tests;
 
 /// <summary>Runs the production Linux store through the transaction engine on synthetic directories only.</summary>
 public sealed class RestoreTransactionStoreLinuxTests : IDisposable
