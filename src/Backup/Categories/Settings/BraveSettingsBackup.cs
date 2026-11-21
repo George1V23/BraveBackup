@@ -5,6 +5,7 @@ using BraveBackup.Core.Archive;
 using BraveBackup.Core.Portable;
 using BraveBackup.Backup.Archive;
 using BraveBackup.Backup.Categories.Extensions;
+using BraveBackup.Backup.Discovery;
 using BraveBackup.Backup.Categories.Sessions;
 using BraveBackup.Backup.Categories.TabManagerPlus;
 
@@ -159,6 +160,32 @@ public static class BraveSettingsBackup
         }
 
         return manifest;
+    }
+
+    /// <summary>Captures the allowlisted settings of one profile and writes them as its settings category.</summary>
+    /// <param name="prefix">Category directory in the archive, ending in <c>/</c>.</param>
+    internal static ArchiveCategory CaptureCategory(BraveProfileInfo profile, string prefix, ZipArchive zip, string compression,
+        CaptureTotals totals, IProgress<BackupProgress>? progress, int done, int total, CancellationToken token)
+    {
+        progress?.Report(new BackupProgress("Reading settings", done, total));
+        var settings = Capture(profile.ProfileDirectory, token);
+        try
+        {
+            var count = ValidatePayload(settings);
+            totals.StoredSettings += count;
+            totals.AbsentSettings += 7 - count;
+            totals.SettingsCounts.Add(count);
+            totals.Expanded += settings.LongLength;
+            if (totals.Expanded > ArchiveLimits.MaxBytes - ArchiveLimits.MaxManifestBytes)
+                throw new BackupOperationException("size-limit", "Selected data exceeds the archive size limit.");
+            progress?.Report(new BackupProgress("Writing settings", done, total));
+            var file = BackupArchive.WriteFile(zip, prefix + "allowlisted-v1.json", "portable-settings", settings, compression, token);
+            return new ArchiveCategory("settings", 1, new[] { file });
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(settings);
+        }
     }
 
     /// <summary>Validates the exact approved key union/types and returns the number of stored settings values.</summary>

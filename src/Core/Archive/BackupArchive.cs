@@ -112,111 +112,14 @@ public static class BackupArchive
                         category.Files is null ||
                         !manifest.RequiredCapabilities.Contains(category.Id + "-v" + category.Version, StringComparer.Ordinal))
                         throw new InvalidDataException("Unsupported or duplicate archive category.");
-                    if (category.Id == "passwords")
+                    var prefix = $"installations/{installation.Id:D}/profiles/{profile.Id:D}/{category.Id}/";
+                    switch (category.Id)
                     {
-                        PasswordArchiveFormat.ValidateCategory(entries,
-                            $"installations/{installation.Id:D}/profiles/{profile.Id:D}/passwords/", category, token);
-                        continue;
-                    }
-
-                    if (category.Id == "tabmanagerplus")
-                    {
-                        ExtensionSavedWindowsArchiveFormat.ValidateCategory(zip, entries,
-                            $"installations/{installation.Id:D}/profiles/{profile.Id:D}/tabmanagerplus/", category,
-                            token);
-                        continue;
-                    }
-
-                    if (category.Id == "sessions")
-                    {
-                        SessionArchiveFormat.ValidateCategory(zip, entries,
-                            $"installations/{installation.Id:D}/profiles/{profile.Id:D}/sessions/", category, token);
-                        continue;
-                    }
-
-                    if (category.Id == "extensions")
-                    {
-                        ExtensionSnapshotFormat.ValidateCategory(zip, entries,
-                            $"installations/{installation.Id:D}/profiles/{profile.Id:D}/extensions/", category, token);
-                        continue;
-                    }
-
-                    var settings = category.Id == "settings";
-                    if (category.Files.Length != (settings ? 1 : 2))
-                        throw new InvalidDataException("Invalid category payload count.");
-                    var roles = new HashSet<string>(StringComparer.Ordinal);
-                    foreach (var file in category.Files)
-                    {
-                        token.ThrowIfCancellationRequested();
-                        if (file is null || !roles.Add(file.Role) || (settings
-                                ? file.Role != "portable-settings"
-                                : file.Role is not ("native-source" or "portable-v1")))
-                            throw new InvalidDataException("Invalid category payload role.");
-                        var name = settings ? "allowlisted-v1.json" :
-                            file.Role == "native-source" ? "source.json" : "portable-v1.json";
-                        var expected =
-                            $"installations/{installation.Id:D}/profiles/{profile.Id:D}/{category.Id}/{name}";
-                        if (file.Path != expected || file.Length < 0 || file.Length >
-                            (settings ? ArchiveLimits.MaxSettingsBytes : ArchiveLimits.MaxBookmarkBytes) ||
-                            file.Sha256 is null || file.Sha256.Length != 64 ||
-                            file.Sha256.Any(character =>
-                                character is not (>= '0' and <= '9') and not (>= 'a' and <= 'f')) ||
-                            !entries.Remove(expected, out var entry) || entry.Length != file.Length)
-                            throw new InvalidDataException("Missing or invalid payload metadata.");
-                        using var stream = entry.Open();
-                        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-                        var buffer = new byte[64 * 1024];
-                        long read = 0;
-                        try
-                        {
-                            int count;
-                            while ((count = stream.Read(buffer)) != 0)
-                            {
-                                token.ThrowIfCancellationRequested();
-                                read += count;
-                                if (read > file.Length)
-                                    throw new InvalidDataException("Payload exceeds declared length.");
-                                hash.AppendData(buffer, 0, count);
-                            }
-
-                            if (read != file.Length || Convert.ToHexStringLower(hash.GetHashAndReset()) != file.Sha256)
-                                throw new InvalidDataException("Payload integrity check failed.");
-                        }
-                        finally
-                        {
-                            CryptographicOperations.ZeroMemory(buffer);
-                        }
-
-                        // Parse only after length/hash verification. Allocation is bounded by the category limit.
-                        using var jsonStream = entry.Open();
-                        var jsonBytes = ReadBounded(jsonStream, checked((int)file.Length), token);
-                        try
-                        {
-                            var jsonContent = jsonBytes.AsMemory();
-                            if (jsonContent.Span.StartsWith(new byte[] { 0xEF, 0xBB, 0xBF }))
-                                jsonContent = jsonContent[3..];
-                            using var payloadJson = JsonDocument.Parse(jsonContent);
-                            if (payloadJson.RootElement.ValueKind != JsonValueKind.Object)
-                                throw new InvalidDataException("Invalid JSON payload.");
-                            if (file.Role == "portable-settings")
-                            {
-                                RejectDuplicateProperties(payloadJson.RootElement);
-                                PortableSettings.Parse(payloadJson.RootElement);
-                            }
-
-                            if (file.Role == "portable-v1")
-                            {
-                                var model = payloadJson.Deserialize<BackupModel>(new JsonSerializerOptions
-                                    { RespectRequiredConstructorParameters = true });
-                                if (model is null || model.SchemaVersion != 1 || model.Bookmarks is null)
-                                    throw new InvalidDataException("Unsupported portable bookmark payload.");
-                                foreach (var bookmark in model.Bookmarks) ValidateBookmark(bookmark);
-                            }
-                        }
-                        finally
-                        {
-                            CryptographicOperations.ZeroMemory(jsonBytes);
-                        }
+                        case "passwords": PasswordArchiveFormat.ValidateCategory(entries, prefix, category, token); break;
+                        case "tabmanagerplus": ExtensionSavedWindowsArchiveFormat.ValidateCategory(zip, entries, prefix, category, token); break;
+                        case "sessions": SessionArchiveFormat.ValidateCategory(zip, entries, prefix, category, token); break;
+                        case "extensions": ExtensionSnapshotFormat.ValidateCategory(zip, entries, prefix, category, token); break;
+                        default: PortableJsonArchiveFormat.ValidateCategory(entries, prefix, category, token); break;
                     }
                 }
             }
@@ -226,14 +129,19 @@ public static class BackupArchive
         return manifest;
     }
 
-    private static void ValidateBookmark(BackupBookmark item)
+    /// <summary>
+    /// Version 1 is bookmarks only and version 2 is settings alone or with bookmarks. Versions 3–8 require the capability that
+    /// the version introduced (extensions, sessions, TabManagerPlus, then passwords v1/v2/v3 for 6/7/8) and allow any subset of the
+    /// earlier ones, always in canonical order.
+    /// </summary>
+    private static bool CapabilitiesMatch(int version, string[] capabilities)
     {
-        if (item is null || item.Name is null || item.Children is null ||
-            item.Type is not (BackupBookmarkType.Folder or BackupBookmarkType.Url) ||
-            (item.Type == BackupBookmarkType.Url && (item.Url is null || item.Children.Count != 0)) ||
-            (item.Type == BackupBookmarkType.Folder && item.Url is not null))
-            throw new InvalidDataException("Invalid portable bookmark tree.");
-        foreach (var child in item.Children) ValidateBookmark(child);
+        if (version == 1) return capabilities.SequenceEqual(["bookmarks-v1"]);
+        if (version == 2) return capabilities.SequenceEqual(["settings-v1"]) || capabilities.SequenceEqual(["bookmarks-v1", "settings-v1"]);
+        var passwords = version switch { 6 => "passwords-v1", 7 => "passwords-v2", _ => "passwords-v3" };
+        string[] order = ["bookmarks-v1", "settings-v1", "extensions-v1", "sessions-v1", "tabmanagerplus-v1", passwords];
+        var allowed = order[..Math.Min(version, 6)];
+        return capabilities.Contains(allowed[^1]) && capabilities.SequenceEqual(allowed.Where(capabilities.Contains));
     }
 
     private static void ValidateManifest(ArchiveManifest manifest)
@@ -242,50 +150,13 @@ public static class BackupArchive
             manifest.ArchiveId == Guid.Empty ||
             manifest.CreatedUtc == default || manifest.CreatedUtc.Offset != TimeSpan.Zero ||
             string.IsNullOrEmpty(manifest.ApplicationVersion) || manifest.RequiredCapabilities is null ||
-            !(manifest.FormatVersion == 1
-                ? manifest.RequiredCapabilities.SequenceEqual(new[] { "bookmarks-v1" })
-                : manifest.FormatVersion == 2
-                    ? manifest.RequiredCapabilities.SequenceEqual(new[] { "settings-v1" }) ||
-                      manifest.RequiredCapabilities.SequenceEqual(new[] { "bookmarks-v1", "settings-v1" })
-                    : manifest.FormatVersion == 3
-                        ? manifest.RequiredCapabilities.Contains("extensions-v1") &&
-                          manifest.RequiredCapabilities.SequenceEqual(
-                              new[] { "bookmarks-v1", "settings-v1", "extensions-v1" }.Where(manifest
-                                  .RequiredCapabilities.Contains))
-                        : manifest.FormatVersion == 4
-                            ? manifest.RequiredCapabilities.Contains("sessions-v1") &&
-                              manifest.RequiredCapabilities.SequenceEqual(
-                                  new[] { "bookmarks-v1", "settings-v1", "extensions-v1", "sessions-v1" }.Where(
-                                      manifest.RequiredCapabilities.Contains))
-                            : manifest.FormatVersion == 5
-                            ? manifest.RequiredCapabilities.Contains("tabmanagerplus-v1") &&
-                              manifest.RequiredCapabilities.SequenceEqual(
-                                  new[]
-                                      {
-                                          "bookmarks-v1", "settings-v1", "extensions-v1", "sessions-v1",
-                                          "tabmanagerplus-v1"
-                                      }
-                                      .Where(manifest.RequiredCapabilities.Contains))
-                            : manifest.FormatVersion == 6
-                            ? manifest.RequiredCapabilities.Contains("passwords-v1") &&
-                              manifest.RequiredCapabilities.SequenceEqual(
-                                  new[] { "bookmarks-v1", "settings-v1", "extensions-v1", "sessions-v1", "tabmanagerplus-v1", "passwords-v1" }
-                                      .Where(manifest.RequiredCapabilities.Contains))
-                            : manifest.FormatVersion == 7
-                            ? manifest.RequiredCapabilities.Contains("passwords-v2") &&
-                              manifest.RequiredCapabilities.SequenceEqual(
-                                  new[] { "bookmarks-v1", "settings-v1", "extensions-v1", "sessions-v1", "tabmanagerplus-v1", "passwords-v2" }
-                                      .Where(manifest.RequiredCapabilities.Contains))
-                            : manifest.RequiredCapabilities.Contains("passwords-v3") &&
-                              manifest.RequiredCapabilities.SequenceEqual(
-                                  new[] { "bookmarks-v1", "settings-v1", "extensions-v1", "sessions-v1", "tabmanagerplus-v1", "passwords-v3" }
-                                      .Where(manifest.RequiredCapabilities.Contains))) ||
+            !CapabilitiesMatch(manifest.FormatVersion, manifest.RequiredCapabilities) ||
             manifest.Installations is null || manifest.Installations.Length == 0)
             throw new InvalidDataException("Unsupported or invalid archive manifest.");
         Compression(manifest.Compression);
     }
 
-    private static void RejectDuplicateProperties(JsonElement element)
+    internal static void RejectDuplicateProperties(JsonElement element)
     {
         if (element.ValueKind == JsonValueKind.Object)
         {
@@ -301,7 +172,7 @@ public static class BackupArchive
                 RejectDuplicateProperties(item);
     }
 
-    private static byte[] ReadBounded(Stream stream, int length, CancellationToken token)
+    internal static byte[] ReadBounded(Stream stream, int length, CancellationToken token)
     {
         var bytes = new byte[length];
         for (var offset = 0; offset < length;)
