@@ -1,3 +1,4 @@
+using BraveBackup.Application.Restore;
 using BraveBackup.Platform;
 using BraveBackup.UI.ViewModels;
 using Xunit;

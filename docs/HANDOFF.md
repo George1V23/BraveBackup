@@ -14,7 +14,7 @@ must not change during R0–R8.
 | R2 namespaces and folders | done 2026-11-21 |
 | R3 split test projects | done 2026-11-21 |
 | R4 Core ports, OS restore classes to Platform | done 2026-11-21 |
-| R5 Application project | next |
+| R5 Application project | in progress: project + restore flow done (RestoreOperation); backup, export, catalog and CLI pending |
 | R6–R8 | pending |
 | F1–F4 | pending, each with a review checkpoint |
 
@@ -42,6 +42,7 @@ changes a snapshot, that is a behavior change: stop and investigate. Only after 
 2026-11-21, before restructuring: `dotnet test BraveBackup.slnx` → 1,127 passed, 11 skipped
 (Core 1,013; Brave 48; Linux 52 + 4 skipped; Windows 14 + 7 skipped).
 After R1: 1,141 passed, 11 skipped (Core 1,027).
+After R5a: 1,155 passed, 11 skipped (adds 9 Application, 1 Architecture, 4 RecoveryPlatform tests).
 After R3 the same 1,141 passed / 11 skipped are spread over: Core 122, Backup 790, UI 162, Architecture 1, Linux 52 (+4 skipped), Windows 14 (+7 skipped).
 
 ## Open questions for the user

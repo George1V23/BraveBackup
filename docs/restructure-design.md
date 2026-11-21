@@ -166,6 +166,24 @@ Core owns the interfaces; Platform implements them; Backup supplies the Brave-sp
 (bounded encrypted artifact I/O) moved to Platform with the OS classes. Platform now references Core (never Backup or UI);
 `Architecture.Tests` enforces this and that Core references neither Platform, Backup nor UI.
 
+## Application layer (R5, in progress)
+
+`src/Application` (`BraveBackup.Application.*`) holds the use cases that both front ends share. It references Backup only and contains no
+UI framework types (`Architecture.Tests` checks this). The UI and CLI reference Application; the UI still uses Backup's *model* types
+(`BraveAppInfo`, `BraveProfileInfo`) directly, but orchestration moves behind Application one use case at a time.
+
+| Use case | State |
+|---|---|
+| Restore flow: `RestoreOperation` (review → confirm → run → pause/resume → rollback → report), `RestorePhase`, `RestorePlannedItem`, `RestoreChecklistEntry`, `RestoreSessionFactory` | done |
+| Backup orchestration (from `ShellViewModel.Backup`) and its consent callbacks | pending |
+| Export orchestration (from `MainViewModel`, `PasswordCsvExportViewModel`) | pending |
+| Installation catalog and operation scope | pending |
+
+`RestoreOperation` raises `Changed` after every state change; `RestoreExecutionViewModel` mirrors its state into bindable properties,
+gates commands on the planning/safety models, and supplies the UI-thread dispatcher (`post`), the session factory and the pickers.
+Engine progress arrives on the engine thread and is marshalled through the injected `post`. `Application.Tests` drives the operation
+against synthetic archives with the real engine; `UI.Tests` keep covering the view model on top of it.
+
 ## Step order
 
 | Step | Change | Safety net |

@@ -24,6 +24,12 @@ Targets:
 - Windows 10/11
 - Linux
 
+Layers (dependencies point downward, see `docs/restructure-design.md`):
+
+- UI and CLI use the Application project; Application uses Backup; Backup uses Platform, TabManagerPlus and Core; Platform uses Core.
+- The Application project coordinates use cases (backup, export, restore, later import and merge) for both front ends.
+  It contains no UI types, OS APIs or Brave file formats.
+
 Rules:
 
 1. Must be platform-independent with no Windows/Linux APIs in Core project.
