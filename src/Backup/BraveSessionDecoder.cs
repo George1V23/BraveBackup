@@ -2,6 +2,8 @@ using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
 using BraveBackup.Core;
+using BraveBackup.Core.Archive;
+using BraveBackup.Core.Portable;
 
 namespace BraveBackup.Core;
 

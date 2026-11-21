@@ -1,6 +1,8 @@
 using System.Buffers.Binary;
 using System.Text;
 using Xunit;
+using BraveBackup.Core.Portable;
+using BraveBackup.Core.Security;
 
 namespace BraveBackup.Core.Tests;
 

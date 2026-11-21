@@ -3,6 +3,7 @@ using Avalonia.Platform.Storage;
 using BraveBackup.Core;
 using UI.ViewModels;
 using Xunit;
+using BraveBackup.Core.Portable;
 
 namespace BraveBackup.Core.Tests;
 

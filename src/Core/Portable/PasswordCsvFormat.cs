@@ -1,7 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
+using BraveBackup.Core.Security;
 
-namespace BraveBackup.Core;
+namespace BraveBackup.Core.Portable;
 
 /// <summary>Explicit target-platform CSV record separators. Embedded field newlines are preserved.</summary>
 public enum PasswordCsvLineEnding { LinuxLf = 0, WindowsCrLf = 1 }

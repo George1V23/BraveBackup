@@ -1,8 +1,9 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
+using BraveBackup.Core.Security;
 
-namespace BraveBackup.Core;
+namespace BraveBackup.Core.Portable;
 
 /// <summary>Bounded version-1 portable password payload. Bytes are plaintext until an archive encrypts them.</summary>
 public static class PasswordPayloadFormat

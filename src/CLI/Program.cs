@@ -1,5 +1,6 @@
 using System.Text;
 using BraveBackup.Core;
+using BraveBackup.Core.Portable;
 
 Console.OutputEncoding = Encoding.UTF8;
 

@@ -8,6 +8,8 @@ using BraveBackup.Core;
 using BraveBackup.Extensions.TabManagerPlus;
 using BraveBackup.Platform;
 using Xunit;
+using BraveBackup.Core.Archive;
+using BraveBackup.Core.Portable;
 
 namespace BraveBackup.Core.Tests.Characterization;
 

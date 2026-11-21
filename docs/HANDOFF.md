@@ -11,7 +11,7 @@ must not change during R0–R8.
 |---|---|
 | R0 docs (design, handoff, index, stale statuses) | done 2026-11-21 |
 | R1 characterization tests | done 2026-11-21 |
-| R2 namespaces and folders | next |
+| R2 namespaces and folders | in progress: Core done; Platform, Backup, TabManagerPlus, UI/CLI next |
 | R3–R8 | pending |
 | F1–F4 | pending, each with a review checkpoint |
 

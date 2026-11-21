@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace BraveBackup.Core;
+namespace BraveBackup.Core.Portable;
 
 /// <summary>Checks bounded five-column password CSV bytes without materializing credential strings.</summary>
 public static class PasswordCsvValidation

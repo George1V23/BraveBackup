@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 
-namespace BraveBackup.Core;
+namespace BraveBackup.Core.Security;
 
 /// <summary>Owns a serialized sensitive binary payload; no encryption or save authorization is implied.</summary>
 public sealed class SensitiveBytes : IDisposable

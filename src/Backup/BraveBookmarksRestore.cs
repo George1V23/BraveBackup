@@ -3,6 +3,8 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using BraveBackup.Platform;
+using BraveBackup.Core.Archive;
+using BraveBackup.Core.Restore;
 
 namespace BraveBackup.Core;
 

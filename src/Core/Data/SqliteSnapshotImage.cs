@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 
-namespace BraveBackup.Core;
+namespace BraveBackup.Core.Data;
 
 /// <summary>
 /// Builds an owned SQLite image from already stable captured bytes using the documented

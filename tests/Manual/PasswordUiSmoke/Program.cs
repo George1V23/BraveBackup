@@ -13,6 +13,7 @@ using Microsoft.Data.Sqlite;
 using UI;
 using UI.ViewModels;
 using UI.Views;
+using BraveBackup.Core.Archive;
 
 // This opt-in desktop test must never discover or unlock a real browser profile.
 if (!OperatingSystem.IsLinux())

@@ -1,5 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Xunit;
+using BraveBackup.Core.Portable;
+using BraveBackup.Core.Security;
 
 namespace BraveBackup.Core.Tests;
 

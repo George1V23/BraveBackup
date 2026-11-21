@@ -1,3 +1,5 @@
+using BraveBackup.Core.Restore;
+
 namespace BraveBackup.Core;
 
 /// <summary>Owned expected-state checkpoint, separate from immutable original safety state. Target changes occur only through the explicit <see cref="Publish"/> call.</summary>

@@ -1,4 +1,6 @@
-namespace BraveBackup.Core;
+using BraveBackup.Core.Security;
+
+namespace BraveBackup.Core.Portable;
 
 /// <summary>Locally captured store identity, without a machine path or OS key.</summary>
 public enum PortablePasswordStoreKind { Profile = 0, Account = 1 }

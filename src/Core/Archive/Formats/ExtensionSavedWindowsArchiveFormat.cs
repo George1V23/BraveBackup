@@ -1,8 +1,10 @@
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
+using BraveBackup.Core.Archive;
+using BraveBackup.Core.Portable;
 
-namespace BraveBackup.Core;
+namespace BraveBackup.Core.Archive.Formats;
 
 /// <summary>Browser-independent container integrity and generic saved-window envelope validation.</summary>
 public static class ExtensionSavedWindowsArchiveFormat

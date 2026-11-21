@@ -1,8 +1,10 @@
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
+using BraveBackup.Core.Archive;
+using BraveBackup.Core.Portable;
 
-namespace BraveBackup.Core;
+namespace BraveBackup.Core.Archive.Formats;
 
 /// <summary>Validates portable session structure and optional raw payload linkage without browser-specific decoding.</summary>
 public static class SessionArchiveFormat

@@ -1,7 +1,9 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
+using BraveBackup.Core.Archive;
+using BraveBackup.Core.Security;
 
-namespace BraveBackup.Core;
+namespace BraveBackup.Core.Restore;
 
 public enum RestoreTransactionState { New, Prepared, Running, Paused, Completed, RollingBack, RolledBack, Failed, RecoveryIncomplete }
 public enum RestoreEntryState { Untouched, Intent, Applied, Recovered }

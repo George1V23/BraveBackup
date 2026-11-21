@@ -1,4 +1,4 @@
-namespace BraveBackup.Core;
+namespace BraveBackup.Core.Portable;
 
 /// <summary>
 /// Represents the root container for a BraveBackup file export.

@@ -1,3 +1,6 @@
+using BraveBackup.Core.Portable;
+using BraveBackup.Core.Security;
+
 namespace BraveBackup.Core;
 
 /// <summary>Copies a verified Brave capture into the browser-independent portable document contract.</summary>

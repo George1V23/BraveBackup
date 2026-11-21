@@ -3,6 +3,7 @@ using System.Text.Json;
 using BraveBackup.Platform;
 using Microsoft.Data.Sqlite;
 using Xunit;
+using BraveBackup.Core.Portable;
 
 namespace BraveBackup.Core.Tests;
 

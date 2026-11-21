@@ -1,6 +1,8 @@
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
+using BraveBackup.Core.Archive;
+using BraveBackup.Core.Portable;
 
 namespace BraveBackup.Core;
 

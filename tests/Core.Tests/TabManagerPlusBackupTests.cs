@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using BraveBackup.Extensions.TabManagerPlus;
 using BraveBackup.Platform;
 using Xunit;
+using BraveBackup.Core.Archive;
 
 namespace BraveBackup.Core.Tests;
 

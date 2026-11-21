@@ -1,5 +1,6 @@
 using BraveBackup.Core;
 using Xunit;
+using BraveBackup.Core.Portable;
 
 namespace BraveBackup.Core.Tests;
 

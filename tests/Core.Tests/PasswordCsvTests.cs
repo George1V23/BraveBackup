@@ -1,6 +1,8 @@
 using System.Text;
 using System.Text.Json;
 using Xunit;
+using BraveBackup.Core.Portable;
+using BraveBackup.Core.Security;
 
 namespace BraveBackup.Core.Tests;
 

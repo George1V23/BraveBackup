@@ -1,4 +1,5 @@
 using Xunit;
+using BraveBackup.Core.Restore;
 namespace BraveBackup.Core.Tests;
 public sealed class RestoreSafetyTests
 {
