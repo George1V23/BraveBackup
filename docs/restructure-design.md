@@ -175,13 +175,17 @@ UI framework types (`Architecture.Tests` checks this). The UI and CLI reference 
 | Use case | State |
 |---|---|
 | Restore flow: `RestoreOperation` (review → confirm → run → pause/resume → rollback → report), `RestorePhase`, `RestorePlannedItem`, `RestoreChecklistEntry`, `RestoreSessionFactory` | done |
-| Backup orchestration (from `ShellViewModel.Backup`) and its consent callbacks | pending |
+| Backup: `BackupOperation.RunAsync(BackupRequest, BackupConsents, progress, token)` → `BackupOutcome`; `BackupRules` (destination and category checks) | done |
 | Export orchestration (from `MainViewModel`, `PasswordCsvExportViewModel`) | pending |
 | Installation catalog and operation scope | pending |
 
 `RestoreOperation` raises `Changed` after every state change; `RestoreExecutionViewModel` mirrors its state into bindable properties,
 gates commands on the planning/safety models, and supplies the UI-thread dispatcher (`post`), the session factory and the pickers.
-Engine progress arrives on the engine thread and is marshalled through the injected `post`. `Application.Tests` drives the operation
+Engine progress arrives on the engine thread and is marshalled through the injected `post`. Backup works the same way: the view model freezes the form into an immutable `BackupRequest`, `BackupOperation` runs the archive writer
+and maps success, cancellation or an expected failure to a `BackupOutcome` with sanitized text, and the view model shows it and clears its
+secret fields. `BackupConsents` is a plain record of optional per-operation callbacks (overwrite, unencrypted extension/session/TabManagerPlus
+data, raw password preservation, CSV save); a missing callback means "declined" (and blocks CSV), exactly as before. Callbacks run on the
+archive worker, so the host dispatches its own UI. `Application.Tests` drives the operations
 against synthetic archives with the real engine; `UI.Tests` keep covering the view model on top of it.
 
 ## Step order
