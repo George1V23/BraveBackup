@@ -1,6 +1,7 @@
 using BraveBackup.Platform;
 using Xunit;
 using BraveBackup.Core.Restore;
+using BraveBackup.Platform.Processes;
 namespace BraveBackup.Core.Tests;
 
 /// <summary>Platform-neutral store behavior with fake targets and artifacts; no browser or recovery files are touched.</summary>

@@ -1,5 +1,7 @@
 using BraveBackup.Platform;
 using BraveBackup.Core.Restore;
+using BraveBackup.Platform.Files;
+using BraveBackup.Platform.Recovery.Linux;
 
 namespace BraveBackup.Core;
 

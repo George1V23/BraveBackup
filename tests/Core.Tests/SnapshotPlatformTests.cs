@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using BraveBackup.Platform;
 using Xunit;
+using BraveBackup.Platform.Files;
+using BraveBackup.Platform.Processes;
 
 namespace BraveBackup.Core.Tests;
 

@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Security.AccessControl;
 using System.Security.Principal;
 
-namespace BraveBackup.Platform;
+namespace BraveBackup.Platform.Files;
 
 /// <summary>Host-specific private file creation and destination-folder opening for local backups.</summary>
 public static class BackupFileOperations

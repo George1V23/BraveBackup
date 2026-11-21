@@ -1,7 +1,8 @@
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
+using BraveBackup.Platform.Files;
 
-namespace BraveBackup.Platform;
+namespace BraveBackup.Platform.Recovery.Windows;
 
 /// <summary>
 /// Retained Windows file-or-absence target inside an ancestor-retained directory, with guarded replace/create/delete.

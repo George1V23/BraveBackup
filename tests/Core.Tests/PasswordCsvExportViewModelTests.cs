@@ -4,6 +4,7 @@ using BraveBackup.Platform;
 using Microsoft.Data.Sqlite;
 using UI.ViewModels;
 using Xunit;
+using BraveBackup.Platform.Processes;
 
 namespace BraveBackup.Core.Tests;
 

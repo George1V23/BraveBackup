@@ -1,7 +1,8 @@
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
+using BraveBackup.Platform.Files;
 
-namespace BraveBackup.Platform;
+namespace BraveBackup.Platform.Recovery.Windows;
 
 /// <summary>Windows directory identity/rename protection primitive, not yet connected to recovery publication.</summary>
 public sealed class WindowsRecoveryDirectoryIdentity : IDisposable

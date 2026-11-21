@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using Microsoft.Win32;
 
-namespace BraveBackup.Platform;
+namespace BraveBackup.Platform.Host;
 
 /// <summary>Provides operating-system services without browser-specific paths or formats.</summary>
 public static class HostEnvironment

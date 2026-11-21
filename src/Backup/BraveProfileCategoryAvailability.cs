@@ -1,5 +1,6 @@
 using BraveBackup.Extensions.TabManagerPlus;
 using BraveBackup.Platform;
+using BraveBackup.Platform.Files;
 
 namespace BraveBackup.Core;
 

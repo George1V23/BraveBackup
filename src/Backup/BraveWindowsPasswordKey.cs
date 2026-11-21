@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using BraveBackup.Platform;
+using BraveBackup.Platform.Secrets;
 
 namespace BraveBackup.Core;
 

@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using Microsoft.Data.Sqlite;
 
-namespace BraveBackup.Platform;
+namespace BraveBackup.Platform.Sqlite;
 
 /// <summary>
 /// Owns a read-only native SQLite database backed by a private memory copy, never a source

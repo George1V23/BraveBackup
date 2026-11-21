@@ -8,6 +8,7 @@ using Xunit;
 using BraveBackup.Core.Archive;
 using BraveBackup.Core.Archive.Formats;
 using BraveBackup.Core.Portable;
+using BraveBackup.Platform.Processes;
 
 namespace BraveBackup.Core.Tests;
 

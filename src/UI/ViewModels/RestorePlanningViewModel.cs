@@ -11,6 +11,8 @@ using BraveBackup.Platform;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using BraveBackup.Core.Archive;
+using BraveBackup.Platform.Host;
+using BraveBackup.Platform.Processes;
 
 namespace UI.ViewModels;
 

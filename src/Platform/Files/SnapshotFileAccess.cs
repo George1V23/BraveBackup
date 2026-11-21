@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
-namespace BraveBackup.Platform;
+namespace BraveBackup.Platform.Files;
 
 /// <summary>Identifies filesystem objects before raw snapshot capture.</summary>
 public enum SnapshotNodeKind

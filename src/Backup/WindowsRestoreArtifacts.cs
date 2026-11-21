@@ -1,4 +1,5 @@
 using BraveBackup.Platform;
+using BraveBackup.Platform.Recovery.Windows;
 
 namespace BraveBackup.Core;
 

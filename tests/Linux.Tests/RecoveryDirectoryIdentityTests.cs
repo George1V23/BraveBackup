@@ -1,5 +1,6 @@
 using BraveBackup.Platform;
 using Xunit;
+using BraveBackup.Platform.Recovery.Linux;
 namespace BraveBackup.Core.Tests;
 public sealed class RecoveryDirectoryIdentityTests : IDisposable
 {

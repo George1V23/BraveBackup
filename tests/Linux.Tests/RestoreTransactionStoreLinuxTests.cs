@@ -1,6 +1,8 @@
 using BraveBackup.Platform;
 using Xunit;
 using BraveBackup.Core.Restore;
+using BraveBackup.Platform.Processes;
+using BraveBackup.Platform.Recovery.Linux;
 
 namespace BraveBackup.Core.Tests;
 
