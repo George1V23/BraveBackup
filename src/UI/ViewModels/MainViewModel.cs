@@ -1,3 +1,4 @@
+using BraveBackup.Application.Export;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -568,17 +569,9 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
         try
         {
-            var protectedDirectories = new List<string> { profile.ProfileDirectory };
-            foreach (var app in DetectedApps)
-                protectedDirectories.Add(app.AppInfo.UserDataDirectory);
+            var protectedDirectories = DetectedApps.Select(app => app.AppInfo.UserDataDirectory).ToList();
             if (SelectedApp != null) protectedDirectories.Add(SelectedApp.AppInfo.UserDataDirectory);
-            ExportDestinationGuard.Validate(destination, protectedDirectories);
-            var bookmarksJson = await File.ReadAllTextAsync(profile.BookmarksPath);
-            var bookmarks = BraveBookmarksParser.Parse(bookmarksJson);
-            if (format == BookmarkExportFormat.BrowserHtml)
-                await BraveBookmarksHtmlExporter.ExportToFileAsync(bookmarks, destination);
-            else
-                await BraveBookmarksExporter.ExportToFileAsync(BraveBookmarksExporter.Export(bookmarks), destination);
+            await BookmarkExport.ExportAsync(profile, destination, format, protectedDirectories);
 
             StatusMessage = $"Successfully exported bookmarks to {destination}!";
             IsStatusError = false;
