@@ -15,7 +15,7 @@ It preserves root/child order, names, URL strings and hierarchy; it intentionall
 Chromium identifiers, GUIDs and timestamps. No password, setting, extension or session
 data is stored. The schema version stays 1. There is no restore/import workflow yet.
 
-`tests/Core.Tests/Fixtures/Backup.v1.json` is the frozen canonical representation of
+`tests/Fixtures/Backup.v1.json` is the frozen canonical representation of
 `Bookmarks.sample.json`. Regression tests verify the old data can still deserialize and
 that new exports have identical JSON values and property names. Future formats must
 preserve the ability to read this version and document any version changes.

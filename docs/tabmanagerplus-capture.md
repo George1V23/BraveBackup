@@ -18,7 +18,7 @@ The bundled popup JavaScript confirms the consolidated `storage.local` sessions 
 stored version key, saved-window fields, migration and export structure researched at
 upstream revision `3937a32841441b7349673dddf0be895d67e9ef99`. Package/popup SHA256 digests
 and inspection provenance are recorded in
-`tests/Core.Tests/Fixtures/TabManagerPlus/Store7.source-evidence.json`; the complete
+`tests/Fixtures/TabManagerPlus/Store7.source-evidence.json`; the complete
 third-party package is not redistributed as an application asset or test dependency.
 
 Additional pinned

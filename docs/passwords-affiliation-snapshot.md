@@ -45,7 +45,7 @@ strings cannot be reliably erased; never log site associations. `ToString` is re
 
 The affiliation fixture generator now creates a private synthetic WAL-mode database,
 commits an update to group metadata without checkpointing it, and freezes main/WAL/SHM
-files under `tests/Core.Tests/Fixtures/Affiliations/Wal`. The connection remains open only
+files under `tests/Fixtures/Affiliations/Wal`. The connection remains open only
 during fixture generation; it never points at a real profile. WAL salts and SHM bytes
 are runtime-generated, not fixed format claims. The upstream schema/license provenance
 is unchanged.

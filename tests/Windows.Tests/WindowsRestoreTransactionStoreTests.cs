@@ -5,7 +5,7 @@ using BraveBackup.Platform.Processes;
 using BraveBackup.Platform.Recovery.Windows;
 using BraveBackup.Backup.Discovery;
 using BraveBackup.Backup.Restore;
-namespace BraveBackup.Core.Tests;
+namespace BraveBackup.Windows.Tests;
 
 /// <summary>Native Windows cases on synthetic files only. They are skipped elsewhere and have not been run on Windows yet.</summary>
 public sealed class WindowsRestoreTransactionStoreTests : IDisposable

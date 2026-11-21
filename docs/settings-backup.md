@@ -124,14 +124,14 @@ package, CLI command, password export or restore behavior was added.
 ## Research and fixtures
 
 See [the pinned research note](settings-preferences-research.md) for official source
-revisions and limitations. The source fixture `tests/Core.Tests/Fixtures/Preferences.settings.json`
+revisions and limitations. The source fixture `tests/Fixtures/Preferences.settings.json`
 is synthetic, not copied from a personal profile. It contains both approved values and
 unrelated fields to verify exclusion. The prior [proposal fixture](fixtures/Preferences.settings-proposed.json)
 is the same illustrative input. Additional malformed/absent/oversized variants are created
 by tests. The source-owned Settings payload format is specified above.
 
 `Archive.v2.settings.bravebackup` is an independent frozen Python-generated ZIP fixture;
-its generator is `tests/Core.Tests/Fixtures/generate-settings-v2-vector.py`. Existing
+its generator is `tests/Fixtures/generate-settings-v2-vector.py`. Existing
 archive-v1, schema-1 JSON and encrypted envelope fixtures were not changed.
 
 ## Validation and next checkpoint

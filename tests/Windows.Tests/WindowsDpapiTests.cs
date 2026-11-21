@@ -4,7 +4,7 @@ using BraveBackup.Platform;
 using Xunit;
 using BraveBackup.Platform.Secrets;
 
-namespace BraveBackup.Core.Tests;
+namespace BraveBackup.Windows.Tests;
 
 /// <summary>Native tests use only freshly generated synthetic bytes, never Brave or user credential stores.</summary>
 public sealed class WindowsDpapiTests

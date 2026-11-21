@@ -63,7 +63,7 @@ formatter's responsibility. Original sources must be revalidated before publicat
 
 ## Fixtures and validation
 
-`CsvProjection.synthetic.json` under `tests/Core.Tests/Fixtures/Passwords` independently
+`CsvProjection.synthetic.json` under `tests/Fixtures/Passwords` independently
 projects explicit synthetic groups in Python, deduplicates captured URLs, combines notes
 with UTF-16 ordering and sorts final CSV fields by UTF-8. It includes cross-URL grouping,
 duplicate URLs, different usernames/passwords and exact expected CSV text. The supplied

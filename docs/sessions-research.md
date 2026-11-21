@@ -62,7 +62,7 @@ restore; that stricter behavior is deliberate under the no-silent-omission requi
 
 ## Fixture provenance
 
-`tests/Core.Tests/Fixtures/Sessions/generate-v3.cpp` is an independent synthetic encoder
+`tests/Fixtures/Sessions/generate-v3.cpp` is an independent synthetic encoder
 using the inspected layouts and static ABI-size assertions. It links no Chromium library
 and calls no C# decoder. It produces the frozen SNSS-v3 framing/replay fixture, complete
 empty snapshot and malformed/unsupported variants. Synthetic page-state/referrer markers
@@ -72,9 +72,9 @@ ordering; they are not claimed to be real browser flush timestamps.
 Regenerate on the documented 64-bit little-endian host:
 
 ```sh
-g++ -std=c++17 -O2 tests/Core.Tests/Fixtures/Sessions/generate-v3.cpp -o /tmp/generate-session-fixtures
-/tmp/generate-session-fixtures tests/Core.Tests/Fixtures/Sessions
-python3 tests/Core.Tests/Fixtures/Sessions/generate-archive-v4.py
+g++ -std=c++17 -O2 tests/Fixtures/Sessions/generate-v3.cpp -o /tmp/generate-session-fixtures
+/tmp/generate-session-fixtures tests/Fixtures/Sessions
+python3 tests/Fixtures/Sessions/generate-archive-v4.py
 ```
 
 The Python generator explicitly writes expected portable windows/tabs/groups and wraps

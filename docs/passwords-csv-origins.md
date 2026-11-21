@@ -57,7 +57,7 @@ reliably erased from managed strings and must never be logged as credentials.
 
 ## Fixtures, tests and remaining work
 
-`CsvOrigins.synthetic.json` under `tests/Core.Tests/Fixtures/Passwords` records nine
+`CsvOrigins.synthetic.json` under `tests/Fixtures/Passwords` records nine
 source-derived synthetic URL/name/origin/scheme vectors. These are pinned-source fixtures,
 not results from a real Brave runtime. Thirty-seven tests check those vectors, URL byte
 preservation, safe errors, unsupported families, cancellation and limits. No real browser,

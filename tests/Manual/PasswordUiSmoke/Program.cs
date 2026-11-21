@@ -25,12 +25,12 @@ if (!OperatingSystem.IsLinux())
     throw new PlatformNotSupportedException("This smoke runner exercises the Linux provider UI.");
 var repo = Path.GetFullPath(args.Length == 1 ? args[0] : Directory.GetCurrentDirectory());
 if (!File.Exists(Path.Combine(repo, "AGENTS.md")) ||
-    !Directory.Exists(Path.Combine(repo, "tests", "Core.Tests", "Fixtures")))
+    !Directory.Exists(Path.Combine(repo, "tests", "Fixtures")))
     throw new ArgumentException("Run from the repository root or pass its absolute path.");
 var root = Path.Combine(Path.GetTempPath(), "bravebackup-password-ui-preview-" + Guid.NewGuid().ToString("N"));
 var profileDirectory = Path.Combine(root, "data", "Default");
 Directory.CreateDirectory(profileDirectory); Directory.CreateDirectory(Path.Combine(root, "output"));
-var fixtures = Path.Combine(repo, "tests", "Core.Tests", "Fixtures");
+var fixtures = Path.Combine(repo, "tests", "Fixtures");
 File.Copy(Path.Combine(fixtures, "Bookmarks.sample.json"), Path.Combine(profileDirectory, "Bookmarks"));
 var database = Path.Combine(profileDirectory, "Login Data");
 File.Copy(Path.Combine(fixtures, "Passwords", "LoginData.v43.linux.sqlite"), database);

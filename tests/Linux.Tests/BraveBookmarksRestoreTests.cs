@@ -6,7 +6,7 @@ using BraveBackup.Backup.Archive;
 using BraveBackup.Backup.Categories.Bookmarks;
 using BraveBackup.Backup.Discovery;
 
-namespace BraveBackup.Core.Tests;
+namespace BraveBackup.Linux.Tests;
 
 /// <summary>End-to-end bookmarks-only restore from a real synthetic archive into synthetic destination profiles.</summary>
 public sealed class BraveBookmarksRestoreTests : IDisposable

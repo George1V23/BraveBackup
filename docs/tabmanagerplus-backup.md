@@ -134,7 +134,7 @@ Full UI/CLI solution build succeeds with zero warnings/errors. New tests cover:
   empty/nonempty payloads and truthful UI counts.
 
 The frozen fixture and independent producer live at
-`tests/Core.Tests/Fixtures/TabManagerPlus/Archive.v5.tabmanagerplus.bravebackup` and
+`tests/Fixtures/TabManagerPlus/Archive.v5.tabmanagerplus.bravebackup` and
 `generate-archive-v5.py`. Old v1–4 fixtures remain unchanged. C++ LevelDB storage fixtures
 and official-package evidence remain separate from this application-owned ZIP fixture.
 

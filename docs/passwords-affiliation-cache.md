@@ -56,7 +56,7 @@ be reliably erased, may reveal site relationships and must not be logged. All re
 ## Fixtures, validation and remaining work
 
 The exact upstream SQL and BSD license live under
-`tests/Core.Tests/Fixtures/Affiliations`. Python SQLite generates the synthetic binary
+`tests/Fixtures/Affiliations`. Python SQLite generates the synthetic binary
 fixture. Nineteen tests cover real fixture shape, nullable metadata, PSL values, unchanged
 input, cached/missing/duplicate lookups, empty cache, unsupported schemas, corrupt/unsafe
 objects, invalid types/references, bounds, cancellation and safe diagnostics. Mutations

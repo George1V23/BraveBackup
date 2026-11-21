@@ -1,7 +1,7 @@
 using Xunit;
 using BraveBackup.Core.Restore;
 using BraveBackup.Backup.Restore;
-namespace BraveBackup.Core.Tests;
+namespace BraveBackup.Linux.Tests;
 public sealed class LinuxRestoreExpectedStateTests
 {
     [Fact]

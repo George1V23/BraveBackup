@@ -224,7 +224,7 @@ Next implementation checkpoints within the approved scope:
 
 ## Fixtures and checks performed
 
-`tests/Core.Tests/Fixtures/Passwords/` contains only synthetic data:
+`tests/Fixtures/Passwords/` contains only synthetic data:
 
 - Source-derived v43 schema with all upstream test-schema tables and no upstream sample rows;
   upstream license retained in `UPSTREAM-LICENSE.txt`.
@@ -238,7 +238,7 @@ Next implementation checkpoints within the approved scope:
   not a portable database-format guarantee.
 - Source evidence and SHA256 manifest. Fixed test keys are never production credentials.
 
-Run `python3 tests/Core.Tests/Fixtures/Passwords/verify-fixtures.py`: **6 independent
+Run `python3 tests/Fixtures/Passwords/verify-fixtures.py`: **6 independent
 research-fixture tests pass**. `generate-fixtures.py` regenerates and asserts native crypto,
 CSV and transaction results using Python SQLite/OpenSSL only; WAL salts/layout can vary
 between generations and hashes intentionally track the frozen generated artifacts.

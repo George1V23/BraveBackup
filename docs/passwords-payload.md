@@ -67,7 +67,7 @@ by the input payload limit while decoding. Failure does not return a partial doc
 
 ## Fixtures and validation
 
-`tests/Core.Tests/Fixtures/PortablePasswords/generate-fixture.py` independently implements
+`tests/Fixtures/PortablePasswords/generate-fixture.py` independently implements
 the specification with Python `struct`; `Payload.v1.synthetic.bin` contains only synthetic
 data. Regenerate with Python, then test the .NET writer's exact byte equality and reader's
 field preservation. It is evidence for this application's schema, not a browser fixture.

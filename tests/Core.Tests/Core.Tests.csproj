@@ -17,13 +17,13 @@
     </ItemGroup>
 
     <ItemGroup>
-        <ProjectReference Include="../../src/Backup/Backup.csproj"/>
-        <ProjectReference Include="../../src/Extensions/TabManagerPlus/TabManagerPlus.csproj"/>
-        <ProjectReference Include="../../src/UI/UI.csproj"/>
+        <ProjectReference Include="../../src/Core/Core.csproj"/>
+        <ProjectReference Include="../../src/Platform/Platform.csproj"/>
     </ItemGroup>
 
     <ItemGroup>
-        <None Update="Fixtures/**/*" CopyToOutputDirectory="PreserveNewest"/>
+        <!-- Shared synthetic fixtures live in tests/Fixtures and are copied next to each test assembly. -->
+        <None Include="../Fixtures/**/*" LinkBase="Fixtures" CopyToOutputDirectory="PreserveNewest"/>
     </ItemGroup>
 
 </Project>

@@ -9,7 +9,10 @@
     </Folder>
     <Folder Name="/tests/">
         <Project Path="tests\Core.Tests\Core.Tests.csproj"/>
-        <Project Path="tests\Brave.Tests\Brave.Tests.csproj"/>
+        <Project Path="tests\Backup.Tests\Backup.Tests.csproj"/>
+        <Project Path="tests\UI.Tests\UI.Tests.csproj"/>
+        <Project Path="tests\Architecture.Tests\Architecture.Tests.csproj"/>
+        <Project Path="tests\TestSupport\TestSupport.csproj"/>
         <Project Path="tests\Windows.Tests\Windows.Tests.csproj"/>
         <Project Path="tests\Linux.Tests\Linux.Tests.csproj"/>
     </Folder>
