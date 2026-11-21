@@ -169,7 +169,7 @@ Core owns the interfaces; Platform implements them; Backup supplies the Brave-sp
 ## Application layer (R5, in progress)
 
 `src/Application` (`BraveBackup.Application.*`) holds the use cases that both front ends share. It references Backup only and contains no
-UI framework types (`Architecture.Tests` checks this). The UI and CLI reference Application; the UI still uses Backup's *model* types
+UI framework types (`Architecture.Tests` checks this). The UI and CLI reference Application (the CLI's interactive menu still calls Backup services directly; new CLI commands will use the use cases); the UI still uses Backup's *model* types
 (`BraveAppInfo`, `BraveProfileInfo`) directly, but orchestration moves behind Application one use case at a time.
 
 | Use case | State |
@@ -177,7 +177,7 @@ UI framework types (`Architecture.Tests` checks this). The UI and CLI reference 
 | Restore flow: `RestoreOperation` (review → confirm → run → pause/resume → rollback → report), `RestorePhase`, `RestorePlannedItem`, `RestoreChecklistEntry`, `RestoreSessionFactory` | done |
 | Backup: `BackupOperation.RunAsync(BackupRequest, BackupConsents, progress, token)` → `BackupOutcome`; `BackupRules` (destination and category checks) | done |
 | Bookmark export: `BookmarkExport.ExportAsync` and `BookmarkExportFormat` (the password CSV export keeps its Backup-level `PasswordCsvFileExport`) | done |
-| Installation catalog and operation scope | pending |
+| Installation catalog and operation scope (`OperationScope`) | deferred to F1: no consumer exists until the global pages are built; `BraveBackupSelection` already carries installations with selected profiles |
 
 `RestoreOperation` raises `Changed` after every state change; `RestoreExecutionViewModel` mirrors its state into bindable properties,
 gates commands on the planning/safety models, and supplies the UI-thread dispatcher (`post`), the session factory and the pickers.
