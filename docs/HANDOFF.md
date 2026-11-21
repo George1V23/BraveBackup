@@ -15,7 +15,7 @@ must not change during R0–R8.
 | R3 split test projects | done 2026-11-21 |
 | R4 Core ports, OS restore classes to Platform | done 2026-11-21 |
 | R5 Application project | done 2026-11-21: restore, backup and bookmark-export use cases; catalog/scope deferred to F1 |
-| R6 per-page view models and views | pending (riskiest: UI layout) |
+| R6 per-page views | done 2026-11-21: Backup and Profiles tabs are `BackupView`/`ProfilesView` (MainWindow.axaml 594 → 238 lines); per-page view models deferred to F1, see below |
 | R7 split archive writer/validator | done 2026-11-21 (partial by design, see below) |
 | R8 docs rewrite | done 2026-11-21: architecture.md rewritten, stale paths fixed |
 | F1–F4 | pending, each with a review checkpoint |
@@ -40,6 +40,14 @@ changes a snapshot, that is a behavior change: stop and investigate. Only after 
   lifecycles (stopped-browser checks, source verification, summaries), so a common interface would only add adapters. `Run` still
   contains the profile loop and the summary text (about 200 lines); split them when a seventh category or merge needs it.
 - Safety net: the 14 R1 snapshots are byte-identical after the change.
+
+## R6 outcome
+
+The Backup and Profiles tabs moved verbatim into `BackupView` and `ProfilesView`, which bind to `ShellViewModel` through the inherited
+DataContext; Restore and Export were already views. Checked by the full suite, the native smoke runner (67 PASS, 0 FAIL) and before/after
+screenshots of the Backup and Profiles tabs: identical layout, the only differing pixels are the random `preview-<guid>` temp folder name.
+**Not done:** splitting `ShellViewModel` (+ `.Backup`) into one view model per page. About 100 tests bind to its surface, and F1 replaces the
+shell (global sidebar actions, new tab set, scope), so splitting it now would be redone. Do it as the first part of F1.
 
 ## Deviations from the design
 

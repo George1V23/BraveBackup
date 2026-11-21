@@ -198,7 +198,7 @@ against synthetic archives with the real engine; `UI.Tests` keep covering the vi
 | R3 | split test projects | test count unchanged |
 | R4 | Core ports, Platform→Core, OS restore classes into Platform (Windows compiled, not natively validated) | full suite, Linux restore tests |
 | R5 | Application project; use cases and restore state machine leave view models; UI and CLI reference Application | moved tests + new Application tests |
-| R6 | one view model and view per page, scope-aware; current tabs and Export All behave as before | UI tests, native smoke |
+| R6 | one view per page (done); one view model per page, scope-aware, moves to the start of F1 with the shell rework | UI tests, native smoke, tab screenshots |
 | R7 | archive writer and validator split per category | R1 characterization tests |
 | R8 | architecture.md and feature docs updated | — |
 | F1 | new shell: global sidebar actions, tab set, sidebar checkmarks removed, Restore destinations limited to the active installation | review checkpoint |

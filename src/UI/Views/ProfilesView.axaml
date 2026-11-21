@@ -1,0 +1,62 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:BraveBackup.UI.ViewModels"
+             xmlns:views="using:BraveBackup.UI.Views"
+             x:Class="BraveBackup.UI.Views.ProfilesView" x:DataType="vm:ShellViewModel">
+    <Grid RowDefinitions="Auto,*" Margin="0,18,0,0">
+        <StackPanel Spacing="5" Margin="0,0,0,16">
+            <TextBlock Text="Profiles" Classes="section" />
+            <TextBlock Text="Merge / Sync will be available here." Classes="muted" FontSize="12" />
+        </StackPanel>
+        <Grid Grid.Row="1" ColumnDefinitions="220,*" IsVisible="{Binding HasActiveInstallation}">
+            <ListBox ItemsSource="{Binding ActiveProfiles}" SelectedItem="{Binding FocusedProfile}"
+                     Margin="0,0,16,0">
+                <ListBox.ItemTemplate>
+                    <DataTemplate DataType="vm:ProfileSelectionViewModel">
+                        <Grid ColumnDefinitions="32,*">
+                            <ContentControl Content="{Binding Presentation}" />
+                            <TextBlock Grid.Column="1" Text="{Binding DisplayName}"
+                                       Classes="profile-name"
+                                       Classes.highlighted="{Binding Presentation.ProfileNameForeground, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                       Margin="8,0,0,0" VerticalAlignment="Center" />
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <ContentControl Grid.Column="1" Content="{Binding FocusedProfile}">
+                <ContentControl.ContentTemplate>
+                    <DataTemplate DataType="vm:ProfileSelectionViewModel">
+                        <Border Classes="card" VerticalAlignment="Top">
+                            <StackPanel Spacing="14">
+                                <ContentControl Content="{Binding Presentation}"
+                                                HorizontalAlignment="Left" />
+                                <TextBlock Text="{Binding DisplayName}" Classes="profile-name"
+                                           Classes.highlighted="{Binding Presentation.ProfileNameForeground, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                           FontSize="22" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding Installation.DisplayName}"
+                                           Foreground="#C9A6F7" />
+                                <TextBlock Text="Profile directory" Classes="muted" FontSize="12" />
+                                <SelectableTextBlock Text="{Binding ProfileInfo.ProfileDirectory}"
+                                                     TextWrapping="Wrap" />
+                                <Grid ColumnDefinitions="*,*,*">
+                                    <StackPanel>
+                                        <TextBlock Text="Bookmarks" Classes="muted" FontSize="11" />
+                                        <TextBlock Text="{Binding BookmarkCountText}" FontSize="18" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Text="Extensions" Classes="muted" FontSize="11" />
+                                        <TextBlock Text="{Binding ExtensionCountText}" FontSize="18" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="Last used" Classes="muted" FontSize="11" />
+                                        <TextBlock Text="{Binding LastUsedText}" />
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ContentControl.ContentTemplate>
+            </ContentControl>
+        </Grid>
+    </Grid>
+</UserControl>
