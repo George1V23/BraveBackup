@@ -1,7 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
+using BraveBackup.Core.Security;
 
-namespace BraveBackup.Core;
+namespace BraveBackup.Core.Restore;
 
 /// <summary>Owned original or replacement image; absence is distinct from an existing empty file.</summary>
 public sealed class RestoreFileImage : IDisposable

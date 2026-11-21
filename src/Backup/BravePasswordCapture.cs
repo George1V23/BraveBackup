@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Security.Cryptography;
 using BraveBackup.Platform;
+using BraveBackup.Core.Security;
 
 namespace BraveBackup.Core;
 

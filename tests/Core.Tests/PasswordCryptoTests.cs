@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Xunit;
+using BraveBackup.Core.Security;
 
 namespace BraveBackup.Core.Tests;
 

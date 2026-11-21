@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 
-namespace BraveBackup.Core;
+namespace BraveBackup.Core.Security;
 
 /// <summary>
 /// Owns a bounded validated UTF-8 secret without creating a managed plaintext string.

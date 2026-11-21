@@ -1,6 +1,6 @@
 using System.Buffers.Binary;
 
-namespace BraveBackup.Core;
+namespace BraveBackup.Core.Archive;
 
 /// <summary>Bounds central-directory allocation before the framework materializes untrusted ZIP entries.</summary>
 internal static class ArchiveZipGuard

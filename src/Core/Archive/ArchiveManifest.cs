@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace BraveBackup.Core;
+namespace BraveBackup.Core.Archive;
 
 /// <summary>Versioned browser-independent archive metadata; never contains passwords or absolute source paths.</summary>
 public sealed record ArchiveManifest(

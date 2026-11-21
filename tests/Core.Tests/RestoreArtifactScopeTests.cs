@@ -1,4 +1,5 @@
 using Xunit;
+using BraveBackup.Core.Archive;
 namespace BraveBackup.Core.Tests;
 public sealed class RestoreArtifactScopeTests : IDisposable
 {

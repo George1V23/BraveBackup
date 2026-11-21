@@ -1,8 +1,10 @@
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
+using BraveBackup.Core.Archive.Formats;
+using BraveBackup.Core.Portable;
 
-namespace BraveBackup.Core;
+namespace BraveBackup.Core.Archive;
 
 /// <summary>Writes and verifies archive-v1/v2/v3/v4/v5/v6/v7 ZIP content independently of any browser or UI.</summary>
 public static class BackupArchive

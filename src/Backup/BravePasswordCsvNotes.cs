@@ -1,5 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
+using BraveBackup.Core.Portable;
+using BraveBackup.Core.Security;
 
 namespace BraveBackup.Core;
 

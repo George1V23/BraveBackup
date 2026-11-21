@@ -1,6 +1,8 @@
 using System.IO.Compression;
 using System.Security.Cryptography;
 using Xunit;
+using BraveBackup.Core.Archive;
+using BraveBackup.Core.Portable;
 
 namespace BraveBackup.Core.Tests;
 

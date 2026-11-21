@@ -1,6 +1,8 @@
 using System.Text.Json;
+using BraveBackup.Core.Archive;
+using BraveBackup.Core.Archive.Formats;
 
-namespace BraveBackup.Core;
+namespace BraveBackup.Core.Portable;
 
 /// <summary>Application-owned projection of one validated last-persisted session, never a real-time browser claim.</summary>
 public sealed record PortableSession(

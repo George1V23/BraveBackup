@@ -1,5 +1,7 @@
 using BraveBackup.Platform;
 using Xunit;
+using BraveBackup.Core.Archive;
+using BraveBackup.Core.Restore;
 namespace BraveBackup.Core.Tests;
 
 public sealed class RestoreTransactionTests : IDisposable

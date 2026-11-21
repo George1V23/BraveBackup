@@ -2,7 +2,7 @@ using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace BraveBackup.Core;
+namespace BraveBackup.Core.Archive;
 
 /// <summary>Implements the documented BBKENC1 envelope without staging plaintext on disk.</summary>
 public static class ArchiveEncryption

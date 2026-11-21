@@ -1,6 +1,7 @@
 using System.Text.Json;
+using BraveBackup.Core.Archive;
 
-namespace BraveBackup.Core;
+namespace BraveBackup.Core.Portable;
 
 /// <summary>Application-owned stored preference values and explicit absent keys; not a native browser file.</summary>
 public sealed record PortableSettings(int SchemaVersion, Dictionary<string, JsonElement> Values, string[] AbsentKeys)

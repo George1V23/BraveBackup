@@ -1,8 +1,9 @@
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
+using BraveBackup.Core.Archive;
 
-namespace BraveBackup.Core;
+namespace BraveBackup.Core.Archive.Formats;
 
 /// <summary>Archive-v7 uninterpreted password-file preservation, without SQLite recovery or portability claims.</summary>
 internal static class RawPasswordArchiveFormat

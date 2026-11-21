@@ -2,8 +2,9 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using BraveBackup.Core.Archive;
 
-namespace BraveBackup.Core;
+namespace BraveBackup.Core.Archive.Formats;
 
 /// <summary>Application-owned raw extension snapshot metadata, with no installation or restore side effects.</summary>
 public sealed record ExtensionSnapshotInventory(int SchemaVersion, ExtensionSnapshotItem[] Extensions);

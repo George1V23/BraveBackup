@@ -4,6 +4,8 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using BraveBackup.Extensions.TabManagerPlus;
 using Xunit;
+using BraveBackup.Core.Archive;
+using BraveBackup.Core.Archive.Formats;
 
 namespace BraveBackup.Core.Tests;
 

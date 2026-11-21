@@ -1,7 +1,9 @@
 using System.IO.Compression;
 using System.Security.Cryptography;
+using BraveBackup.Core.Archive;
+using BraveBackup.Core.Portable;
 
-namespace BraveBackup.Core;
+namespace BraveBackup.Core.Archive.Formats;
 
 /// <summary>Validates protected v6/v7 and explicit CSV v8 password categories without extracting files.</summary>
 internal static class PasswordArchiveFormat
