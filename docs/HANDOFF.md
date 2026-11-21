@@ -10,14 +10,25 @@ must not change during R0–R8.
 | Step | State |
 |---|---|
 | R0 docs (design, handoff, index, stale statuses) | done 2026-11-21 |
-| R1 characterization tests | next |
-| R2–R8 | pending |
+| R1 characterization tests | done 2026-11-21 |
+| R2 namespaces and folders | next |
+| R3–R8 | pending |
 | F1–F4 | pending, each with a review checkpoint |
+
+## Characterization tests (R1)
+
+`tests/Core.Tests/Characterization/ArchiveCharacterizationTests.cs` writes 14 real archives from synthetic profiles
+(every format version v1–v8, plain and encrypted, all password modes) and compares a normalized description with
+approved files in `Snapshots/`: manifest, ZIP entries, report, summaries and the validator's verdict for fixed
+tampering. GUIDs, timestamps, archive size and the temp root are replaced by placeholders. If a restructure step
+changes a snapshot, that is a behavior change: stop and investigate. Only after an intended, reviewed change
+(and approval for format changes) regenerate with `BRAVEBACKUP_UPDATE_SNAPSHOTS=1`.
 
 ## Baseline
 
 2026-11-21, before restructuring: `dotnet test BraveBackup.slnx` → 1,127 passed, 11 skipped
 (Core 1,013; Brave 48; Linux 52 + 4 skipped; Windows 14 + 7 skipped).
+After R1: 1,141 passed, 11 skipped (Core 1,027).
 
 ## Open questions for the user
 

@@ -1,0 +1,249 @@
+case: v3-extensions-encrypted
+encrypted: yes
+
+## manifest
+{
+  "format": "BraveBackupArchive",
+  "formatVersion": 3,
+  "archiveId": "{guid6}",
+  "createdUtc": "{timestamp}",
+  "applicationVersion": "characterization",
+  "requiredCapabilities": [
+    "extensions-v1"
+  ],
+  "compression": "fast",
+  "installations": [
+    {
+      "id": "{guid2}",
+      "product": "Browser",
+      "channel": "Stable",
+      "browserVersion": "1.102.13",
+      "profiles": [
+        {
+          "id": "{guid3}",
+          "displayName": "Synthetic 0",
+          "directoryName": "Default",
+          "categories": [
+            {
+              "id": "extensions",
+              "version": 1,
+              "files": [
+                {
+                  "path": "installations/{guid2}/profiles/{guid3}/extensions/inventory-v1.json",
+                  "role": "extension-inventory",
+                  "length": -1,
+                  "sha256": "normalized 3b02c7d9dd767dd5ecb5f5b9df7823e6d9a6b903428eac2951806f27e38883e9"
+                },
+                {
+                  "path": "installations/{guid2}/profiles/{guid3}/extensions/data/{guid1}/package/10.0_0/manifest.json",
+                  "role": "extension-file",
+                  "length": 58,
+                  "sha256": "7bb867d24ae103cb7668c2a3f7ec67371b5e45d0e9bdfbb2a08fb8f2cebe9aa9"
+                },
+                {
+                  "path": "installations/{guid2}/profiles/{guid3}/extensions/data/{guid1}/package/10.0_0/script.js",
+                  "role": "extension-file",
+                  "length": 28,
+                  "sha256": "8ab95b9284785c5a8b861860772345aeda1d317702a318685edace4fa2b27f37"
+                },
+                {
+                  "path": "installations/{guid2}/profiles/{guid3}/extensions/data/{guid1}/package/9.0_0/manifest.json",
+                  "role": "extension-file",
+                  "length": 57,
+                  "sha256": "ac5bc8603abdd6f7b2fce31b5b27e8963c745225fa167aad9115c1b700c91ea7"
+                },
+                {
+                  "path": "installations/{guid2}/profiles/{guid3}/extensions/data/{guid1}/package/9.0_0/script.js",
+                  "role": "extension-file",
+                  "length": 28,
+                  "sha256": "8ab95b9284785c5a8b861860772345aeda1d317702a318685edace4fa2b27f37"
+                },
+                {
+                  "path": "installations/{guid2}/profiles/{guid3}/extensions/data/{guid1}/local/opaque-test.bin",
+                  "role": "extension-file",
+                  "length": 7,
+                  "sha256": "d33a469cc0d321d5e9222963a73cd706f5f2463cd7f94cfbd3efb9e908aa6f29"
+                },
+                {
+                  "path": "installations/{guid2}/profiles/{guid3}/extensions/data/cnkdjjdmfiffagllbiiilooaoofcoeff/package/7.0.0_0/manifest.json",
+                  "role": "extension-file",
+                  "length": 57,
+                  "sha256": "6300b395197303eea4da821a743dea79ddb04e2557726dc08681a9b88cafc225"
+                },
+                {
+                  "path": "installations/{guid2}/profiles/{guid3}/extensions/data/cnkdjjdmfiffagllbiiilooaoofcoeff/local/000004.log",
+                  "role": "extension-file",
+                  "length": 407,
+                  "sha256": "c0fef2af11cd3c3a7927f912456716fa3d51065fbc514afad39e8b4e2fd706ce"
+                },
+                {
+                  "path": "installations/{guid2}/profiles/{guid3}/extensions/data/cnkdjjdmfiffagllbiiilooaoofcoeff/local/000005.ldb",
+                  "role": "extension-file",
+                  "length": 978,
+                  "sha256": "33fba23477ecd6012aca108f2eb0b0392f44dc2139eae91ed293e67d59075db3"
+                },
+                {
+                  "path": "installations/{guid2}/profiles/{guid3}/extensions/data/cnkdjjdmfiffagllbiiilooaoofcoeff/local/CURRENT",
+                  "role": "extension-file",
+                  "length": 16,
+                  "sha256": "1005a525006f148c86efcbfb36c6eac091b311532448010f70f7de9a68007167"
+                },
+                {
+                  "path": "installations/{guid2}/profiles/{guid3}/extensions/data/cnkdjjdmfiffagllbiiilooaoofcoeff/local/MANIFEST-000002",
+                  "role": "extension-file",
+                  "length": 110,
+                  "sha256": "c5448168623bd97c2ac24d6da695d3918962bcd169ad7937a9437ae99d841564"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "{guid4}",
+      "product": "Browser",
+      "channel": "Stable",
+      "browserVersion": "1.102.13",
+      "profiles": [
+        {
+          "id": "{guid5}",
+          "displayName": "Synthetic 1",
+          "directoryName": "Default",
+          "categories": [
+            {
+              "id": "extensions",
+              "version": 1,
+              "files": [
+                {
+                  "path": "installations/{guid4}/profiles/{guid5}/extensions/inventory-v1.json",
+                  "role": "extension-inventory",
+                  "length": -1,
+                  "sha256": "normalized 7366d9f5fef4f2e61c6a51f75143e2b80cfb77309d65aef86c3d39d0c4af4aed"
+                },
+                {
+                  "path": "installations/{guid4}/profiles/{guid5}/extensions/data/{guid1}/package/10.0_0/manifest.json",
+                  "role": "extension-file",
+                  "length": 58,
+                  "sha256": "7bb867d24ae103cb7668c2a3f7ec67371b5e45d0e9bdfbb2a08fb8f2cebe9aa9"
+                },
+                {
+                  "path": "installations/{guid4}/profiles/{guid5}/extensions/data/{guid1}/package/10.0_0/script.js",
+                  "role": "extension-file",
+                  "length": 28,
+                  "sha256": "8ab95b9284785c5a8b861860772345aeda1d317702a318685edace4fa2b27f37"
+                },
+                {
+                  "path": "installations/{guid4}/profiles/{guid5}/extensions/data/{guid1}/package/9.0_0/manifest.json",
+                  "role": "extension-file",
+                  "length": 57,
+                  "sha256": "ac5bc8603abdd6f7b2fce31b5b27e8963c745225fa167aad9115c1b700c91ea7"
+                },
+                {
+                  "path": "installations/{guid4}/profiles/{guid5}/extensions/data/{guid1}/package/9.0_0/script.js",
+                  "role": "extension-file",
+                  "length": 28,
+                  "sha256": "8ab95b9284785c5a8b861860772345aeda1d317702a318685edace4fa2b27f37"
+                },
+                {
+                  "path": "installations/{guid4}/profiles/{guid5}/extensions/data/{guid1}/local/opaque-test.bin",
+                  "role": "extension-file",
+                  "length": 7,
+                  "sha256": "d33a469cc0d321d5e9222963a73cd706f5f2463cd7f94cfbd3efb9e908aa6f29"
+                },
+                {
+                  "path": "installations/{guid4}/profiles/{guid5}/extensions/data/cnkdjjdmfiffagllbiiilooaoofcoeff/package/7.0.0_0/manifest.json",
+                  "role": "extension-file",
+                  "length": 57,
+                  "sha256": "6300b395197303eea4da821a743dea79ddb04e2557726dc08681a9b88cafc225"
+                },
+                {
+                  "path": "installations/{guid4}/profiles/{guid5}/extensions/data/cnkdjjdmfiffagllbiiilooaoofcoeff/local/000004.log",
+                  "role": "extension-file",
+                  "length": 407,
+                  "sha256": "c0fef2af11cd3c3a7927f912456716fa3d51065fbc514afad39e8b4e2fd706ce"
+                },
+                {
+                  "path": "installations/{guid4}/profiles/{guid5}/extensions/data/cnkdjjdmfiffagllbiiilooaoofcoeff/local/000005.ldb",
+                  "role": "extension-file",
+                  "length": 978,
+                  "sha256": "33fba23477ecd6012aca108f2eb0b0392f44dc2139eae91ed293e67d59075db3"
+                },
+                {
+                  "path": "installations/{guid4}/profiles/{guid5}/extensions/data/cnkdjjdmfiffagllbiiilooaoofcoeff/local/CURRENT",
+                  "role": "extension-file",
+                  "length": 16,
+                  "sha256": "1005a525006f148c86efcbfb36c6eac091b311532448010f70f7de9a68007167"
+                },
+                {
+                  "path": "installations/{guid4}/profiles/{guid5}/extensions/data/cnkdjjdmfiffagllbiiilooaoofcoeff/local/MANIFEST-000002",
+                  "role": "extension-file",
+                  "length": 110,
+                  "sha256": "c5448168623bd97c2ac24d6da695d3918962bcd169ad7937a9437ae99d841564"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+## entries (order, name, length sha256 | normalized sha256)
+installations/{guid2}/profiles/{guid3}/extensions/data/{guid1}/package/10.0_0/manifest.json 58 7bb867d24ae103cb7668c2a3f7ec67371b5e45d0e9bdfbb2a08fb8f2cebe9aa9
+installations/{guid2}/profiles/{guid3}/extensions/data/{guid1}/package/10.0_0/script.js 28 8ab95b9284785c5a8b861860772345aeda1d317702a318685edace4fa2b27f37
+installations/{guid2}/profiles/{guid3}/extensions/data/{guid1}/package/9.0_0/manifest.json 57 ac5bc8603abdd6f7b2fce31b5b27e8963c745225fa167aad9115c1b700c91ea7
+installations/{guid2}/profiles/{guid3}/extensions/data/{guid1}/package/9.0_0/script.js 28 8ab95b9284785c5a8b861860772345aeda1d317702a318685edace4fa2b27f37
+installations/{guid2}/profiles/{guid3}/extensions/data/{guid1}/local/opaque-test.bin 7 d33a469cc0d321d5e9222963a73cd706f5f2463cd7f94cfbd3efb9e908aa6f29
+installations/{guid2}/profiles/{guid3}/extensions/data/cnkdjjdmfiffagllbiiilooaoofcoeff/package/7.0.0_0/manifest.json 57 6300b395197303eea4da821a743dea79ddb04e2557726dc08681a9b88cafc225
+installations/{guid2}/profiles/{guid3}/extensions/data/cnkdjjdmfiffagllbiiilooaoofcoeff/local/000004.log 407 c0fef2af11cd3c3a7927f912456716fa3d51065fbc514afad39e8b4e2fd706ce
+installations/{guid2}/profiles/{guid3}/extensions/data/cnkdjjdmfiffagllbiiilooaoofcoeff/local/000005.ldb 978 33fba23477ecd6012aca108f2eb0b0392f44dc2139eae91ed293e67d59075db3
+installations/{guid2}/profiles/{guid3}/extensions/data/cnkdjjdmfiffagllbiiilooaoofcoeff/local/CURRENT 16 1005a525006f148c86efcbfb36c6eac091b311532448010f70f7de9a68007167
+installations/{guid2}/profiles/{guid3}/extensions/data/cnkdjjdmfiffagllbiiilooaoofcoeff/local/MANIFEST-000002 110 c5448168623bd97c2ac24d6da695d3918962bcd169ad7937a9437ae99d841564
+installations/{guid2}/profiles/{guid3}/extensions/inventory-v1.json normalized 3b02c7d9dd767dd5ecb5f5b9df7823e6d9a6b903428eac2951806f27e38883e9
+installations/{guid4}/profiles/{guid5}/extensions/data/{guid1}/package/10.0_0/manifest.json 58 7bb867d24ae103cb7668c2a3f7ec67371b5e45d0e9bdfbb2a08fb8f2cebe9aa9
+installations/{guid4}/profiles/{guid5}/extensions/data/{guid1}/package/10.0_0/script.js 28 8ab95b9284785c5a8b861860772345aeda1d317702a318685edace4fa2b27f37
+installations/{guid4}/profiles/{guid5}/extensions/data/{guid1}/package/9.0_0/manifest.json 57 ac5bc8603abdd6f7b2fce31b5b27e8963c745225fa167aad9115c1b700c91ea7
+installations/{guid4}/profiles/{guid5}/extensions/data/{guid1}/package/9.0_0/script.js 28 8ab95b9284785c5a8b861860772345aeda1d317702a318685edace4fa2b27f37
+installations/{guid4}/profiles/{guid5}/extensions/data/{guid1}/local/opaque-test.bin 7 d33a469cc0d321d5e9222963a73cd706f5f2463cd7f94cfbd3efb9e908aa6f29
+installations/{guid4}/profiles/{guid5}/extensions/data/cnkdjjdmfiffagllbiiilooaoofcoeff/package/7.0.0_0/manifest.json 57 6300b395197303eea4da821a743dea79ddb04e2557726dc08681a9b88cafc225
+installations/{guid4}/profiles/{guid5}/extensions/data/cnkdjjdmfiffagllbiiilooaoofcoeff/local/000004.log 407 c0fef2af11cd3c3a7927f912456716fa3d51065fbc514afad39e8b4e2fd706ce
+installations/{guid4}/profiles/{guid5}/extensions/data/cnkdjjdmfiffagllbiiilooaoofcoeff/local/000005.ldb 978 33fba23477ecd6012aca108f2eb0b0392f44dc2139eae91ed293e67d59075db3
+installations/{guid4}/profiles/{guid5}/extensions/data/cnkdjjdmfiffagllbiiilooaoofcoeff/local/CURRENT 16 1005a525006f148c86efcbfb36c6eac091b311532448010f70f7de9a68007167
+installations/{guid4}/profiles/{guid5}/extensions/data/cnkdjjdmfiffagllbiiilooaoofcoeff/local/MANIFEST-000002 110 c5448168623bd97c2ac24d6da695d3918962bcd169ad7937a9437ae99d841564
+installations/{guid4}/profiles/{guid5}/extensions/inventory-v1.json normalized 7366d9f5fef4f2e61c6a51f75143e2b80cfb77309d65aef86c3d39d0c4af4aed
+manifest.json (see manifest section)
+
+## report
+Archive: {guid6}
+Started (UTC): {timestamp}
+Completed (UTC): {timestamp}
+Status: Succeeded
+Profiles: 2/2
+Categories: extensions (completed)
+Bytes: {bytes}
+Extension packages: 4; versions: 6; storage-only identities: 0
+Extension files: 20; bytes: 3492
+Supported storage areas: 4 present; 0 empty; 4 absent
+
+## summaries
+settings: 
+extensions: Extension packages: 4; versions: 6; storage-only identities: 0
+Extension files: 20; bytes: 3492
+Supported storage areas: 4 present; 0 empty; 4 absent
+sessions: 
+tabmanagerplus: 
+passwords: 
+
+## validator verdicts for tampered copies
+untouched-rebuild: accepted
+payload-byte-flipped: InvalidDataException: Extension payload integrity failure.
+payload-entry-removed: InvalidDataException: Invalid extension payload descriptor.
+unreferenced-entry-added: InvalidDataException: Undeclared archive payloads.
+format-version-incremented: InvalidDataException: Unsupported or invalid archive manifest.
+format-version-decremented: InvalidDataException: Unsupported or invalid archive manifest.
+capability-unknown-added: InvalidDataException: Unsupported or invalid archive manifest.
+capabilities-reversed: accepted
+capabilities-emptied: InvalidDataException: Unsupported or invalid archive manifest.
+wrong-password: CryptographicException: Password is incorrect or the backup is damaged.
