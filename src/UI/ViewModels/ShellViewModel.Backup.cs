@@ -4,6 +4,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
+using BraveBackup.Application.Backup;
 using BraveBackup.Core;
 using BraveBackup.Platform;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -95,9 +96,7 @@ public partial class ShellViewModel
                     ? Options.PasswordModeValidation
                 : !string.IsNullOrEmpty(PasswordCsvArchiveValidation)
                     ? PasswordCsvArchiveValidation
-                : Options.Categories.Any(item =>
-                    item.IsSelected &&
-                    item.Id is not ("bookmarks" or "settings" or "extensions" or "sessions" or "tabmanagerplus" or "passwords"))
+                : Options.Categories.Any(item => item.IsSelected && !BackupRules.IsSupportedCategory(item.Id))
                     ? "Bookmarks, Settings, Extensions, persisted Sessions and supported TabManagerPlus saved windows are available. Deselect other categories to create an archive."
                     : Options.EncryptBackup && !string.IsNullOrEmpty(Options.PasswordValidation)
                         ? Options.PasswordValidation
@@ -113,33 +112,13 @@ public partial class ShellViewModel
         : ConfirmPasswordCsvArchiveSave is null ? "A plaintext password CSV confirmation dialog is required before backup."
         : string.Empty;
 
-    private string BackupDestinationValidation
-    {
-        get
-        {
-            if (string.IsNullOrWhiteSpace(Options.BackupPath)) return "Choose a .bravebackup destination.";
-            try
-            {
-                var path = Path.GetFullPath(Options.BackupPath);
-                if (!string.Equals(Path.GetExtension(path), ".bravebackup", StringComparison.OrdinalIgnoreCase))
-                    return "Choose a destination ending in .bravebackup.";
-                return Directory.Exists(path) ? "Choose a filename, not a folder." : string.Empty;
-            }
-            catch (Exception error) when (error is ArgumentException or NotSupportedException or IOException)
-            {
-                return "Enter a valid .bravebackup destination path.";
-            }
-        }
-    }
+    private string BackupDestinationValidation => BackupRules.DestinationProblem(Options.BackupPath);
 
     private bool CanCreateBackup() => !_disposed && IsWorkspaceEnabled &&
                                       BackupInstallations.Any(item =>
                                           item.Profiles.Any(profile => profile.IsSelected)) &&
                                       Options.Categories.Any(item => item.IsSelected) &&
-                                      Options.Categories.All(item =>
-                                          !item.IsSelected ||
-                                          item.Id is "bookmarks" or "settings" or "extensions" or "sessions"
-                                              or "tabmanagerplus" or "passwords") &&
+                                      Options.Categories.All(item => !item.IsSelected || BackupRules.IsSupportedCategory(item.Id)) &&
                                       string.IsNullOrEmpty(Options.PasswordModeValidation) &&
                                       string.IsNullOrEmpty(PasswordCsvArchiveValidation) &&
                                       (!Options.EncryptBackup || string.IsNullOrEmpty(Options.PasswordValidation)) &&
@@ -165,24 +144,21 @@ public partial class ShellViewModel
         var password = Options.EncryptBackup ? Options.Password : null;
         var selectedPasswordSource = Options.SelectedPasswordSource;
         var protectPasswords = Options.ProtectPasswords;
-        var rawChoice = ConfirmRawPasswordPreservation;
-        var csvChoice = ConfirmPasswordCsvArchiveSave;
-        var passwordObserver = PasswordBrowserState;
-        var passwordUnlocker = PasswordKeyUnlocker;
-        var passwordOptions = categories.Contains("passwords") ? new PasswordBackupOptions
+        var consents = new BackupConsents
         {
-            ProtectPasswords = protectPasswords,
-            ConfirmCsvArchiveSave = csvChoice,
-            CsvLineEnding = HostEnvironment.IsWindows ? PasswordCsvLineEnding.WindowsCrLf : PasswordCsvLineEnding.LinuxLf,
-            GetProvider = (_, _) => selectedPasswordSource!.Provider,
-            ObserveBrowserState = passwordObserver,
-            Unlock = passwordUnlocker,
-            ChooseRawPreservation = rawChoice
-        } : null;
-        var compression = Options.Compression.ToLowerInvariant();
-        var roots = Installations.Select(item => item.AppInfo.UserDataDirectory).ToArray();
-        var version = typeof(ShellViewModel).Assembly.GetName().Version?.ToString() ?? "Unknown";
-        var start = DateTimeOffset.UtcNow;
+            ConfirmOverwrite = ConfirmBackupOverwrite,
+            ConfirmUnencryptedExtensionData = ConfirmUnencryptedExtensionData,
+            ConfirmUnencryptedNativeSessions = ConfirmUnencryptedNativeSessions,
+            ConfirmUnencryptedTabManagerPlus = ConfirmUnencryptedTabManagerPlus,
+            ConfirmRawPasswordPreservation = ConfirmRawPasswordPreservation,
+            ConfirmPasswordCsvArchiveSave = ConfirmPasswordCsvArchiveSave
+        };
+        var passwordChoice = categories.Contains("passwords")
+            ? new BackupPasswordChoice(protectPasswords, selectedPasswordSource!.Provider, PasswordBrowserState, PasswordKeyUnlocker)
+            : null;
+        var request = new BackupRequest(selections, categories, includeNativeSessions, destination, password,
+            Options.Compression.ToLowerInvariant(), Installations.Select(item => item.AppInfo.UserDataDirectory).ToArray(),
+            typeof(ShellViewModel).Assembly.GetName().Version?.ToString() ?? "Unknown", passwordChoice, ExtensionBrowserState);
         _backupCancellation = new CancellationTokenSource();
         var operationCancellation = _backupCancellation;
         var token = operationCancellation.Token;
@@ -200,64 +176,12 @@ public partial class ShellViewModel
         });
         try
         {
-            var result = await BraveArchiveBackup.CreateAsync(selections, categories, destination, password,
-                compression, roots, version,
-                path => ConfirmBackupOverwrite?.Invoke(path) ?? Task.FromResult(false), progress, token,
-                new ExtensionBackupOptions
-                {
-                    ObserveBrowserState = ExtensionBrowserState,
-                    ConfirmUnencryptedData = path =>
-                        ConfirmUnencryptedExtensionData?.Invoke(path) ?? Task.FromResult(false)
-                }, new SessionBackupOptions
-                {
-                    IncludeNativeFiles = includeNativeSessions,
-                    ConfirmUnencryptedNativeFiles = path =>
-                        ConfirmUnencryptedNativeSessions?.Invoke(path) ?? Task.FromResult(false)
-                }, new TabManagerPlusBackupOptions
-                {
-                    ObserveBrowserState = ExtensionBrowserState,
-                    ConfirmUnencryptedData = path =>
-                        ConfirmUnencryptedTabManagerPlus?.Invoke(path) ?? Task.FromResult(false)
-                }, passwordOptions);
+            var outcome = await BackupOperation.RunAsync(request, consents, progress, token);
             if (_disposed) return;
-            _completedBackupPath = result.Destination;
-            BackupSucceeded = true;
-            BackupMessage = $"Backup created and verified: {result.Destination} ({result.Bytes:N0} bytes)";
-            if (categories.Contains("settings"))
-                BackupMessage += "\n" + result.SettingsSummary + "\nOnly the supported stored settings are included.";
-            if (categories.Contains("extensions"))
-                BackupMessage += "\n" + result.ExtensionsSummary +
-                                 "\nRaw files were saved; extensions have not been installed or restored.";
-            if (categories.Contains("passwords")) BackupMessage += "\n" + result.PasswordsSummary;
-            if (categories.Contains("sessions")) BackupMessage += "\n" + result.SessionsSummary;
-            if (categories.Contains("tabmanagerplus")) BackupMessage += "\n" + result.TabManagerPlusSummary;
-            BackupReport = result.Report;
-        }
-        catch (OperationCanceledException)
-        {
-            if (!_disposed)
-            {
-                BackupMessage = "Backup cancelled. No new archive was published.";
-                BackupReport = FailureReport(start, "Cancelled", "cancelled",
-                    selections.Sum(item => item.Profiles.Count), categories);
-            }
-        }
-        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException
-                                          or ArgumentException or
-                                          InvalidOperationException or CryptographicException
-                                          or System.Text.Json.JsonException)
-        {
-            if (!_disposed)
-            {
-                var code = error is BackupOperationException operation ? operation.Code :
-                    error is UnauthorizedAccessException ? "access-denied" :
-                    error is CryptographicException ? "authentication-failed" : "backup-failed";
-                BackupMessage = error is BackupOperationException known
-                    ? known.Message
-                    : "Backup could not be completed. Check destination permissions, free disk space and profile availability, then try again.";
-                BackupReport = FailureReport(start, "Failed", code, selections.Sum(item => item.Profiles.Count),
-                    categories);
-            }
+            _completedBackupPath = outcome.Destination;
+            BackupSucceeded = outcome.Kind == BackupOutcomeKind.Succeeded;
+            BackupMessage = outcome.Message;
+            BackupReport = outcome.Report;
         }
         finally
         {
@@ -292,10 +216,6 @@ public partial class ShellViewModel
             BackupMessage = "The backup was saved, but its destination folder could not be opened.";
         }
     }
-
-    private static string FailureReport(DateTimeOffset start, string state, string code, int requestedProfiles,
-        string[] categories) =>
-        $"Started (UTC): {start:O}\nEnded (UTC): {DateTimeOffset.UtcNow:O}\nStatus: {state}\nError: {code}\nRequested profiles: {requestedProfiles}\nRequested categories: {string.Join(", ", categories)}\nPublished: no";
 
     partial void OnIsBackupRunningChanged(bool value)
     {
