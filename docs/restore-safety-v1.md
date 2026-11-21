@@ -1,8 +1,8 @@
 # Restore safety snapshot and journal v1
 
 This is an application-owned recovery contract, separate from `.bravebackup` versions 1–8.
-It does not change those versions or define a Brave/Chromium format. The phase-3 engine
-is not connected to profile writers or the UI; only synthetic adapters exercise writes.
+It does not change those versions or define a Brave/Chromium format. When first written the phase-3 engine
+was not connected to profile writers or the UI; it now drives [bookmarks restore](restore-bookmarks.md) on Linux.
 
 Both artifacts require the existing authenticated BBKENC1 envelope with a nonempty safety
 password supplied independently from the source archive password. No plaintext artifact

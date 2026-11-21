@@ -1,6 +1,6 @@
 # Restore execution controls (decisions applied, implemented)
 
-Status: **implemented on the `restore-transaction-integration` branch; see [Implemented](#implemented) below.** The text that follows is the original proposal. Items 1–9 and 15 of the [accepted controls](restore-ui-review.md) already
+Status: **implemented (merged); see [Implemented](#implemented) below.** The text that follows is the original proposal. Items 1–9 and 15 of the [accepted controls](restore-ui-review.md) already
 exist (file/unlock/preview, source and category selection, destination mapping, safety folder and
 passwords). This draft covers the remaining accepted behavior, items 10–14, and what changes in the existing
 controls once the bookmarks writer ([restore-bookmarks.md](restore-bookmarks.md)) exists. It adds **no

@@ -3,7 +3,8 @@
 Completed source/fixture checkpoint, 2026-11-17, under the accepted
 [seven scope decisions](passwords-backup-proposal.md). No application credential reader,
 OS unlock, Selenium session, password export, archive format or package was added here.
-Passwords remains unavailable in Create Backup. No real user credential database,
+Passwords was unavailable in Create Backup at this checkpoint (it is available now; see
+[protected backup](passwords-protected-backup.md)). No real user credential database,
 Local State key, browser profile or keyring was inspected.
 The subsequent [snapshot checkpoint](passwords-snapshot.md) implements isolated encrypted
 database capture/schema checks and documents the SQLite packages introduced there.
