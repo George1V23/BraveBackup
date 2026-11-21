@@ -1,6 +1,6 @@
 using BraveBackup.Core.Restore;
 
-namespace BraveBackup.Backup.Restore;
+namespace BraveBackup.Platform.Recovery.Linux;
 
 /// <summary>Owned expected-state checkpoint, separate from immutable original safety state. Target changes occur only through the explicit <see cref="Publish"/> call.</summary>
 public sealed class LinuxRestoreExpectedState : IRestoreTargetState

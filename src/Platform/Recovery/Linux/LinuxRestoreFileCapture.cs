@@ -5,7 +5,7 @@ using BraveBackup.Platform.Files;
 using BraveBackup.Platform.Host;
 using BraveBackup.Platform.Recovery.Linux;
 
-namespace BraveBackup.Backup.Restore;
+namespace BraveBackup.Platform.Recovery.Linux;
 
 /// <summary>Bounded read-only original-state capture for Linux file-only recovery. No destination publication is performed.</summary>
 public static class LinuxRestoreFileCapture

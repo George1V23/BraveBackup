@@ -149,6 +149,23 @@ and view per page, and folds `MainViewModel`'s `AppChannelItem`/`ProfileItem` in
 Fixtures live once in `tests/Fixtures` and are linked into `Core.Tests`, `Backup.Tests` and `UI.Tests`, which copy them next to the
 test assembly. `.gitattributes` keeps byte-exact vectors `-text`. Linux-only fixtures stay in `tests/Linux.Tests/Fixtures`.
 
+## Restore ports (implemented in R4)
+
+Core owns the interfaces; Platform implements them; Backup supplies the Brave-specific parts.
+
+| Interface (Core, `BraveBackup.Core.Restore`) | Implemented by | Purpose |
+|---|---|---|
+| `IRestoreTransactionStore` | `RestoreTransactionStore` (Backup) | the engine's storage contract |
+| `IRestoreTargetState` | `LinuxRestoreExpectedState`, `WindowsRestoreExpectedState` (Platform) | retained target file: verified read, guarded publish |
+| `IRestoreArtifacts` | `RestoreArtifactLease` (Linux), `WindowsRestoreArtifacts` (Platform) | owned encrypted safety and journal artifacts |
+| `IRestoreArtifactScope` | `RestoreArtifactScope` (Backup) | frozen artifact paths and their validation; Backup keeps it because `ExportDestinationGuard` knows Brave data markers |
+| `IRestoreSourceVerifier` | `BraveRestoreContext` (Backup) | source archive, path and browser-state checks before writes |
+
+`RecoveryPlatform` (Platform) is the only place that selects the Linux or Windows implementation (`OpenTarget`, `AcquireArtifacts`,
+`CaptureMetadata`, `CanCreateFromSibling`); Backup no longer calls `OperatingSystem.Is*` for restore. `RestoreArtifactStorage`
+(bounded encrypted artifact I/O) moved to Platform with the OS classes. Platform now references Core (never Backup or UI);
+`Architecture.Tests` enforces this and that Core references neither Platform, Backup nor UI.
+
 ## Step order
 
 | Step | Change | Safety net |

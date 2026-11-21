@@ -1,11 +1,13 @@
 using BraveBackup.Platform;
 using BraveBackup.Platform.Host;
 using BraveBackup.Backup.Export;
+using BraveBackup.Core.Restore;
+using BraveBackup.Platform.Recovery;
 
 namespace BraveBackup.Backup.Restore;
 
 /// <summary>Frozen, operation-scoped recovery paths outside browser/source data. No constructor writes occur.</summary>
-public sealed class RestoreArtifactScope
+public sealed class RestoreArtifactScope : IRestoreArtifactScope
 {
     private readonly string[] _protectedRoots;
     private readonly string _source;

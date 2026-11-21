@@ -5,7 +5,7 @@ using BraveBackup.Core.Restore;
 using BraveBackup.Platform.Files;
 using BraveBackup.Platform.Recovery.Linux;
 
-namespace BraveBackup.Backup.Restore;
+namespace BraveBackup.Platform.Recovery;
 
 /// <summary>Bounded encrypted recovery-artifact I/O; never writes browser profiles or accepts plaintext artifacts.</summary>
 public static class RestoreArtifactStorage

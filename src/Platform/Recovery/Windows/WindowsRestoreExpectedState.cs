@@ -2,7 +2,7 @@ using BraveBackup.Platform;
 using BraveBackup.Core.Restore;
 using BraveBackup.Platform.Recovery.Windows;
 
-namespace BraveBackup.Backup.Restore;
+namespace BraveBackup.Platform.Recovery.Windows;
 
 /// <summary>Windows retained target state (file or absence) with guarded publication. Not natively validated.</summary>
 /// <remarks>
