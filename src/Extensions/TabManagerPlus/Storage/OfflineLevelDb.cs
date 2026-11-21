@@ -2,7 +2,7 @@ using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
 
-namespace BraveBackup.Extensions.TabManagerPlus;
+namespace BraveBackup.Extensions.TabManagerPlus.Storage;
 
 /// <summary>
 /// Reads one key from a captured LevelDB file set without opening a database or accessing

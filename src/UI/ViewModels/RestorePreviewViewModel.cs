@@ -10,7 +10,7 @@ using CommunityToolkit.Mvvm.Input;
 using BraveBackup.Core.Archive;
 using BraveBackup.Backup.Archive;
 
-namespace UI.ViewModels;
+namespace BraveBackup.UI.ViewModels;
 
 /// <summary>Value-free category inventory. Capability here describes inspection, never permission to restore.</summary>
 public sealed record RestoreCategoryPreview(string Label, string Description);

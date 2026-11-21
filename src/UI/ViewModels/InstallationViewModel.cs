@@ -7,7 +7,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using BraveBackup.Backup.Discovery;
 
-namespace UI.ViewModels;
+namespace BraveBackup.UI.ViewModels;
 
 /// <summary>Holds one profile's presentation, independent backup selection and profile-navigation command.</summary>
 public partial class ProfileSelectionViewModel : ViewModelBase, IDisposable

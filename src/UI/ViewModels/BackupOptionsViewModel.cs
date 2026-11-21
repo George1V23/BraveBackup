@@ -9,7 +9,7 @@ using BraveBackup.Platform;
 using BraveBackup.Platform.Host;
 using BraveBackup.Backup.Categories.Passwords.Crypto;
 
-namespace UI.ViewModels;
+namespace BraveBackup.UI.ViewModels;
 
 /// <summary>Represents a selectable category in the custom-backup form, not a claim of export support.</summary>
 public partial class BackupCategoryItem : ViewModelBase

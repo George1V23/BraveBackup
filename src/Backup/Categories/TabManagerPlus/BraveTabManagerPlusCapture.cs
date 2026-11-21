@@ -6,6 +6,7 @@ using BraveBackup.Platform;
 using BraveBackup.Platform.Files;
 using BraveBackup.Platform.Processes;
 using BraveBackup.Backup.Archive;
+using BraveBackup.Extensions.TabManagerPlus.Storage;
 
 namespace BraveBackup.Backup.Categories.TabManagerPlus;
 

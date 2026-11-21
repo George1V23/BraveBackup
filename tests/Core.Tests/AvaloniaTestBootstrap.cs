@@ -1,7 +1,7 @@
 using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Threading;
-using UI;
+using BraveBackup.UI;
 
 namespace BraveBackup.Core.Tests;
 

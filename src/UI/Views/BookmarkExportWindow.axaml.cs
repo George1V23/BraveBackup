@@ -2,9 +2,9 @@ using BraveBackup.Backup.Discovery;
 using System.Collections.Generic;
 using Avalonia.Controls;
 using Avalonia.Platform.Storage;
-using UI.ViewModels;
+using BraveBackup.UI.ViewModels;
 
-namespace UI.Views;
+namespace BraveBackup.UI.Views;
 
 /// <summary>
 /// Compatibility host for the reusable exporter; the shell now embeds the same controls in its Export tab.

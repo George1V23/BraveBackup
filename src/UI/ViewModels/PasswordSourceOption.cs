@@ -1,7 +1,7 @@
 using BraveBackup.Core;
 using BraveBackup.Backup.Categories.Passwords.Crypto;
 
-namespace UI.ViewModels;
+namespace BraveBackup.UI.ViewModels;
 
 /// <summary>A supported explicit source choice; selecting it never reads credentials or probes a key store.</summary>
 public sealed class PasswordSourceOption

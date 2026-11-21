@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace UI.ViewModels;
+namespace BraveBackup.UI.ViewModels;
 
 /// <summary>Identifies the user-selected bookmark export format independently of the backup archive.</summary>
 public enum BookmarkExportFormat

@@ -1,5 +1,5 @@
 using BraveBackup.Core;
-using UI.ViewModels;
+using BraveBackup.UI.ViewModels;
 using Xunit;
 using BraveBackup.Backup.Discovery;
 

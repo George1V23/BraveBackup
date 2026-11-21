@@ -1,6 +1,6 @@
 using BraveBackup.Extensions.TabManagerPlus;
 using BraveBackup.Platform;
-using UI.ViewModels;
+using BraveBackup.UI.ViewModels;
 using Xunit;
 using BraveBackup.Backup.Discovery;
 

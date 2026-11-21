@@ -1,10 +1,10 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
-using UI.ViewModels;
-using UI.Views;
+using BraveBackup.UI.ViewModels;
+using BraveBackup.UI.Views;
 
-namespace UI;
+namespace BraveBackup.UI;
 
 /// <summary>
 /// The main application entry point for the Avalonia user interface.

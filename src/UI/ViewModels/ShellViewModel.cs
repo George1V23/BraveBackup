@@ -13,7 +13,7 @@ using CommunityToolkit.Mvvm.Input;
 using BraveBackup.Platform.Host;
 using BraveBackup.Backup.Discovery;
 
-namespace UI.ViewModels;
+namespace BraveBackup.UI.ViewModels;
 
 /// <summary>Coordinates installation navigation, read-only discovery and the custom-backup selection form.</summary>
 public partial class ShellViewModel : ViewModelBase, IDisposable

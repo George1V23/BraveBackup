@@ -1,7 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Markup.Xaml;
 
-namespace UI.Views;
+namespace BraveBackup.UI.Views;
 
 /// <summary>Embeds profile selection and HTML/JSON export without opening a separate window.</summary>
 public partial class BookmarkExportView : UserControl
