@@ -1,39 +1,55 @@
-# Project boundaries and phase 2
+# Architecture
 
-The dependency direction is:
+Layers; dependencies point downward. The target structure and its rationale are in [restructure-design.md](restructure-design.md).
 
 ```text
-UI  ──┐
-      ├── Backup ── Core
-CLI ──┘     └────── Platform
-            └────── Extensions/TabManagerPlus
+UI ──┐
+     ├── Application ── Backup ──┬── Extensions/TabManagerPlus
+CLI ─┘                           ├── Platform ── Core
+                                 └── Core
 ```
 
-- **Core** contains platform-independent, browser-independent backup contracts (`BackupModel`,
-  `BackupBookmark`, `BackupBookmarkType`) and archive-v1/v2 contracts, generic portable Settings payloads,
-  IO/verification and cryptography. It has no project or package dependencies.
-- **Backup** owns Brave installation definitions, profile discovery, appearance metadata,
-  bookmark parsing/export, inspection and export destination policy. It references Core
-  and Platform, never UI. Existing types retain the `BraveBackup.Core` namespace to avoid
-  unnecessary source API changes; they now belong to the Backup assembly. Consumers of
-  browser services must reference Backup. This is not binary assembly compatibility.
-- **Platform** supplies host directories (including configured Documents), PATH, path comparison, registry reads,
-  executable
-  product metadata and bounded command execution. It contains no Brave formats or paths.
-  It also owns native in-memory SQLite loading and its pinned managed/native packages;
-  generic database/WAL image assembly stays in Core and Brave password schema/capture
-  policy stays in Backup. See [the password snapshot checkpoint](passwords-snapshot.md).
-- **UI** and **CLI** consume Backup independently. UI-only avatars/presentation stay in UI.
-- **Extensions/TabManagerPlus** is a dependency-free .NET 10 project containing a bounded
-  offline storage reader and typed saved-window parser. Backup references it for version-gated
-  read-only capture and semantic archive validation. Core owns generic v5 envelope/integrity
-  checks without referencing this project; UI supplies per-operation consent and feedback.
-  See [TabManagerPlus backup](tabmanagerplus-backup.md).
+| Project (namespace root) | Owns | Must not contain |
+|---|---|---|
+| **Core** (`BraveBackup.Core`) | archive envelope, manifest and per-category validation (`Archive`, `Archive.Formats`), portable models (`Portable`), the restore transaction engine and its interfaces (`Restore`), sensitive buffers (`Security`), generic SQLite image assembly (`Data`) | OS APIs; Brave/Chromium paths or formats; project or package dependencies |
+| **Platform** (`BraveBackup.Platform`) | OS implementations: host directories and PATH (`Host`), process observation (`Processes`), safe file access (`Files`), keyring and DPAPI (`Secrets`), native in-memory SQLite and its packages (`Sqlite`), restore recovery for Linux and Windows (`Recovery`, selected by `RecoveryPlatform`) | Brave formats or paths |
+| **Extensions/TabManagerPlus** | offline LevelDB reader (`Storage`) and the typed saved-window parser | other Brave data |
+| **Backup** (`BraveBackup.Backup`) | Brave installation and profile discovery (`Discovery`), one folder per data category under `Categories` (bookmarks, settings, extensions, sessions, TabManagerPlus, passwords with `Capture`, `Crypto`, `Csv`, `Affiliation`), the archive writer and inspector (`Archive`), restore context, guards and store (`Restore`), export destination policy (`Export`) | UI types; direct OS calls (uses Platform) |
+| **Application** (`BraveBackup.Application`) | use cases shared by both front ends: restore state machine, backup, bookmark export | UI framework types; OS APIs; Brave file formats |
+| **UI** (`BraveBackup.UI`) | Avalonia views and view models, dialogs and pickers, avatars | business rules; direct file access for operations |
+| **CLI** | console front end; usable without the UI project | references to UI |
 
-`HostEnvironment` centralizes OS calls. Browser path conventions and launcher definitions
-remain in Backup, where injected filesystem/registry/version delegates allow existing
-Windows and Linux detection tests to run without modifying browser data. Registry reads
-use the framework's Windows registry API instead of parsing `reg` command text.
+Notes:
+
+- **Namespaces follow folders** and match the assembly, for example `BraveBackup.Backup.Categories.Bookmarks`. Nothing persisted depends on
+  .NET type names, so renames never affect archive or journal formats.
+- **Platform references Core** because it implements Core's restore interfaces (`IRestoreTargetState`, `IRestoreArtifacts`); Core never
+  references Platform, Backup, Application or UI. `Architecture.Tests` enforces these rules.
+- **Restore ports** (Core) and who implements them are listed in [restructure-design.md](restructure-design.md#restore-ports-implemented-in-r4).
+- **Application** exposes `RestoreOperation`, `BackupOperation`/`BackupRequest`/`BackupOutcome`/`BackupConsents`/`BackupRules` and
+  `BookmarkExport`; the UI still uses Backup's model types (`BraveAppInfo`, `BraveProfileInfo`) directly.
+- **Backup owns browser knowledge, Platform owns the OS.** `HostEnvironment` centralizes host calls; browser path conventions and launcher
+  definitions stay in Backup, where injected filesystem, registry and version delegates let Windows and Linux detection tests run without
+  touching browser data. Registry reads use the framework API instead of parsing `reg` output.
+- **Password storage** keeps the split from [the snapshot checkpoint](passwords-snapshot.md): generic database/WAL image assembly in Core,
+  native in-memory SQLite and its pinned packages in Platform, Brave password schema and capture policy in Backup.
+- **TabManagerPlus** capture and archive integration: [TabManagerPlus backup](tabmanagerplus-backup.md). Core owns the generic v5 envelope
+  checks without referencing the TabManagerPlus project; the UI supplies per-operation consent and feedback.
+
+## Tests
+
+| Project | Contents |
+|---|---|
+| `Core.Tests` | archive envelope, formats and validation, portable formats, restore engine with synthetic ports |
+| `Backup.Tests` | Brave discovery and all category backup tests, including the archive characterization snapshots (`Characterization/`) |
+| `Application.Tests` | use cases against synthetic archives and the real engine |
+| `UI.Tests` | view models and Avalonia bootstrap |
+| `Architecture.Tests` | assembly dependency rules |
+| `Linux.Tests`, `Windows.Tests` | OS-specific behavior; Windows tests are skipped on Linux |
+| `TestSupport` | helpers shared by test projects |
+
+Synthetic fixtures live once in `tests/Fixtures`. `tests/Manual/PasswordUiSmoke` is an opt-in native Avalonia runner
+([smoke test](passwords-ui-smoke.md)); it is not part of the solution or CI.
 
 ## Export protection
 
@@ -65,8 +81,7 @@ backup file creation and opening completed destination folders.
 
 No NuGet package was added. The existing xUnit Visual Studio adapter is pinned to 2.8.0,
 the version already resolved in the baseline, to eliminate NU1603 fallback warnings.
-Existing test project names are retained; Core.Tests currently includes historical
-bookmark-service and UI tests as well as contract/dependency regression checks.
+The test projects were reorganized later; see [Tests](#tests).
 
 ## Phase 2 validation (2026-11-16)
 

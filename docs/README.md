@@ -6,7 +6,7 @@ dated checkpoint notes: they record what was true at that checkpoint, and later 
 
 ## Architecture and plans
 
-- [architecture.md](architecture.md): project boundaries and dependency direction
+- [architecture.md](architecture.md): layers, project responsibilities, test projects and export/compatibility notes
 - [restructure-design.md](restructure-design.md): approved target structure, migration map and step order
 - [HANDOFF.md](HANDOFF.md): current milestone, next steps and open questions
 - [ui-decisions.md](ui-decisions.md), [ui-phase3.md](ui-phase3.md): approved shell and UI decisions
