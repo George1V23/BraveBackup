@@ -16,7 +16,7 @@ must not change during R0–R8.
 | R4 Core ports, OS restore classes to Platform | done 2026-11-21 |
 | R5 Application project | done 2026-11-21: restore, backup and bookmark-export use cases; catalog/scope deferred to F1 |
 | R6 per-page view models and views | pending (riskiest: UI layout) |
-| R7 split archive writer/validator | pending (protected by the R1 snapshots) |
+| R7 split archive writer/validator | done 2026-11-21 (partial by design, see below) |
 | R8 docs rewrite | pending |
 | F1–F4 | pending, each with a review checkpoint |
 
@@ -28,6 +28,18 @@ approved files in `Snapshots/`: manifest, ZIP entries, report, summaries and the
 tampering. GUIDs, timestamps, archive size and the temp root are replaced by placeholders. If a restructure step
 changes a snapshot, that is a behavior change: stop and investigate. Only after an intended, reviewed change
 (and approval for format changes) regenerate with `BRAVEBACKUP_UPDATE_SNAPSHOTS=1`.
+
+## R7 outcome
+
+- Validator: `BackupArchive.Validate` is now a dispatch to one `*ArchiveFormat.ValidateCategory` per category; bookmarks and settings (the two
+  small JSON categories) moved verbatim into `Core/Archive/Formats/PortableJsonArchiveFormat`. The manifest capability ladder is
+  `CapabilitiesMatch`, a few lines instead of a nested conditional.
+- Writer: bookmarks and settings capture moved out of `BraveArchiveBackup.Run` into `BraveBookmarksArchive.Capture` and
+  `BraveSettingsBackup.CaptureCategory`; the counters they share live in `CaptureTotals`.
+- Not done: no `ICategoryCapture` interface. The extension, session, TabManagerPlus and password capture sessions keep different
+  lifecycles (stopped-browser checks, source verification, summaries), so a common interface would only add adapters. `Run` still
+  contains the profile loop and the summary text (about 200 lines); split them when a seventh category or merge needs it.
+- Safety net: the 14 R1 snapshots are byte-identical after the change.
 
 ## Deviations from the design
 

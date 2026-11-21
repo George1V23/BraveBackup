@@ -223,9 +223,7 @@ public static class BraveArchiveBackup
         var id = Guid.NewGuid();
         var total = selections.Sum(item => item.Profiles.Count);
         var done = 0;
-        var storedSettings = 0;
-        var absentSettings = 0;
-        var settingsCounts = new List<int>();
+        var totals = new CaptureTotals();
         var hasBookmarks = categories.Contains("bookmarks", StringComparer.Ordinal);
         var hasSettings = categories.Contains("settings", StringComparer.Ordinal);
         var capabilities = new[] { "bookmarks", "settings", "extensions", "sessions", "tabmanagerplus", "passwords" }
@@ -249,7 +247,6 @@ public static class BraveArchiveBackup
                 using (var zip = new ZipArchive(encrypted ?? output, ZipArchiveMode.Create, leaveOpen: true))
                 {
                     var installations = new List<ArchiveInstallation>();
-                    long expanded = 0;
                     foreach (var selection in selections)
                     {
                         var installationId = Guid.NewGuid();
@@ -262,67 +259,13 @@ public static class BraveArchiveBackup
                             var profileCategories = new List<ArchiveCategory>();
                             try
                             {
+                                var categoryRoot = $"installations/{installationId:D}/profiles/{profileId:D}/";
                                 if (hasBookmarks)
-                                {
-                                    var snapshot = ReadSnapshot(profile.BookmarksPath, token);
-                                    byte[]? portable = null;
-                                    try
-                                    {
-                                        var parsed = BraveBookmarksParser.Parse(new UTF8Encoding(false, true)
-                                            .GetString(snapshot).TrimStart('\uFEFF'));
-                                        portable = JsonSerializer.SerializeToUtf8Bytes(
-                                            BraveBookmarksExporter.Export(parsed),
-                                            new JsonSerializerOptions { WriteIndented = true });
-                                        expanded += snapshot.LongLength + portable.LongLength;
-                                        if (portable.Length > ArchiveLimits.MaxBookmarkBytes ||
-                                            expanded > ArchiveLimits.MaxBytes - ArchiveLimits.MaxManifestBytes)
-                                            throw new BackupOperationException("size-limit",
-                                                "Selected data exceeds the archive size limit.");
-                                        progress?.Report(new BackupProgress("Writing", done, total));
-                                        var prefix =
-                                            $"installations/{installationId:D}/profiles/{profileId:D}/bookmarks/";
-                                        var files = new[]
-                                        {
-                                            BackupArchive.WriteFile(zip, prefix + "source.json", "native-source",
-                                                snapshot, compression, token),
-                                            BackupArchive.WriteFile(zip, prefix + "portable-v1.json", "portable-v1",
-                                                portable, compression, token)
-                                        };
-                                        profileCategories.Add(new ArchiveCategory("bookmarks", 1, files));
-                                    }
-                                    finally
-                                    {
-                                        CryptographicOperations.ZeroMemory(snapshot);
-                                        if (portable != null) CryptographicOperations.ZeroMemory(portable);
-                                    }
-                                }
-
+                                    profileCategories.Add(BraveBookmarksArchive.Capture(profile, categoryRoot + "bookmarks/", zip,
+                                        compression, totals, progress, done, total, token));
                                 if (hasSettings)
-                                {
-                                    progress?.Report(new BackupProgress("Reading settings", done, total));
-                                    var settings = BraveSettingsBackup.Capture(profile.ProfileDirectory, token);
-                                    try
-                                    {
-                                        var count = BraveSettingsBackup.ValidatePayload(settings);
-                                        storedSettings += count;
-                                        absentSettings += 7 - count;
-                                        settingsCounts.Add(count);
-                                        expanded += settings.LongLength;
-                                        if (expanded > ArchiveLimits.MaxBytes - ArchiveLimits.MaxManifestBytes)
-                                            throw new BackupOperationException("size-limit",
-                                                "Selected data exceeds the archive size limit.");
-                                        progress?.Report(new BackupProgress("Writing settings", done, total));
-                                        var path =
-                                            $"installations/{installationId:D}/profiles/{profileId:D}/settings/allowlisted-v1.json";
-                                        var file = BackupArchive.WriteFile(zip, path, "portable-settings", settings,
-                                            compression, token);
-                                        profileCategories.Add(new ArchiveCategory("settings", 1, new[] { file }));
-                                    }
-                                    finally
-                                    {
-                                        CryptographicOperations.ZeroMemory(settings);
-                                    }
-                                }
+                                    profileCategories.Add(BraveSettingsBackup.CaptureCategory(profile, categoryRoot + "settings/", zip,
+                                        compression, totals, progress, done, total, token));
 
                                 if (extensions != null)
                                 {
@@ -372,7 +315,7 @@ public static class BraveArchiveBackup
 
                             entryCount += profileCategories.Sum(item => item.Files.Length);
                             if (entryCount > ArchiveLimits.MaxEntries ||
-                                expanded + (extensions?.RawBytes ?? 0) + (sessions?.Bytes ?? 0) +
+                                totals.Expanded + (extensions?.RawBytes ?? 0) + (sessions?.Bytes ?? 0) +
                                 (tabManagerPlus?.Bytes ?? 0) + (passwords?.Bytes ?? 0) >
                                 ArchiveLimits.MaxBytes - ArchiveLimits.MaxManifestBytes)
                                 throw new BackupOperationException("size-limit",
@@ -459,7 +402,7 @@ public static class BraveArchiveBackup
             if (passwords?.IsCsv == true)
                 passwordsSummary = $"Password CSV profiles: {passwords.Profiles}; source credentials: {passwords.CredentialCount}; CSV rows: {passwords.CsvRows}; excluded entries: {passwords.ExcludedCount}\nCSV is readable by anyone with access to the {(password is null ? "unencrypted archive" : "decrypted archive")}. Raw preservation was not used. Restore is not available.";
             var settingsSummary = hasSettings
-                ? $"\nStored supported settings: {storedSettings}; absent keys: {absentSettings}\nStored settings per profile (scope order): {string.Join(", ", settingsCounts)}"
+                ? $"\nStored supported settings: {totals.StoredSettings}; absent keys: {totals.AbsentSettings}\nStored settings per profile (scope order): {string.Join(", ", totals.SettingsCounts)}"
                 : string.Empty;
             var report =
                 $"Archive: {id:D}\nStarted (UTC): {start:O}\nCompleted (UTC): {end:O}\nStatus: Succeeded\nProfiles: {done}/{total}\nCategories: {categoryNames} (completed)\nBytes: {bytes}{settingsSummary}{(extensionsSummary.Length == 0 ? "" : "\n" + extensionsSummary)}{(sessionsSummary.Length == 0 ? "" : "\n" + sessionsSummary)}{(tabManagerPlusSummary.Length == 0 ? "" : "\n" + tabManagerPlusSummary)}{(passwordsSummary.Length == 0 ? "" : "\n" + passwordsSummary)}";
@@ -486,7 +429,7 @@ public static class BraveArchiveBackup
         }
     }
 
-    private static byte[] ReadSnapshot(string path, CancellationToken token)
+    internal static byte[] ReadSnapshot(string path, CancellationToken token)
     {
         for (var attempt = 0;; attempt++)
         {
@@ -560,4 +503,14 @@ public static class BraveArchiveBackup
             CryptographicOperations.ZeroMemory(buffer);
         }
     }
+}
+
+/// <summary>Running totals shared by the per-category capture steps of one archive creation.</summary>
+internal sealed class CaptureTotals
+{
+    /// <summary>Uncompressed bytes of the JSON payloads written so far, checked against the archive size limit.</summary>
+    public long Expanded { get; set; }
+    public int StoredSettings { get; set; }
+    public int AbsentSettings { get; set; }
+    public List<int> SettingsCounts { get; } = [];
 }
