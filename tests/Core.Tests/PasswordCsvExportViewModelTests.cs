@@ -5,6 +5,9 @@ using Microsoft.Data.Sqlite;
 using UI.ViewModels;
 using Xunit;
 using BraveBackup.Platform.Processes;
+using BraveBackup.Backup.Categories.Passwords.Affiliation;
+using BraveBackup.Backup.Categories.Passwords.Crypto;
+using BraveBackup.Backup.Discovery;
 
 namespace BraveBackup.Core.Tests;
 

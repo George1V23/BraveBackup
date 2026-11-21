@@ -12,6 +12,11 @@ using CommunityToolkit.Mvvm.Input;
 using BraveBackup.Core.Portable;
 using BraveBackup.Platform.Host;
 using BraveBackup.Platform.Processes;
+using BraveBackup.Backup.Archive;
+using BraveBackup.Backup.Categories.Passwords.Crypto;
+using BraveBackup.Backup.Categories.Passwords.Csv;
+using BraveBackup.Backup.Discovery;
+using BraveBackup.Backup.Export;
 
 namespace UI.ViewModels;
 

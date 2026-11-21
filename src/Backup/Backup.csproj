@@ -3,7 +3,7 @@
         <TargetFramework>net10.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
-        <RootNamespace>BraveBackup.Core</RootNamespace>
+        <RootNamespace>BraveBackup.Backup</RootNamespace>
     </PropertyGroup>
     <ItemGroup>
         <EmbeddedResource Include="Resources/PublicSuffix/effective_tld_names.dat" LogicalName="BraveBackup.PublicSuffixRules" />

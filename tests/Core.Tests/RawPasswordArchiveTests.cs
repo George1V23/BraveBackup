@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Text.Json;
 using Xunit;
 using BraveBackup.Core.Archive;
+using BraveBackup.Backup.Categories.Settings;
 
 namespace BraveBackup.Core.Tests;
 

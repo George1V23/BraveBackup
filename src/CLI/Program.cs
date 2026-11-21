@@ -1,6 +1,9 @@
 using System.Text;
 using BraveBackup.Core;
 using BraveBackup.Core.Portable;
+using BraveBackup.Backup.Categories.Bookmarks;
+using BraveBackup.Backup.Discovery;
+using BraveBackup.Backup.Export;
 
 Console.OutputEncoding = Encoding.UTF8;
 

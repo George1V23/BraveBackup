@@ -3,6 +3,8 @@ using System.Text.Json;
 using Xunit;
 using BraveBackup.Core.Portable;
 using BraveBackup.Core.Security;
+using BraveBackup.Backup.Archive;
+using BraveBackup.Backup.Categories.Passwords.Csv;
 
 namespace BraveBackup.Core.Tests;
 

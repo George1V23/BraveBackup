@@ -5,6 +5,9 @@ using UI.ViewModels;
 using Xunit;
 using BraveBackup.Core.Portable;
 using BraveBackup.Platform.Host;
+using BraveBackup.Backup.Categories.Bookmarks;
+using BraveBackup.Backup.Discovery;
+using BraveBackup.Backup.Export;
 
 namespace BraveBackup.Core.Tests;
 

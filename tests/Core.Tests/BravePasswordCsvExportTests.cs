@@ -5,6 +5,11 @@ using Microsoft.Data.Sqlite;
 using Xunit;
 using BraveBackup.Core.Portable;
 using BraveBackup.Platform.Processes;
+using BraveBackup.Backup.Archive;
+using BraveBackup.Backup.Categories.Passwords.Affiliation;
+using BraveBackup.Backup.Categories.Passwords.Crypto;
+using BraveBackup.Backup.Categories.Passwords.Csv;
+using BraveBackup.Backup.Discovery;
 
 namespace BraveBackup.Core.Tests;
 

@@ -3,6 +3,7 @@ using System.IO;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using BraveBackup.Core;
+using BraveBackup.Backup.Discovery;
 
 namespace UI.ViewModels;
 

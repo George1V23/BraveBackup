@@ -8,6 +8,8 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Platform.Storage;
 using UI.ViewModels;
+using BraveBackup.Backup.Categories.Passwords.Capture;
+using BraveBackup.Backup.Categories.Passwords.Csv;
 
 namespace UI.Views;
 

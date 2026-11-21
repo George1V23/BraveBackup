@@ -3,6 +3,8 @@ using System.Text;
 using BraveBackup.Platform;
 using Xunit;
 using BraveBackup.Platform.Secrets;
+using BraveBackup.Backup.Archive;
+using BraveBackup.Backup.Categories.Passwords.Crypto;
 
 namespace BraveBackup.Core.Tests;
 

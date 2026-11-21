@@ -1,6 +1,7 @@
 using System.Text.Json;
 using BraveBackup.Core;
 using Xunit;
+using BraveBackup.Backup.Categories.Bookmarks;
 
 namespace BraveBackup.Core.Tests;
 

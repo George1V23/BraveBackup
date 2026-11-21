@@ -2,6 +2,7 @@ using BraveBackup.Extensions.TabManagerPlus;
 using BraveBackup.Platform;
 using UI.ViewModels;
 using Xunit;
+using BraveBackup.Backup.Discovery;
 
 namespace BraveBackup.Core.Tests;
 

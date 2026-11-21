@@ -7,6 +7,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using BraveBackup.Core;
 using BraveBackup.Platform;
 using BraveBackup.Platform.Host;
+using BraveBackup.Backup.Categories.Passwords.Crypto;
 
 namespace UI.ViewModels;
 

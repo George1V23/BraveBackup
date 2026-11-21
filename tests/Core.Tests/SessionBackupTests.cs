@@ -9,6 +9,11 @@ using BraveBackup.Core.Archive;
 using BraveBackup.Core.Archive.Formats;
 using BraveBackup.Core.Portable;
 using BraveBackup.Platform.Processes;
+using BraveBackup.Backup.Archive;
+using BraveBackup.Backup.Categories.Extensions;
+using BraveBackup.Backup.Categories.Sessions;
+using BraveBackup.Backup.Categories.Settings;
+using BraveBackup.Backup.Discovery;
 
 namespace BraveBackup.Core.Tests;
 

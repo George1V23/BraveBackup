@@ -3,6 +3,7 @@ using Xunit;
 using BraveBackup.Core.Restore;
 using BraveBackup.Platform.Files;
 using BraveBackup.Platform.Recovery.Linux;
+using BraveBackup.Backup.Restore;
 
 namespace BraveBackup.Core.Tests;
 

@@ -5,6 +5,9 @@ using BraveBackup.Platform;
 using Xunit;
 using BraveBackup.Core.Archive;
 using BraveBackup.Core.Portable;
+using BraveBackup.Backup.Archive;
+using BraveBackup.Backup.Categories.Settings;
+using BraveBackup.Backup.Discovery;
 
 namespace BraveBackup.Core.Tests;
 

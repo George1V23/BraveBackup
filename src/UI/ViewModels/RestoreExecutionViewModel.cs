@@ -12,6 +12,8 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using BraveBackup.Core.Restore;
 using BraveBackup.Platform.Files;
+using BraveBackup.Backup.Categories.Bookmarks;
+using BraveBackup.Backup.Export;
 
 namespace UI.ViewModels;
 

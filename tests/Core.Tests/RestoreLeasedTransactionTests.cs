@@ -1,5 +1,6 @@
 using Xunit;
 using BraveBackup.Core.Restore;
+using BraveBackup.Backup.Restore;
 namespace BraveBackup.Core.Tests;
 
 /// <summary>Integration of real encrypted artifact storage with synthetic file-only targets.</summary>

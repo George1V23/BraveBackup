@@ -1,5 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Xunit;
+using BraveBackup.Backup.Archive;
+using BraveBackup.Backup.Categories.Passwords.Affiliation;
 
 namespace BraveBackup.Core.Tests;
 

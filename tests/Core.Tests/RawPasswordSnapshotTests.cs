@@ -1,6 +1,8 @@
 using BraveBackup.Platform;
 using Xunit;
 using BraveBackup.Platform.Processes;
+using BraveBackup.Backup.Archive;
+using BraveBackup.Backup.Categories.Passwords.Capture;
 
 namespace BraveBackup.Core.Tests;
 

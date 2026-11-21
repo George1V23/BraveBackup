@@ -5,6 +5,7 @@ using System.IO;
 using BraveBackup.Core;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using BraveBackup.Backup.Discovery;
 
 namespace UI.ViewModels;
 
