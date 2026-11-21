@@ -1,7 +1,8 @@
 # Restore phase 2: source selection and destination mapping
 
 The approved source/profile choices, explicit destination mapping and read-only preflight
-are connected below the validated archive inventory. Restoration remains unavailable.
+are connected below the validated archive inventory. Restoration remained unavailable at this checkpoint;
+bookmarks restore was added in [phase 4](restore-bookmarks.md).
 No safety archive, journal, category writer or browser-data write is introduced here.
 
 ## Selection and capability

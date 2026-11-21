@@ -1,8 +1,10 @@
 # Restore control review
 
 The control-by-control review is complete. These decisions define the proposed behavior;
-the phased implementation sequence is approved. Phase 1 read-only inspection is implemented
-for review, followed by phase 2 source selection/mapping. Destination modification remains unavailable.
+the phased implementation sequence is approved. For implementation status see
+[the restore completion plan](restore-completion-plan.md).
+2026-11-21: control 6 is narrowed so destinations come from the active installation only; see
+[restructure design](restructure-design.md).
 
 ## Accepted controls
 

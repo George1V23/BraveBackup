@@ -1,10 +1,17 @@
 # Restore phased completion plan
 
-Status: sequence approved by the user. Phase 1 is implemented for review; see
-[read-only inspection and validation](restore-phase1-preview.md). Phase 2 is now implemented
-for review: [source selection, mapping and preflight](restore-phase2-planning.md).
-Phase 4 is implemented with its UI: [bookmarks restore](restore-bookmarks.md) and [execution controls](restore-execution-controls-draft.md), pending your review. Phase 3 is in progress: [safety/journal contracts and synthetic transaction tests](restore-safety-v1.md).
-Production storage/recovery integration and later phases remain pending.
+Status (2026-11-21): sequence approved by the user.
+
+| Phase | State |
+|---|---|
+| 1. Read-only inspection | implemented: [read-only inspection and validation](restore-phase1-preview.md) |
+| 2. Source selection and mapping | implemented: [source selection, mapping and preflight](restore-phase2-planning.md) |
+| 3. Safety engine | implemented and tested on Linux: [safety snapshot, journal and transaction](restore-safety-v1.md); Windows parity compiled, not natively validated |
+| 4. Bookmarks restore | implemented end to end on Linux with its UI: [bookmarks restore](restore-bookmarks.md), [execution controls](restore-execution-controls-draft.md); awaiting your review |
+| 5–6 | not started |
+
+Restore destinations will be limited to the active installation (approved change to control 6; see
+[restructure design](restructure-design.md)).
 The [fifteen reviewed decisions](restore-ui-review.md) define the required behavior.
 Each phase ends with working evidence, tests, documentation and a user review before
 starting the next phase. Existing backup/export functionality must remain operational.
