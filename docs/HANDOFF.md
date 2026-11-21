@@ -11,8 +11,9 @@ must not change during R0–R8.
 |---|---|
 | R0 docs (design, handoff, index, stale statuses) | done 2026-11-21 |
 | R1 characterization tests | done 2026-11-21 |
-| R2 namespaces and folders | in progress: Core, Platform, Backup done; TabManagerPlus, TabManagerPlus, UI/CLI next |
-| R3–R8 | pending |
+| R2 namespaces and folders | done 2026-11-21 |
+| R3 split test projects | next |
+| R4–R8 | pending |
 | F1–F4 | pending, each with a review checkpoint |
 
 ## Characterization tests (R1)
@@ -23,6 +24,14 @@ approved files in `Snapshots/`: manifest, ZIP entries, report, summaries and the
 tampering. GUIDs, timestamps, archive size and the temp root are replaced by placeholders. If a restructure step
 changes a snapshot, that is a behavior change: stop and investigate. Only after an intended, reviewed change
 (and approval for format changes) regenerate with `BRAVEBACKUP_UPDATE_SNAPSHOTS=1`.
+
+## Deviations from the design
+
+- TabManagerPlus: only `OfflineLevelDb` moved (`...TabManagerPlus.Storage`); `SavedWindows`/`SavedWindowPayload` stay in the
+  root namespace because a `SavedWindows` namespace would collide with the `SavedWindows` class.
+- UI: namespaces are `BraveBackup.UI.*` but files stay in `ViewModels/` and `Views/` until R6 splits them per page.
+- Backup's OS-specific restore classes sit in `Backup/Restore` until R4 moves them to Platform.
+- `architecture.md` still describes the old namespaces; it is rewritten in R8.
 
 ## Baseline
 
