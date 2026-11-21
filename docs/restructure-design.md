@@ -176,7 +176,7 @@ UI framework types (`Architecture.Tests` checks this). The UI and CLI reference 
 |---|---|
 | Restore flow: `RestoreOperation` (review → confirm → run → pause/resume → rollback → report), `RestorePhase`, `RestorePlannedItem`, `RestoreChecklistEntry`, `RestoreSessionFactory` | done |
 | Backup: `BackupOperation.RunAsync(BackupRequest, BackupConsents, progress, token)` → `BackupOutcome`; `BackupRules` (destination and category checks) | done |
-| Export orchestration (from `MainViewModel`, `PasswordCsvExportViewModel`) | pending |
+| Bookmark export: `BookmarkExport.ExportAsync` and `BookmarkExportFormat` (the password CSV export keeps its Backup-level `PasswordCsvFileExport`) | done |
 | Installation catalog and operation scope | pending |
 
 `RestoreOperation` raises `Changed` after every state change; `RestoreExecutionViewModel` mirrors its state into bindable properties,
