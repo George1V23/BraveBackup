@@ -15,6 +15,10 @@ using UI.ViewModels;
 using UI.Views;
 using BraveBackup.Core.Archive;
 using BraveBackup.Platform.Processes;
+using BraveBackup.Backup.Categories.Bookmarks;
+using BraveBackup.Backup.Categories.Passwords.Affiliation;
+using BraveBackup.Backup.Categories.Passwords.Crypto;
+using BraveBackup.Backup.Discovery;
 
 // This opt-in desktop test must never discover or unlock a real browser profile.
 if (!OperatingSystem.IsLinux())

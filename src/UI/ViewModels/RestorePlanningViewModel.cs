@@ -13,6 +13,9 @@ using CommunityToolkit.Mvvm.Input;
 using BraveBackup.Core.Archive;
 using BraveBackup.Platform.Host;
 using BraveBackup.Platform.Processes;
+using BraveBackup.Backup.Categories.Bookmarks;
+using BraveBackup.Backup.Discovery;
+using BraveBackup.Backup.Restore;
 
 namespace UI.ViewModels;
 

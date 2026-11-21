@@ -2,6 +2,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Xunit;
+using BraveBackup.Backup.Archive;
+using BraveBackup.Backup.Categories.Passwords.Crypto;
 
 namespace BraveBackup.Core.Tests;
 

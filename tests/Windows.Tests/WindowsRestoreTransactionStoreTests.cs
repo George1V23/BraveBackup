@@ -3,6 +3,8 @@ using Xunit;
 using BraveBackup.Core.Restore;
 using BraveBackup.Platform.Processes;
 using BraveBackup.Platform.Recovery.Windows;
+using BraveBackup.Backup.Discovery;
+using BraveBackup.Backup.Restore;
 namespace BraveBackup.Core.Tests;
 
 /// <summary>Native Windows cases on synthetic files only. They are skipped elsewhere and have not been run on Windows yet.</summary>

@@ -1,3 +1,4 @@
+using BraveBackup.Backup.Discovery;
 using System.Collections.Generic;
 using Avalonia.Controls;
 using Avalonia.Platform.Storage;
@@ -18,7 +19,7 @@ public partial class BookmarkExportWindow : Window
     }
 
     /// <summary>Opens the existing exporter with a shell installation preselected.</summary>
-    public BookmarkExportWindow(BraveBackup.Core.BraveAppInfo? initialApp)
+    public BookmarkExportWindow(BraveAppInfo? initialApp)
     {
         InitializeComponent();
         var viewModel = new MainViewModel(PickSaveFileAsync);

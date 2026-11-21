@@ -3,6 +3,7 @@ using System.Text;
 using UI.ViewModels;
 using Xunit;
 using BraveBackup.Core.Archive;
+using BraveBackup.Backup.Archive;
 
 namespace BraveBackup.Core.Tests;
 

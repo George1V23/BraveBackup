@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Text.Json;
 using Xunit;
+using BraveBackup.Backup.Discovery;
 
 namespace BraveBackup.Core.Tests;
 

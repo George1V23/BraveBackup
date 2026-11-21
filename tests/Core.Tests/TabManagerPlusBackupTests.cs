@@ -5,6 +5,12 @@ using BraveBackup.Platform;
 using Xunit;
 using BraveBackup.Core.Archive;
 using BraveBackup.Platform.Processes;
+using BraveBackup.Backup.Archive;
+using BraveBackup.Backup.Categories.Extensions;
+using BraveBackup.Backup.Categories.Sessions;
+using BraveBackup.Backup.Categories.Settings;
+using BraveBackup.Backup.Categories.TabManagerPlus;
+using BraveBackup.Backup.Discovery;
 
 namespace BraveBackup.Core.Tests;
 
