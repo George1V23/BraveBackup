@@ -1,6 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 
-namespace UI.ViewModels;
+namespace BraveBackup.UI.ViewModels;
 
 /// <summary>
 /// Serves as the base class for ViewModels providing MVVM property change notifications.

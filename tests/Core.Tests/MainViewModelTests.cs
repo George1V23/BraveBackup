@@ -6,7 +6,7 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using BraveBackup.Core;
-using UI.ViewModels;
+using BraveBackup.UI.ViewModels;
 using Xunit;
 using BraveBackup.Backup.Discovery;
 

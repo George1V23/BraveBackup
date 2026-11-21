@@ -16,7 +16,7 @@ using BraveBackup.Backup.Categories.Bookmarks;
 using BraveBackup.Backup.Discovery;
 using BraveBackup.Backup.Export;
 
-namespace UI.ViewModels;
+namespace BraveBackup.UI.ViewModels;
 
 /// <summary>
 /// Represents a selectable Brave Browser application channel in the UI.

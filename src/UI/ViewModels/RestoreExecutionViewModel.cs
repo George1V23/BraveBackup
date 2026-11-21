@@ -15,7 +15,7 @@ using BraveBackup.Platform.Files;
 using BraveBackup.Backup.Categories.Bookmarks;
 using BraveBackup.Backup.Export;
 
-namespace UI.ViewModels;
+namespace BraveBackup.UI.ViewModels;
 
 /// <summary>Where the reviewed restore flow currently is. Only Running, Pausing, Preparing and RollingBack are mid-write.</summary>
 public enum RestorePhase { Idle, Creating, Reviewing, Preparing, Running, Pausing, Paused, RollingBack, Completed, RolledBack, Failed, RecoveryIncomplete }

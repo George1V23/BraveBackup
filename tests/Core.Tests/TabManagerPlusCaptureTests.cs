@@ -7,6 +7,7 @@ using Xunit;
 using BraveBackup.Platform.Processes;
 using BraveBackup.Backup.Archive;
 using BraveBackup.Backup.Categories.TabManagerPlus;
+using BraveBackup.Extensions.TabManagerPlus.Storage;
 
 namespace BraveBackup.Core.Tests;
 

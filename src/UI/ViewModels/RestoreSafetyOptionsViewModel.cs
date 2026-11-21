@@ -6,7 +6,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using BraveBackup.Backup.Export;
 
-namespace UI.ViewModels;
+namespace BraveBackup.UI.ViewModels;
 
 /// <summary>Reviewed encrypted safety-backup settings. Editing/browsing performs no filesystem writes.</summary>
 public partial class RestoreSafetyOptionsViewModel : ViewModelBase, IDisposable

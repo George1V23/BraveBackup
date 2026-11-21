@@ -1,7 +1,7 @@
 using Avalonia;
 using System;
 
-namespace UI;
+namespace BraveBackup.UI;
 
 /// <summary>
 /// Bootstrap class for the Avalonia UI desktop application.

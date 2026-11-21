@@ -1,7 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Markup.Xaml;
 
-namespace UI.Views;
+namespace BraveBackup.UI.Views;
 
 /// <summary>Hosts reviewed source choices, target mapping and write-free preflight controls.</summary>
 public partial class RestorePlanningView : UserControl

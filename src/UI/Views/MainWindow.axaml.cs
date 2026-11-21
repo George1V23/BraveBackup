@@ -7,11 +7,11 @@ using BraveBackup.Core;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Platform.Storage;
-using UI.ViewModels;
+using BraveBackup.UI.ViewModels;
 using BraveBackup.Backup.Categories.Passwords.Capture;
 using BraveBackup.Backup.Categories.Passwords.Csv;
 
-namespace UI.Views;
+namespace BraveBackup.UI.Views;
 
 /// <summary>Hosts approved shell controls; platform dialogs and window/input routing stay in the view.</summary>
 public partial class MainWindow : Window

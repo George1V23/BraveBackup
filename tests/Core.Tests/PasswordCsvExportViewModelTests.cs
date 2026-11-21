@@ -2,7 +2,7 @@ using System.Text.Json;
 using BraveBackup.Core;
 using BraveBackup.Platform;
 using Microsoft.Data.Sqlite;
-using UI.ViewModels;
+using BraveBackup.UI.ViewModels;
 using Xunit;
 using BraveBackup.Platform.Processes;
 using BraveBackup.Backup.Categories.Passwords.Affiliation;

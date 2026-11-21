@@ -21,7 +21,7 @@ using BraveBackup.Backup.Categories.Sessions;
 using BraveBackup.Backup.Categories.TabManagerPlus;
 using BraveBackup.Backup.Discovery;
 
-namespace UI.ViewModels;
+namespace BraveBackup.UI.ViewModels;
 
 public partial class ShellViewModel
 {

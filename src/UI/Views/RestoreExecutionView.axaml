@@ -1,5 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="using:UI.ViewModels" x:Class="UI.Views.RestoreExecutionView" x:DataType="vm:RestoreExecutionViewModel">
+             xmlns:vm="using:BraveBackup.UI.ViewModels" x:Class="BraveBackup.UI.Views.RestoreExecutionView" x:DataType="vm:RestoreExecutionViewModel">
     <StackPanel Spacing="12">
         <!-- Review restore: enabled only when selection, mapping, categories, browser check and safety settings are all valid. -->
         <Border Classes="card" IsVisible="{Binding IsIdle}">

@@ -18,7 +18,7 @@ using BraveBackup.Backup.Categories.Passwords.Csv;
 using BraveBackup.Backup.Discovery;
 using BraveBackup.Backup.Export;
 
-namespace UI.ViewModels;
+namespace BraveBackup.UI.ViewModels;
 
 /// <summary>Headless standalone password CSV behavior; no credential preview, discovery read or automatic export occurs.</summary>
 public partial class PasswordCsvExportViewModel : ViewModelBase, IDisposable

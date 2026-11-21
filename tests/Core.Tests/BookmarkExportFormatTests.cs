@@ -1,6 +1,6 @@
 using System.Text.Json;
 using BraveBackup.Core;
-using UI.ViewModels;
+using BraveBackup.UI.ViewModels;
 using Xunit;
 using BraveBackup.Core.Portable;
 using BraveBackup.Backup.Discovery;

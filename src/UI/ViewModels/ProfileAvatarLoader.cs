@@ -5,7 +5,7 @@ using Avalonia.Platform;
 using BraveBackup.Core;
 using BraveBackup.Backup.Discovery;
 
-namespace UI.ViewModels;
+namespace BraveBackup.UI.ViewModels;
 
 /// <summary>Loads profile-local account pictures and bundled Chromium-compatible or Brave profile-avatar images.</summary>
 public static class ProfileAvatarLoader

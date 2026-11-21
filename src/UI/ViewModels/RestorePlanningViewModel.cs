@@ -17,7 +17,7 @@ using BraveBackup.Backup.Categories.Bookmarks;
 using BraveBackup.Backup.Discovery;
 using BraveBackup.Backup.Restore;
 
-namespace UI.ViewModels;
+namespace BraveBackup.UI.ViewModels;
 
 /// <summary>Discovered target metadata only. No destination is selected by name or by sidebar/backup selection.</summary>
 public sealed record RestoreTargetProfile(BraveProfileInfo Info)
