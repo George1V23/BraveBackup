@@ -1,0 +1,107 @@
+case: v5-tabmanagerplus-encrypted
+encrypted: yes
+
+## manifest
+{
+  "format": "BraveBackupArchive",
+  "formatVersion": 5,
+  "archiveId": "{guid1}",
+  "createdUtc": "{timestamp}",
+  "applicationVersion": "characterization",
+  "requiredCapabilities": [
+    "tabmanagerplus-v1"
+  ],
+  "compression": "balanced",
+  "installations": [
+    {
+      "id": "{guid2}",
+      "product": "Browser",
+      "channel": "Stable",
+      "browserVersion": "1.102.13",
+      "profiles": [
+        {
+          "id": "{guid3}",
+          "displayName": "Synthetic 0",
+          "directoryName": "Default",
+          "categories": [
+            {
+              "id": "tabmanagerplus",
+              "version": 1,
+              "files": [
+                {
+                  "path": "installations/{guid2}/profiles/{guid3}/tabmanagerplus/saved-windows-v1.json",
+                  "role": "portable-extension-windows",
+                  "length": -1,
+                  "sha256": "normalized e17ed8afbf731b44c844ed4b3ccfa38513e4411a5f3958b41397accb88fdefa9"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "{guid4}",
+      "product": "Browser",
+      "channel": "Stable",
+      "browserVersion": "1.102.13",
+      "profiles": [
+        {
+          "id": "{guid5}",
+          "displayName": "Synthetic 1",
+          "directoryName": "Default",
+          "categories": [
+            {
+              "id": "tabmanagerplus",
+              "version": 1,
+              "files": [
+                {
+                  "path": "installations/{guid4}/profiles/{guid5}/tabmanagerplus/saved-windows-v1.json",
+                  "role": "portable-extension-windows",
+                  "length": -1,
+                  "sha256": "normalized e17ed8afbf731b44c844ed4b3ccfa38513e4411a5f3958b41397accb88fdefa9"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+## entries (order, name, length sha256 | normalized sha256)
+installations/{guid2}/profiles/{guid3}/tabmanagerplus/saved-windows-v1.json normalized e17ed8afbf731b44c844ed4b3ccfa38513e4411a5f3958b41397accb88fdefa9
+installations/{guid4}/profiles/{guid5}/tabmanagerplus/saved-windows-v1.json normalized e17ed8afbf731b44c844ed4b3ccfa38513e4411a5f3958b41397accb88fdefa9
+manifest.json (see manifest section)
+
+## report
+Archive: {guid1}
+Started (UTC): {timestamp}
+Completed (UTC): {timestamp}
+Status: Succeeded
+Profiles: 2/2
+Categories: tabmanagerplus (completed)
+Bytes: {bytes}
+TabManagerPlus saved-window profiles: 2; windows: 2; tabs: 2
+Source: supported 7.0.0 stored saved windows, captured with Brave observed closed. Unsaved live windows, extension preferences and native tab-group metadata are not included. Restore is not available.
+
+## summaries
+settings: 
+extensions: 
+sessions: 
+tabmanagerplus: TabManagerPlus saved-window profiles: 2; windows: 2; tabs: 2
+Source: supported 7.0.0 stored saved windows, captured with Brave observed closed. Unsaved live windows, extension preferences and native tab-group metadata are not included. Restore is not available.
+passwords: 
+
+## validator verdicts for tampered copies
+untouched-rebuild: accepted
+payload-byte-flipped: InvalidDataException: Invalid portable saved-window archive data.
+payload-entry-removed: InvalidDataException: Invalid portable saved-window archive data.
+unreferenced-entry-added: InvalidDataException: Undeclared archive payloads.
+format-version-incremented: InvalidDataException: Unsupported or invalid archive manifest.
+format-version-decremented: InvalidDataException: Unsupported or invalid archive manifest.
+capability-unknown-added: InvalidDataException: Unsupported or invalid archive manifest.
+capabilities-reversed: accepted
+capabilities-emptied: InvalidDataException: Unsupported or invalid archive manifest.
+wrong-password: CryptographicException: Password is incorrect or the backup is damaged.

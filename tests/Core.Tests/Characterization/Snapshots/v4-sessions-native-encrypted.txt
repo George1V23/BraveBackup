@@ -1,0 +1,165 @@
+case: v4-sessions-native-encrypted
+encrypted: yes
+
+## manifest
+{
+  "format": "BraveBackupArchive",
+  "formatVersion": 4,
+  "archiveId": "{guid6}",
+  "createdUtc": "{timestamp}",
+  "applicationVersion": "characterization",
+  "requiredCapabilities": [
+    "sessions-v1"
+  ],
+  "compression": "balanced",
+  "installations": [
+    {
+      "id": "{guid2}",
+      "product": "Browser",
+      "channel": "Stable",
+      "browserVersion": "1.102.13",
+      "profiles": [
+        {
+          "id": "{guid3}",
+          "displayName": "Synthetic 0",
+          "directoryName": "Default",
+          "categories": [
+            {
+              "id": "sessions",
+              "version": 1,
+              "files": [
+                {
+                  "path": "installations/{guid2}/profiles/{guid3}/sessions/portable-v1.json",
+                  "role": "portable-session",
+                  "length": -1,
+                  "sha256": "normalized a77a6f75693a76304a7f7a35223db5745b245d2d055b793217dc491acfdee5a5"
+                },
+                {
+                  "path": "installations/{guid2}/profiles/{guid3}/sessions/native/Sessions/Tabs_10",
+                  "role": "native-session-file",
+                  "length": 3,
+                  "sha256": "47ffa3ea45a70b8a41c2c0825df323c00a8b7a01c1ea06083cc41dddcc001123"
+                },
+                {
+                  "path": "installations/{guid2}/profiles/{guid3}/sessions/native/Sessions/Session_9",
+                  "role": "native-session-file",
+                  "length": 11,
+                  "sha256": "1f4c4c1982a7d4689a5098480907acb39d2eb798328dbf5dc38976c1fa03b8ba"
+                },
+                {
+                  "path": "installations/{guid2}/profiles/{guid3}/sessions/native/Sessions/Session_10",
+                  "role": "native-session-file",
+                  "length": 1607,
+                  "sha256": "1c675ab6b856dee282468778e5fe1b69669587fabde6e790eda52611ceea08dc"
+                },
+                {
+                  "path": "installations/{guid2}/profiles/{guid3}/sessions/native-inventory-v1.json",
+                  "role": "native-session-inventory",
+                  "length": -1,
+                  "sha256": "normalized cebbae258a0a2ce04042a970d87abba0529b4097045f789b46564b625fb8427c"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "{guid4}",
+      "product": "Browser",
+      "channel": "Stable",
+      "browserVersion": "1.102.13",
+      "profiles": [
+        {
+          "id": "{guid5}",
+          "displayName": "Synthetic 1",
+          "directoryName": "Default",
+          "categories": [
+            {
+              "id": "sessions",
+              "version": 1,
+              "files": [
+                {
+                  "path": "installations/{guid4}/profiles/{guid5}/sessions/portable-v1.json",
+                  "role": "portable-session",
+                  "length": -1,
+                  "sha256": "normalized a77a6f75693a76304a7f7a35223db5745b245d2d055b793217dc491acfdee5a5"
+                },
+                {
+                  "path": "installations/{guid4}/profiles/{guid5}/sessions/native/Sessions/Tabs_10",
+                  "role": "native-session-file",
+                  "length": 3,
+                  "sha256": "47ffa3ea45a70b8a41c2c0825df323c00a8b7a01c1ea06083cc41dddcc001123"
+                },
+                {
+                  "path": "installations/{guid4}/profiles/{guid5}/sessions/native/Sessions/Session_9",
+                  "role": "native-session-file",
+                  "length": 11,
+                  "sha256": "1f4c4c1982a7d4689a5098480907acb39d2eb798328dbf5dc38976c1fa03b8ba"
+                },
+                {
+                  "path": "installations/{guid4}/profiles/{guid5}/sessions/native/Sessions/Session_10",
+                  "role": "native-session-file",
+                  "length": 1607,
+                  "sha256": "1c675ab6b856dee282468778e5fe1b69669587fabde6e790eda52611ceea08dc"
+                },
+                {
+                  "path": "installations/{guid4}/profiles/{guid5}/sessions/native-inventory-v1.json",
+                  "role": "native-session-inventory",
+                  "length": -1,
+                  "sha256": "normalized 98311e0f5b8426d91c9a75911377a870cfbfdac3a435553d30c7d38155771a5c"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+## entries (order, name, length sha256 | normalized sha256)
+installations/{guid2}/profiles/{guid3}/sessions/portable-v1.json normalized a77a6f75693a76304a7f7a35223db5745b245d2d055b793217dc491acfdee5a5
+installations/{guid2}/profiles/{guid3}/sessions/native/Sessions/Tabs_10 3 47ffa3ea45a70b8a41c2c0825df323c00a8b7a01c1ea06083cc41dddcc001123
+installations/{guid2}/profiles/{guid3}/sessions/native/Sessions/Session_9 11 1f4c4c1982a7d4689a5098480907acb39d2eb798328dbf5dc38976c1fa03b8ba
+installations/{guid2}/profiles/{guid3}/sessions/native/Sessions/Session_10 1607 1c675ab6b856dee282468778e5fe1b69669587fabde6e790eda52611ceea08dc
+installations/{guid2}/profiles/{guid3}/sessions/native-inventory-v1.json normalized cebbae258a0a2ce04042a970d87abba0529b4097045f789b46564b625fb8427c
+installations/{guid4}/profiles/{guid5}/sessions/portable-v1.json normalized a77a6f75693a76304a7f7a35223db5745b245d2d055b793217dc491acfdee5a5
+installations/{guid4}/profiles/{guid5}/sessions/native/Sessions/Tabs_10 3 47ffa3ea45a70b8a41c2c0825df323c00a8b7a01c1ea06083cc41dddcc001123
+installations/{guid4}/profiles/{guid5}/sessions/native/Sessions/Session_9 11 1f4c4c1982a7d4689a5098480907acb39d2eb798328dbf5dc38976c1fa03b8ba
+installations/{guid4}/profiles/{guid5}/sessions/native/Sessions/Session_10 1607 1c675ab6b856dee282468778e5fe1b69669587fabde6e790eda52611ceea08dc
+installations/{guid4}/profiles/{guid5}/sessions/native-inventory-v1.json normalized 98311e0f5b8426d91c9a75911377a870cfbfdac3a435553d30c7d38155771a5c
+manifest.json (see manifest section)
+
+## report
+Archive: {guid6}
+Started (UTC): {timestamp}
+Completed (UTC): {timestamp}
+Status: Succeeded
+Profiles: 2/2
+Categories: sessions (completed)
+Bytes: {bytes}
+Last persisted sessions: 2; windows: 4; tabs: 6; groups: 2
+Groups without stored metadata: 0; native files: 6
+Source: modern unencrypted session format 3. Persisted data may be older than visible browser state. Restore is not available.
+
+## summaries
+settings: 
+extensions: 
+sessions: Last persisted sessions: 2; windows: 4; tabs: 6; groups: 2
+Groups without stored metadata: 0; native files: 6
+Source: modern unencrypted session format 3. Persisted data may be older than visible browser state. Restore is not available.
+tabmanagerplus: 
+passwords: 
+
+## validator verdicts for tampered copies
+untouched-rebuild: accepted
+payload-byte-flipped: InvalidDataException: Session payload integrity check failed.
+payload-entry-removed: InvalidDataException: Invalid session payload descriptor.
+unreferenced-entry-added: InvalidDataException: Undeclared archive payloads.
+format-version-incremented: InvalidDataException: Unsupported or invalid archive manifest.
+format-version-decremented: InvalidDataException: Unsupported or invalid archive manifest.
+capability-unknown-added: InvalidDataException: Unsupported or invalid archive manifest.
+capabilities-reversed: accepted
+capabilities-emptied: InvalidDataException: Unsupported or invalid archive manifest.
+wrong-password: CryptographicException: Password is incorrect or the backup is damaged.

@@ -1,0 +1,108 @@
+case: v4-sessions-plain
+encrypted: no
+
+## manifest
+{
+  "format": "BraveBackupArchive",
+  "formatVersion": 4,
+  "archiveId": "{guid2}",
+  "createdUtc": "{timestamp}",
+  "applicationVersion": "characterization",
+  "requiredCapabilities": [
+    "sessions-v1"
+  ],
+  "compression": "balanced",
+  "installations": [
+    {
+      "id": "{guid3}",
+      "product": "Browser",
+      "channel": "Stable",
+      "browserVersion": "1.102.13",
+      "profiles": [
+        {
+          "id": "{guid4}",
+          "displayName": "Synthetic 0",
+          "directoryName": "Default",
+          "categories": [
+            {
+              "id": "sessions",
+              "version": 1,
+              "files": [
+                {
+                  "path": "installations/{guid3}/profiles/{guid4}/sessions/portable-v1.json",
+                  "role": "portable-session",
+                  "length": -1,
+                  "sha256": "normalized 9773335924685c83f39b558d41d855bd3a00cd15222fcdc78f8cba921ea80ecf"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "{guid5}",
+      "product": "Browser",
+      "channel": "Stable",
+      "browserVersion": "1.102.13",
+      "profiles": [
+        {
+          "id": "{guid6}",
+          "displayName": "Synthetic 1",
+          "directoryName": "Default",
+          "categories": [
+            {
+              "id": "sessions",
+              "version": 1,
+              "files": [
+                {
+                  "path": "installations/{guid5}/profiles/{guid6}/sessions/portable-v1.json",
+                  "role": "portable-session",
+                  "length": -1,
+                  "sha256": "normalized 9773335924685c83f39b558d41d855bd3a00cd15222fcdc78f8cba921ea80ecf"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+## entries (order, name, length sha256 | normalized sha256)
+installations/{guid3}/profiles/{guid4}/sessions/portable-v1.json normalized 9773335924685c83f39b558d41d855bd3a00cd15222fcdc78f8cba921ea80ecf
+installations/{guid5}/profiles/{guid6}/sessions/portable-v1.json normalized 9773335924685c83f39b558d41d855bd3a00cd15222fcdc78f8cba921ea80ecf
+manifest.json (see manifest section)
+
+## report
+Archive: {guid2}
+Started (UTC): {timestamp}
+Completed (UTC): {timestamp}
+Status: Succeeded
+Profiles: 2/2
+Categories: sessions (completed)
+Bytes: {bytes}
+Last persisted sessions: 2; windows: 4; tabs: 6; groups: 2
+Groups without stored metadata: 0; native files: 0
+Source: modern unencrypted session format 3. Persisted data may be older than visible browser state. Restore is not available.
+
+## summaries
+settings: 
+extensions: 
+sessions: Last persisted sessions: 2; windows: 4; tabs: 6; groups: 2
+Groups without stored metadata: 0; native files: 0
+Source: modern unencrypted session format 3. Persisted data may be older than visible browser state. Restore is not available.
+tabmanagerplus: 
+passwords: 
+
+## validator verdicts for tampered copies
+untouched-rebuild: accepted
+payload-byte-flipped: InvalidDataException: Session payload integrity check failed.
+payload-entry-removed: InvalidDataException: Invalid session payload descriptor.
+unreferenced-entry-added: InvalidDataException: Undeclared archive payloads.
+format-version-incremented: InvalidDataException: Unsupported or invalid archive manifest.
+format-version-decremented: InvalidDataException: Unsupported or invalid archive manifest.
+capability-unknown-added: InvalidDataException: Unsupported or invalid archive manifest.
+capabilities-reversed: accepted
+capabilities-emptied: InvalidDataException: Unsupported or invalid archive manifest.

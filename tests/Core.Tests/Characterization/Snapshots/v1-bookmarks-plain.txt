@@ -1,0 +1,117 @@
+case: v1-bookmarks-plain
+encrypted: no
+
+## manifest
+{
+  "format": "BraveBackupArchive",
+  "formatVersion": 1,
+  "archiveId": "{guid1}",
+  "createdUtc": "{timestamp}",
+  "applicationVersion": "characterization",
+  "requiredCapabilities": [
+    "bookmarks-v1"
+  ],
+  "compression": "balanced",
+  "installations": [
+    {
+      "id": "{guid2}",
+      "product": "Browser",
+      "channel": "Stable",
+      "browserVersion": "1.102.13",
+      "profiles": [
+        {
+          "id": "{guid3}",
+          "displayName": "Synthetic 0",
+          "directoryName": "Default",
+          "categories": [
+            {
+              "id": "bookmarks",
+              "version": 1,
+              "files": [
+                {
+                  "path": "installations/{guid2}/profiles/{guid3}/bookmarks/source.json",
+                  "role": "native-source",
+                  "length": 1394,
+                  "sha256": "713796774118ae2140eb263ed04cae1a3b2c66a4dab8e08069fd5642fca7bd46"
+                },
+                {
+                  "path": "installations/{guid2}/profiles/{guid3}/bookmarks/portable-v1.json",
+                  "role": "portable-v1",
+                  "length": 976,
+                  "sha256": "d394a0b4ccf300f936063ca73fe7cb2a825a777fa772d269e521c9b7787a880e"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "{guid4}",
+      "product": "Browser",
+      "channel": "Stable",
+      "browserVersion": "1.102.13",
+      "profiles": [
+        {
+          "id": "{guid5}",
+          "displayName": "Synthetic 1",
+          "directoryName": "Default",
+          "categories": [
+            {
+              "id": "bookmarks",
+              "version": 1,
+              "files": [
+                {
+                  "path": "installations/{guid4}/profiles/{guid5}/bookmarks/source.json",
+                  "role": "native-source",
+                  "length": 1394,
+                  "sha256": "713796774118ae2140eb263ed04cae1a3b2c66a4dab8e08069fd5642fca7bd46"
+                },
+                {
+                  "path": "installations/{guid4}/profiles/{guid5}/bookmarks/portable-v1.json",
+                  "role": "portable-v1",
+                  "length": 976,
+                  "sha256": "d394a0b4ccf300f936063ca73fe7cb2a825a777fa772d269e521c9b7787a880e"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+## entries (order, name, length sha256 | normalized sha256)
+installations/{guid2}/profiles/{guid3}/bookmarks/source.json 1394 713796774118ae2140eb263ed04cae1a3b2c66a4dab8e08069fd5642fca7bd46
+installations/{guid2}/profiles/{guid3}/bookmarks/portable-v1.json 976 d394a0b4ccf300f936063ca73fe7cb2a825a777fa772d269e521c9b7787a880e
+installations/{guid4}/profiles/{guid5}/bookmarks/source.json 1394 713796774118ae2140eb263ed04cae1a3b2c66a4dab8e08069fd5642fca7bd46
+installations/{guid4}/profiles/{guid5}/bookmarks/portable-v1.json 976 d394a0b4ccf300f936063ca73fe7cb2a825a777fa772d269e521c9b7787a880e
+manifest.json (see manifest section)
+
+## report
+Archive: {guid1}
+Started (UTC): {timestamp}
+Completed (UTC): {timestamp}
+Status: Succeeded
+Profiles: 2/2
+Categories: bookmarks (completed)
+Bytes: {bytes}
+
+## summaries
+settings: 
+extensions: 
+sessions: 
+tabmanagerplus: 
+passwords: 
+
+## validator verdicts for tampered copies
+untouched-rebuild: accepted
+payload-byte-flipped: InvalidDataException: Payload integrity check failed.
+payload-entry-removed: InvalidDataException: Missing or invalid payload metadata.
+unreferenced-entry-added: InvalidDataException: Undeclared archive payloads.
+format-version-incremented: InvalidDataException: Unsupported or invalid archive manifest.
+format-version-decremented: InvalidDataException: Unsupported or invalid archive manifest.
+capability-unknown-added: InvalidDataException: Unsupported or invalid archive manifest.
+capabilities-reversed: accepted
+capabilities-emptied: InvalidDataException: Unsupported or invalid archive manifest.

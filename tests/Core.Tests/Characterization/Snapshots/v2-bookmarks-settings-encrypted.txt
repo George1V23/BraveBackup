@@ -1,0 +1,148 @@
+case: v2-bookmarks-settings-encrypted
+encrypted: yes
+
+## manifest
+{
+  "format": "BraveBackupArchive",
+  "formatVersion": 2,
+  "archiveId": "{guid1}",
+  "createdUtc": "{timestamp}",
+  "applicationVersion": "characterization",
+  "requiredCapabilities": [
+    "bookmarks-v1",
+    "settings-v1"
+  ],
+  "compression": "high",
+  "installations": [
+    {
+      "id": "{guid2}",
+      "product": "Browser",
+      "channel": "Stable",
+      "browserVersion": "1.102.13",
+      "profiles": [
+        {
+          "id": "{guid3}",
+          "displayName": "Synthetic 0",
+          "directoryName": "Default",
+          "categories": [
+            {
+              "id": "bookmarks",
+              "version": 1,
+              "files": [
+                {
+                  "path": "installations/{guid2}/profiles/{guid3}/bookmarks/source.json",
+                  "role": "native-source",
+                  "length": 1394,
+                  "sha256": "713796774118ae2140eb263ed04cae1a3b2c66a4dab8e08069fd5642fca7bd46"
+                },
+                {
+                  "path": "installations/{guid2}/profiles/{guid3}/bookmarks/portable-v1.json",
+                  "role": "portable-v1",
+                  "length": 976,
+                  "sha256": "d394a0b4ccf300f936063ca73fe7cb2a825a777fa772d269e521c9b7787a880e"
+                }
+              ]
+            },
+            {
+              "id": "settings",
+              "version": 1,
+              "files": [
+                {
+                  "path": "installations/{guid2}/profiles/{guid3}/settings/allowlisted-v1.json",
+                  "role": "portable-settings",
+                  "length": 415,
+                  "sha256": "11d6cd234e10b3d55e213f43e38cc7a09afb7539796a8e4f26f5767cfa544e23"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "{guid4}",
+      "product": "Browser",
+      "channel": "Stable",
+      "browserVersion": "1.102.13",
+      "profiles": [
+        {
+          "id": "{guid5}",
+          "displayName": "Synthetic 1",
+          "directoryName": "Default",
+          "categories": [
+            {
+              "id": "bookmarks",
+              "version": 1,
+              "files": [
+                {
+                  "path": "installations/{guid4}/profiles/{guid5}/bookmarks/source.json",
+                  "role": "native-source",
+                  "length": 1394,
+                  "sha256": "713796774118ae2140eb263ed04cae1a3b2c66a4dab8e08069fd5642fca7bd46"
+                },
+                {
+                  "path": "installations/{guid4}/profiles/{guid5}/bookmarks/portable-v1.json",
+                  "role": "portable-v1",
+                  "length": 976,
+                  "sha256": "d394a0b4ccf300f936063ca73fe7cb2a825a777fa772d269e521c9b7787a880e"
+                }
+              ]
+            },
+            {
+              "id": "settings",
+              "version": 1,
+              "files": [
+                {
+                  "path": "installations/{guid4}/profiles/{guid5}/settings/allowlisted-v1.json",
+                  "role": "portable-settings",
+                  "length": 415,
+                  "sha256": "11d6cd234e10b3d55e213f43e38cc7a09afb7539796a8e4f26f5767cfa544e23"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+## entries (order, name, length sha256 | normalized sha256)
+installations/{guid2}/profiles/{guid3}/bookmarks/source.json 1394 713796774118ae2140eb263ed04cae1a3b2c66a4dab8e08069fd5642fca7bd46
+installations/{guid2}/profiles/{guid3}/bookmarks/portable-v1.json 976 d394a0b4ccf300f936063ca73fe7cb2a825a777fa772d269e521c9b7787a880e
+installations/{guid2}/profiles/{guid3}/settings/allowlisted-v1.json 415 11d6cd234e10b3d55e213f43e38cc7a09afb7539796a8e4f26f5767cfa544e23
+installations/{guid4}/profiles/{guid5}/bookmarks/source.json 1394 713796774118ae2140eb263ed04cae1a3b2c66a4dab8e08069fd5642fca7bd46
+installations/{guid4}/profiles/{guid5}/bookmarks/portable-v1.json 976 d394a0b4ccf300f936063ca73fe7cb2a825a777fa772d269e521c9b7787a880e
+installations/{guid4}/profiles/{guid5}/settings/allowlisted-v1.json 415 11d6cd234e10b3d55e213f43e38cc7a09afb7539796a8e4f26f5767cfa544e23
+manifest.json (see manifest section)
+
+## report
+Archive: {guid1}
+Started (UTC): {timestamp}
+Completed (UTC): {timestamp}
+Status: Succeeded
+Profiles: 2/2
+Categories: bookmarks, settings (completed)
+Bytes: {bytes}
+Stored supported settings: 14; absent keys: 0
+Stored settings per profile (scope order): 7, 7
+
+## summaries
+settings: Stored supported settings: 14; absent keys: 0
+Stored settings per profile (scope order): 7, 7
+extensions: 
+sessions: 
+tabmanagerplus: 
+passwords: 
+
+## validator verdicts for tampered copies
+untouched-rebuild: accepted
+payload-byte-flipped: InvalidDataException: Payload integrity check failed.
+payload-entry-removed: InvalidDataException: Missing or invalid payload metadata.
+unreferenced-entry-added: InvalidDataException: Undeclared archive payloads.
+format-version-incremented: InvalidDataException: Unsupported or invalid archive manifest.
+format-version-decremented: InvalidDataException: Unsupported or invalid archive manifest.
+capability-unknown-added: InvalidDataException: Unsupported or invalid archive manifest.
+capabilities-reversed: InvalidDataException: Unsupported or invalid archive manifest.
+capabilities-emptied: InvalidDataException: Unsupported or invalid archive manifest.
+wrong-password: CryptographicException: Password is incorrect or the backup is damaged.
