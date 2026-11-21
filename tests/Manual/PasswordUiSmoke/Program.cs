@@ -8,6 +8,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using BraveBackup.Core;
+using BraveBackup.Application.Restore;
 using BraveBackup.Platform;
 using Microsoft.Data.Sqlite;
 using BraveBackup.UI;

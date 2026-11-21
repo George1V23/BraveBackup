@@ -13,6 +13,7 @@ using CommunityToolkit.Mvvm.Input;
 using BraveBackup.Core.Archive;
 using BraveBackup.Platform.Host;
 using BraveBackup.Platform.Processes;
+using BraveBackup.Application.Restore;
 using BraveBackup.Backup.Categories.Bookmarks;
 using BraveBackup.Backup.Discovery;
 using BraveBackup.Backup.Restore;
@@ -100,7 +101,6 @@ public partial class RestoreProfileChoice : ViewModelBase
     [RelayCommand] private void ClearCategories() { foreach (var category in Categories) category.IsSelected = false; }
 }
 /// <summary>Frozen restore selection: archive profile identity, display labels and the exact destination metadata.</summary>
-public sealed record RestorePlannedItem(Guid SourceId, string SourceName, string InstallationName, string ProfileName, BraveAppInfo Installation, BraveProfileInfo Profile);
 /// <summary>Groups source profiles by archived installation, preserving archive-local identity.</summary>
 public sealed record RestoreSourceGroup(string Name, RestoreProfileChoice[] Profiles);
 

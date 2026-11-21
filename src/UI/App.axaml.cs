@@ -9,7 +9,7 @@ namespace BraveBackup.UI;
 /// <summary>
 /// The main application entry point for the Avalonia user interface.
 /// </summary>
-public partial class App : Application
+public partial class App : Avalonia.Application
 {
     /// <inheritdoc />
     public override void Initialize()

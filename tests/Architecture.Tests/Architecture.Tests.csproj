@@ -19,6 +19,7 @@
     <ItemGroup>
         <ProjectReference Include="../../src/Core/Core.csproj"/>
         <ProjectReference Include="../../src/Platform/Platform.csproj"/>
+        <ProjectReference Include="../../src/Application/Application.csproj"/>
         <ProjectReference Include="../../src/Backup/Backup.csproj"/>
         <ProjectReference Include="../../src/Extensions/TabManagerPlus/TabManagerPlus.csproj"/>
         <ProjectReference Include="../../src/UI/UI.csproj"/>
