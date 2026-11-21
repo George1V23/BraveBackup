@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
@@ -7,8 +6,7 @@ using BraveBackup.Core.Archive;
 using BraveBackup.Core.Restore;
 using BraveBackup.Platform.Files;
 using BraveBackup.Platform.Processes;
-using BraveBackup.Platform.Recovery.Linux;
-using BraveBackup.Platform.Recovery.Windows;
+using BraveBackup.Platform.Recovery;
 using BraveBackup.Backup.Archive;
 using BraveBackup.Backup.Discovery;
 using BraveBackup.Backup.Restore;
@@ -81,17 +79,14 @@ public static class BraveBookmarksRestore
         var exists = SnapshotFileAccess.Kind(existing) == SnapshotNodeKind.RegularFile;
         string donor;
         if (exists) donor = existing;
-        else if (OperatingSystem.IsLinux() && SnapshotFileAccess.Kind(Path.Combine(directory, "Preferences")) == SnapshotNodeKind.RegularFile)
+        else if (RecoveryPlatform.CanCreateFromSibling && SnapshotFileAccess.Kind(Path.Combine(directory, "Preferences")) == SnapshotNodeKind.RegularFile)
             donor = Path.Combine(directory, "Preferences");
-        else throw new InvalidDataException(OperatingSystem.IsLinux()
+        else throw new InvalidDataException(RecoveryPlatform.CanCreateFromSibling
             ? "The destination profile has no Bookmarks or Preferences file; open it in Brave once first."
             : "Restoring into a destination without a Bookmarks file is not supported on this platform yet.");
         using var handle = File.OpenHandle(donor, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        var metadata = OperatingSystem.IsLinux() ? LinuxRecoveryMetadata.Capture(handle)
-            : OperatingSystem.IsWindows() ? WindowsRecoveryMetadata.Capture(handle) : throw new PlatformNotSupportedException();
-        // Modified time becomes the restore time. Linux stores it at 12; Windows stores write time at 16 and access time at 24.
-        if (OperatingSystem.IsLinux()) BinaryPrimitives.WriteInt64LittleEndian(metadata.AsSpan(12), now);
-        else { BinaryPrimitives.WriteInt64LittleEndian(metadata.AsSpan(16), now); BinaryPrimitives.WriteInt64LittleEndian(metadata.AsSpan(24), now); }
+        // The modified time becomes the restore time.
+        var metadata = RecoveryPlatform.CaptureMetadata(handle, now);
         try { return new RestoreFileImage(true, sourceBytes, metadata); }
         finally { CryptographicOperations.ZeroMemory(metadata); }
     }
@@ -134,8 +129,7 @@ public sealed class BraveBookmarksRestoreSession : IDisposable
             var context = BraveRestoreContext.Capture(inspection.SourcePath, items.Select(i => (i.Installation, i.Profile)).ToArray(), observe, token);
             var scope = new RestoreArtifactScope(Guid.NewGuid(), recoveryDirectory, inspection.SourcePath,
                 items.Select(i => Path.GetFullPath(i.Installation.UserDataDirectory)).Distinct());
-            IRestoreArtifacts artifacts = OperatingSystem.IsLinux() ? RestoreArtifactLease.Acquire(scope)
-                : OperatingSystem.IsWindows() ? WindowsRestoreArtifacts.Acquire(scope) : throw new PlatformNotSupportedException();
+            var artifacts = RecoveryPlatform.AcquireArtifacts(scope);
             RestoreTransactionStore? store = null;
             try
             {

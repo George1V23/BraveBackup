@@ -13,8 +13,9 @@ must not change during R0–R8.
 | R1 characterization tests | done 2026-11-21 |
 | R2 namespaces and folders | done 2026-11-21 |
 | R3 split test projects | done 2026-11-21 |
-| R4 Core ports, OS restore classes to Platform | next |
-| R5–R8 | pending |
+| R4 Core ports, OS restore classes to Platform | done 2026-11-21 |
+| R5 Application project | next |
+| R6–R8 | pending |
 | F1–F4 | pending, each with a review checkpoint |
 
 ## Characterization tests (R1)
@@ -31,7 +32,8 @@ changes a snapshot, that is a behavior change: stop and investigate. Only after 
 - TabManagerPlus: only `OfflineLevelDb` moved (`...TabManagerPlus.Storage`); `SavedWindows`/`SavedWindowPayload` stay in the
   root namespace because a `SavedWindows` namespace would collide with the `SavedWindows` class.
 - UI: namespaces are `BraveBackup.UI.*` but files stay in `ViewModels/` and `Views/` until R6 splits them per page.
-- Backup's OS-specific restore classes sit in `Backup/Restore` until R4 moves them to Platform.
+- R4 kept class names (`RestoreArtifactLease` is the Linux implementation); renaming to `Linux*` can follow later.
+- Windows restore classes moved in R4 are still compiled only, not natively validated.
 - Tests: `TestSupport` (shared synthetic-profile helpers) was added; fixtures moved to `tests/Fixtures`; the manual smoke runner reads them from there.
 - `architecture.md` still describes the old namespaces; it is rewritten in R8.
 

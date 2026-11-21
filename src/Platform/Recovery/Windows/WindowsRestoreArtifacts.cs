@@ -1,7 +1,8 @@
 using BraveBackup.Platform;
 using BraveBackup.Platform.Recovery.Windows;
+using BraveBackup.Core.Restore;
 
-namespace BraveBackup.Backup.Restore;
+namespace BraveBackup.Platform.Recovery.Windows;
 
 /// <summary>Windows recovery-artifact ownership: retains the artifact directory's ancestors and uses the scope's fixed paths.</summary>
 /// <remarks>
@@ -11,12 +12,12 @@ namespace BraveBackup.Backup.Restore;
 /// </remarks>
 public sealed class WindowsRestoreArtifacts : IRestoreArtifacts, IDisposable
 {
-    private readonly RestoreArtifactScope _scope;
+    private readonly IRestoreArtifactScope _scope;
     private readonly WindowsRecoveryDirectoryChain _chain;
     private bool _disposed;
-    private WindowsRestoreArtifacts(RestoreArtifactScope scope, WindowsRecoveryDirectoryChain chain) { _scope = scope; _chain = chain; }
+    private WindowsRestoreArtifacts(IRestoreArtifactScope scope, WindowsRecoveryDirectoryChain chain) { _scope = scope; _chain = chain; }
     /// <summary>Retains the recovery directory chain without creating artifacts.</summary>
-    public static WindowsRestoreArtifacts Acquire(RestoreArtifactScope scope)
+    public static WindowsRestoreArtifacts Acquire(IRestoreArtifactScope scope)
     {
         ArgumentNullException.ThrowIfNull(scope); scope.Validate();
         var chain = WindowsRecoveryDirectoryChain.Open(Path.GetDirectoryName(scope.SafetyPath)!);

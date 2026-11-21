@@ -2,21 +2,23 @@ using BraveBackup.Platform;
 using System.Security.Cryptography;
 using BraveBackup.Core.Archive;
 using BraveBackup.Platform.Recovery.Linux;
+using BraveBackup.Core.Restore;
+using BraveBackup.Platform.Recovery;
 
-namespace BraveBackup.Backup.Restore;
+namespace BraveBackup.Platform.Recovery.Linux;
 
 /// <summary>Linux operation-lifetime recovery ownership. Does not modify profiles or implement a target writer.</summary>
 public sealed class RestoreArtifactLease : IRestoreArtifacts, IDisposable
 {
-    private readonly RestoreArtifactScope _scope;
+    private readonly IRestoreArtifactScope _scope;
     private readonly RecoveryDirectoryIdentity _directory;
     private readonly object _gate = new();
     private bool _disposed;
     private string? _journalHash;
-    private RestoreArtifactLease(RestoreArtifactScope scope, RecoveryDirectoryIdentity directory)
+    private RestoreArtifactLease(IRestoreArtifactScope scope, RecoveryDirectoryIdentity directory)
     { _scope = scope; _directory = directory; }
     /// <summary>Acquires ownership without creating artifacts; unsupported hosts fail closed.</summary>
-    public static RestoreArtifactLease Acquire(RestoreArtifactScope scope)
+    public static RestoreArtifactLease Acquire(IRestoreArtifactScope scope)
     {
         ArgumentNullException.ThrowIfNull(scope); scope.Validate();
         var directory = RecoveryDirectoryIdentity.Open(Path.GetDirectoryName(scope.SafetyPath)!);

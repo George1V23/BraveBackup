@@ -19,7 +19,8 @@ public sealed class DependencyRulesTests
         Assert.Equal("Platform", platform.GetName().Name);
         Assert.DoesNotContain(core.GetReferencedAssemblies(), reference => reference.Name is "Backup" or "Platform" or "UI");
         Assert.DoesNotContain(backup.GetReferencedAssemblies(), reference => reference.Name is "UI" or "Avalonia");
-        Assert.DoesNotContain(platform.GetReferencedAssemblies(), reference => reference.Name is "Core" or "Backup" or "UI");
+        // Platform implements Core's restore ports, so it may reference Core, but never Brave logic or UI.
+        Assert.DoesNotContain(platform.GetReferencedAssemblies(), reference => reference.Name is "Backup" or "UI" or "Avalonia");
         Assert.All(core.GetExportedTypes(), type => Assert.DoesNotContain("BraveProfile", type.Name));
     }
 }

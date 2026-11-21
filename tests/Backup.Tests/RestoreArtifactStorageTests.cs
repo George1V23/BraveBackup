@@ -2,6 +2,7 @@ using BraveBackup.Platform.Recovery.Linux;
 using Xunit;
 using BraveBackup.Core.Archive;
 using BraveBackup.Backup.Restore;
+using BraveBackup.Platform.Recovery;
 namespace BraveBackup.Backup.Tests;
 public sealed class RestoreArtifactStorageTests : IDisposable
 {

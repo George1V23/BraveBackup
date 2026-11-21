@@ -6,11 +6,12 @@ using BraveBackup.Platform.Host;
 using BraveBackup.Platform.Processes;
 using BraveBackup.Platform.Recovery.Linux;
 using BraveBackup.Backup.Discovery;
+using BraveBackup.Core.Restore;
 
 namespace BraveBackup.Backup.Restore;
 
 /// <summary>Read-only frozen source/target/process checks for a future explicit restore transaction adapter.</summary>
-public sealed class BraveRestoreContext
+public sealed class BraveRestoreContext : IRestoreSourceVerifier
 {
     private readonly string _source;
     private readonly (BraveAppInfo Installation, BraveProfileInfo Profile)[] _targets;

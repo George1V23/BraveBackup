@@ -1,6 +1,8 @@
 using Xunit;
 using BraveBackup.Core.Archive;
 using BraveBackup.Backup.Restore;
+using BraveBackup.Platform.Recovery;
+using BraveBackup.Platform.Recovery.Linux;
 namespace BraveBackup.Backup.Tests;
 public sealed class RestoreArtifactLeaseTests : IDisposable
 {

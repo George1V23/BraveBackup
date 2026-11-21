@@ -3,7 +3,7 @@ using BraveBackup.Core.Restore;
 using BraveBackup.Platform.Files;
 using BraveBackup.Platform.Recovery.Linux;
 
-namespace BraveBackup.Backup.Restore;
+namespace BraveBackup.Platform.Recovery.Linux;
 
 /// <summary>Retains original Linux file/directory identity across a recovery operation. Target changes only happen through the explicit guarded <see cref="PublishFromRetained"/> call.</summary>
 public sealed class LinuxRestoreTargetLease : IDisposable
