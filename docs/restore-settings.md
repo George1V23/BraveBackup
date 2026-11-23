@@ -43,3 +43,12 @@ itself may apply changes from the user's own Sync chain on its next start; that 
 `BraveSettingsRestoreTests` (writer rules, platform restriction, rejections, numbers/Unicode/BOM, idempotence); `BraveSettingsRestoreSessionTests`
 (Linux, real engine: restore both categories, exact rollback, blocked cases); Application and planning tests for the multi-category flow. Fixtures:
 `tests/Fixtures/Preferences.settings.json` (source) and `Preferences.restore-destination.json` (destination, synthetic).
+
+## Verification against a real Brave (2026-11-24)
+
+On a scratch directory (synthetic source and destination from `tests/Fixtures`; the live profile was never touched) the real engine
+restored Settings, then a headless Brave 154 (`--disable-sync`, background networking and component updates off) was started on the
+destination. Through the DevTools `chrome.settingsPrivate.getAllPrefs` call Brave reported exactly the restored values: homepage,
+`homepage_is_newtabpage` false, `restore_on_startup` 4, both startup URLs, `show_home_button` true and the bookmark-bar keys. Brave
+accepted the file without resetting anything, kept `protection`, and then rewrote `Preferences` itself (normal browser behavior).
+Not covered: Windows, and a destination Brave version different from the source. Scratch data was deleted afterwards.
