@@ -85,6 +85,8 @@ public partial class RestoreProfileChoice : ViewModelBase
         SourceId = source.Id; Name = source.DisplayName + " (" + source.DirectoryName + ")";
         Categories = source.Categories.Select(category => new RestoreCategoryChoice(category, changed)).ToArray();
         TargetInstallations = targets; _changed = changed;
+        // Restore targets the installation selected in the sidebar; with one candidate there is nothing to choose.
+        if (targets.Count == 1) _selectedInstallation = targets[0];
     }
     partial void OnIsSelectedChanged(bool value) => _changed();
     partial void OnSelectedInstallationChanged(RestoreTargetInstallation? value)
@@ -116,6 +118,19 @@ public partial class RestorePlanningViewModel : ViewModelBase, IDisposable
     public ObservableCollection<RestoreSourceGroup> Groups { get; } = [];
     public Func<BraveAppInfo, ProcessPresence>? ObserveBrowserState { get; set; }
     public bool HasSource => _manifest is not null;
+    /// <summary>Name of the destination installation (the one selected in the sidebar), or empty when none is available.</summary>
+    public string DestinationInstallationName => _targets.Length == 1 ? _targets[0].Name : string.Empty;
+    /// <summary>True when the backup holds several installations and the user must choose which one to restore from.</summary>
+    public bool HasMultipleGroups => Groups.Count > 1;
+    /// <summary>The backed-up installation whose profiles are shown; deselects profiles of the others when it changes.</summary>
+    [ObservableProperty] private RestoreSourceGroup? _selectedGroup;
+    /// <summary>The groups the plan currently shows: only the chosen backed-up installation.</summary>
+    public IReadOnlyList<RestoreSourceGroup> VisibleGroups => SelectedGroup is null ? [] : [SelectedGroup];
+    partial void OnSelectedGroupChanged(RestoreSourceGroup? value)
+    {
+        foreach (var group in Groups.Where(g => !ReferenceEquals(g, value))) foreach (var profile in group.Profiles) profile.IsSelected = false;
+        OnPropertyChanged(nameof(VisibleGroups)); Notify();
+    }
     /// <summary>Full path of the validated source archive, or empty when none is loaded.</summary>
     public string SourcePath => _sourcePath;
     public string PlanSummary => string.Join("\n", Profiles.Where(p => p.IsSelected).Select(p =>
@@ -161,6 +176,7 @@ public partial class RestorePlanningViewModel : ViewModelBase, IDisposable
     public void SetTargets(IEnumerable<RestoreTargetInstallation> targets)
     {
         _targets = targets.ToArray();
+        OnPropertyChanged(nameof(DestinationInstallationName));
         if (_manifest is { } source) Load(source, _sourcePath);
     }
     /// <summary>Loads independent source choices; archive names never select a destination.</summary>
@@ -170,6 +186,8 @@ public partial class RestorePlanningViewModel : ViewModelBase, IDisposable
         foreach (var installation in manifest.Installations)
             Groups.Add(new($"{installation.Product} {installation.Channel} — {installation.BrowserVersion}",
                 installation.Profiles.Select(p => new RestoreProfileChoice(p, _targets, Changed)).ToArray()));
+        SelectedGroup = Groups.FirstOrDefault();
+        OnPropertyChanged(nameof(HasMultipleGroups));
         Notify();
     }
     private void Changed()

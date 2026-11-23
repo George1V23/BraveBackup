@@ -29,6 +29,60 @@ public sealed class RestorePlanningTests : IDisposable
         File.WriteAllText(Source, "synthetic archive metadata source"); planning.Load(Manifest(), Source); return planning;
     }
 
+    private static ArchiveManifest TwoInstallations() => new("BraveBackupArchive", 2, Guid.NewGuid(), DateTimeOffset.UtcNow,
+        "synthetic", ["bookmarks-v1", "settings-v1"], "balanced",
+        [Installation("Stable", "Work"), Installation("Beta", "Play")]);
+    private static ArchiveInstallation Installation(string channel, string profile) => new(Guid.NewGuid(), "Brave", channel, "1.102.13",
+        [new ArchiveProfile(Guid.NewGuid(), profile, "Default", [new("bookmarks", 1, []), new("settings", 1, [])])]);
+    private RestorePlanningViewModel CreateWith(ArchiveManifest manifest, params RestoreTargetInstallation[] targets)
+    {
+        var planning = new RestorePlanningViewModel(); planning.SetTargets(targets);
+        Directory.CreateDirectory(_root); File.WriteAllText(Source, "synthetic archive metadata source"); planning.Load(manifest, Source); return planning;
+    }
+
+    [Fact]
+    public void ASingleDestinationInstallationIsPreselectedForEveryProfile()
+    {
+        using var planning = CreateWith(Manifest(), Target("browser-a"));
+        Assert.Equal(planning.Groups.Single().Profiles[0].TargetInstallations.Single().Name, planning.DestinationInstallationName);
+        Assert.All(planning.Groups.Single().Profiles, row =>
+        {
+            Assert.Same(row.TargetInstallations.Single(), row.SelectedInstallation);
+            Assert.Single(row.TargetProfiles); // choices are limited to the selected installation's profiles
+        });
+    }
+
+    [Fact]
+    public void WithoutAnActiveInstallationThereIsNothingToRestoreInto()
+    {
+        using var planning = CreateWith(Manifest());
+        Assert.Equal(string.Empty, planning.DestinationInstallationName);
+        Assert.All(planning.Groups.Single().Profiles, row => Assert.Null(row.SelectedInstallation));
+    }
+
+    [Fact]
+    public void ABackupWithOneInstallationNeedsNoChoice()
+    {
+        using var planning = CreateWith(Manifest(), Target("browser-a"));
+        Assert.False(planning.HasMultipleGroups);
+        Assert.Same(planning.Groups.Single(), planning.VisibleGroups.Single());
+    }
+
+    [Fact]
+    public void ABackupWithSeveralInstallationsShowsOneAtATimeAndSwitchingDeselectsTheRest()
+    {
+        using var planning = CreateWith(TwoInstallations(), Target("browser-a"));
+        Assert.True(planning.HasMultipleGroups);
+        Assert.Same(planning.Groups[0], planning.SelectedGroup);
+        Assert.Same(planning.Groups[0], planning.VisibleGroups.Single());
+        planning.Groups[0].Profiles[0].IsSelected = true;
+        planning.SelectedGroup = planning.Groups[1];
+        Assert.Same(planning.Groups[1], planning.VisibleGroups.Single());
+        Assert.False(planning.Groups[0].Profiles[0].IsSelected); // a selection never survives in a hidden installation
+        planning.Groups[1].Profiles[0].IsSelected = true;
+        Assert.True(planning.Groups[1].Profiles[0].IsSelected);
+    }
+
     [Fact]
     public void InitiallyUnselectedSourcesAndUnsupportedCategoriesStayIndependent()
     {

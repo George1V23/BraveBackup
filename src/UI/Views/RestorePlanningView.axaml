@@ -11,7 +11,14 @@
                 <Button Content="Select all profiles" Command="{Binding SelectAllProfilesCommand}" />
                 <Button Content="Clear all profiles" Command="{Binding ClearProfilesCommand}" />
             </StackPanel>
-            <ItemsControl ItemsSource="{Binding Groups}">
+            <TextBlock Text="{Binding DestinationInstallationName, StringFormat='Restoring into: {0}'}" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <StackPanel Spacing="6" IsVisible="{Binding HasMultipleGroups}">
+                <TextBlock Text="This backup contains several Brave installations. Choose the one to restore from." TextWrapping="Wrap" Classes="muted" />
+                <ComboBox ItemsSource="{Binding Groups}" SelectedItem="{Binding SelectedGroup}" HorizontalAlignment="Stretch">
+                    <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:RestoreSourceGroup"><TextBlock Text="{Binding Name}" /></DataTemplate></ComboBox.ItemTemplate>
+                </ComboBox>
+            </StackPanel>
+            <ItemsControl ItemsSource="{Binding VisibleGroups}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:RestoreSourceGroup">
                         <StackPanel Spacing="10" Margin="0,8,0,8">
@@ -37,11 +44,6 @@
                                                         </DataTemplate>
                                                     </ItemsControl.ItemTemplate>
                                                 </ItemsControl>
-                                                <TextBlock Text="Destination Brave installation" />
-                                                <ComboBox ItemsSource="{Binding TargetInstallations}" SelectedItem="{Binding SelectedInstallation}"
-                                                          PlaceholderText="Choose destination installation" HorizontalAlignment="Stretch">
-                                                    <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:RestoreTargetInstallation"><TextBlock Text="{Binding Name}" /></DataTemplate></ComboBox.ItemTemplate>
-                                                </ComboBox>
                                                 <TextBlock Text="Destination profile" />
                                                 <ComboBox ItemsSource="{Binding TargetProfiles}" SelectedItem="{Binding SelectedProfile}"
                                                           PlaceholderText="Choose existing profile" HorizontalAlignment="Stretch">
