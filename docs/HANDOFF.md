@@ -75,8 +75,9 @@ Done in four commits after the walkthrough: destination fixed to the selected in
 one Restore action and the operation in the right-hand panel; locked backup-file box with a validation checkmark; automatic passwordless safety
 backup with an optional custom encrypted location and a keep/delete choice (Core `RestoreArtifactFraming`, `RestoreTransaction.Unprotected`,
 `.safety.backup` files). Decisions are in [restore-ui-review.md](restore-ui-review.md#changes-decided-in-the-2026-11-23-walkthrough) and the safety
-format in [restore-safety-v1.md](restore-safety-v1.md#plain-artifacts-automatic-safety-backup). **Next: Phase 5, Settings category** (research note,
-fixtures, writer, rollback tests, then a checkpoint). Passwords restore must revisit plain safety copies first.
+format in [restore-safety-v1.md](restore-safety-v1.md#plain-artifacts-automatic-safety-backup). **Next: Phase 5, Settings category.** Research done: [settings-restore-research.md](settings-restore-research.md) (five of the seven keys are
+integrity-protected on Windows, plain on Linux; Linux-only writer proposed). Waiting on two decisions (absent keys, Windows scope) before the writer; it
+also needs the restore session generalized from bookmarks-only to per-category (RestorePlannedItem, session, checklist, report). Passwords restore must revisit plain safety copies first.
 
 ## Open questions for the user
 
