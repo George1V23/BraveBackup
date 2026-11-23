@@ -1,0 +1,40 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:BraveBackup.UI.ViewModels"
+             xmlns:views="using:BraveBackup.UI.Views"
+             x:Class="BraveBackup.UI.Views.RestoreSidePanel" x:DataType="vm:RestorePreviewViewModel">
+    <StackPanel Spacing="14">
+        <!-- Before the restore starts: what will be replaced, the browser check and the one action. -->
+        <Border Classes="card" IsVisible="{Binding !Execution.IsOperationOpen}">
+            <StackPanel Spacing="10">
+                <TextBlock Text="Restore Summary" Classes="section" />
+                <StackPanel IsVisible="{Binding Planning.HasSource}" Spacing="8">
+                    <TextBlock Text="Backup" Classes="muted" FontSize="11" />
+                    <TextBlock Text="{Binding SourceFileName}" TextWrapping="Wrap" />
+                    <TextBlock Text="Restoring into" Classes="muted" FontSize="11" />
+                    <TextBlock Text="{Binding Planning.DestinationInstallationName}" TextWrapping="Wrap" />
+                    <TextBlock Text="Will replace" Classes="muted" FontSize="11" />
+                    <SelectableTextBlock Text="{Binding Planning.Overview}" TextWrapping="Wrap" />
+                    <TextBlock Text="Destination check" Classes="muted" FontSize="11" />
+                    <SelectableTextBlock Text="{Binding Planning.PlanSummary}" TextWrapping="Wrap" />
+                    <Button Content="Recheck" Command="{Binding Planning.RecheckCommand}" HorizontalAlignment="Left" />
+                    <ProgressBar IsVisible="{Binding Planning.IsChecking}" IsIndeterminate="True" />
+                    <TextBlock Text="Brave must be closed. The check covers every visible Brave process, and no browser is ever terminated." TextWrapping="Wrap" Classes="muted" FontSize="12" />
+                </StackPanel>
+                <TextBlock Text="{Binding Planning.Availability}" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Execution.Message}" TextWrapping="Wrap" IsVisible="{Binding Execution.HasMessage}" />
+                <Button Content="Restore" Command="{Binding Execution.RestoreCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+            </StackPanel>
+        </Border>
+        <!-- From the first write on: checklist, progress, pause/rollback/resume and the report replace the summary. -->
+        <views:RestoreExecutionView DataContext="{Binding Execution}" />
+        <Border Classes="card">
+            <StackPanel Spacing="8">
+                <TextBlock Text="About the backup" Classes="section" />
+                <SelectableTextBlock Text="{Binding Summary}" TextWrapping="Wrap" />
+                <TextBlock Text="Restore replaces only the data you tick, in the profiles you choose. Nothing is merged." TextWrapping="Wrap" Classes="muted" />
+                <TextBlock Text="Your current data is saved before anything is written, so a restore can be rolled back." TextWrapping="Wrap" Classes="muted" />
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

@@ -51,9 +51,17 @@ public partial class RestoreCategoryChoice : ViewModelBase
         Id = category.Id; Name = category.Id + " (v" + category.Version + ")"; _changed = changed;
         (IsSupported, SupportReason) = Evaluate(category);
     }
+    /// <summary>How the backup stores passwords and what that means for restoring; never includes credential values.</summary>
+    internal static string PasswordRepresentation(ArchiveCategory category) => category.Files.Any(file => file.Role == "plaintext-password-csv")
+        ? "CSV passwords; readable after extraction. Destination compatibility must be verified."
+        : category.Files.Any(file => file.Role == "raw-password-index")
+            ? "Raw password files; portability and recoverability are not guaranteed."
+            : "Portable password payload; destination encryption/provider compatibility must be verified.";
     private static (bool, string) Evaluate(ArchiveCategory category)
     {
-        if (category.Id != "bookmarks") return (false, "Restore writer and compatibility checks are not enabled yet. Included data can be inspected only.");
+        if (category.Id != "bookmarks")
+            return (false, (category.Id == "passwords" ? PasswordRepresentation(category) + " " : string.Empty) +
+                           "Restore writer and compatibility checks are not enabled yet. Included data can be inspected only.");
         if (!HostEnvironment.IsLinux) return (false, "Bookmarks restore is not validated on this platform yet.");
         var file = category.Files.SingleOrDefault(f => f.Role == "native-source");
         if (category.Version != 1 || file is null) return (false, "This backup has no restorable native bookmarks snapshot.");
@@ -133,6 +141,10 @@ public partial class RestorePlanningViewModel : ViewModelBase, IDisposable
     }
     /// <summary>Full path of the validated source archive, or empty when none is loaded.</summary>
     public string SourcePath => _sourcePath;
+    /// <summary>What a restore will replace: each selected backed-up profile, its destination profile and the categories chosen.</summary>
+    public string Overview => string.Join("\n", Profiles.Where(p => p.IsSelected).Select(p =>
+        p.Name + " → " + (p.SelectedProfile?.Name ?? "choose a profile") + ": " +
+        (p.Categories.Any(c => c.IsSelected) ? string.Join(", ", p.Categories.Where(c => c.IsSelected).Select(c => c.Id)) : "no data selected")));
     public string PlanSummary => string.Join("\n", Profiles.Where(p => p.IsSelected).Select(p =>
         p.Name + " → " + p.DestinationPath + "\n" + p.CheckResult));
     public string Availability
@@ -152,15 +164,15 @@ public partial class RestorePlanningViewModel : ViewModelBase, IDisposable
             }
             catch { return "A destination path is invalid."; }
             if (!selected.Any(p => p.HasSupportedCategories))
-                return "Planning only. Category writers and the safety/rollback engine are not enabled; restoration is unavailable.";
+                return "None of the selected profiles has data that can be restored yet. Only Bookmarks can be restored today.";
             if (selected.Any(p => !p.Categories.Any(c => c.IsSelected)))
                 return "Select at least one supported data category for every selected profile. Unsupported categories cannot be restored yet.";
             if (IsChecking || selected.Any(p => !p.CheckResult.StartsWith("Closed", StringComparison.Ordinal)))
-                return "Use Recheck: every destination must be Closed before restoration can be reviewed.";
+                return "Use Recheck: every destination must be Closed before restoring.";
             return ReadyText;
         }
     }
-    public const string ReadyText = "Ready. Choose the safety backup folder and password, then Review restore.";
+    public const string ReadyText = "Ready to restore.";
     /// <summary>True when selection, mapping, categories and the latest browser check allow a restore review.</summary>
     public bool IsReadyForReview => Availability == ReadyText;
     /// <summary>Freezes selected, supported, mapped bookmark restores for review; later UI changes do not alter the result.</summary>
@@ -198,7 +210,7 @@ public partial class RestorePlanningViewModel : ViewModelBase, IDisposable
     }
     private void Notify()
     {
-        OnPropertyChanged(nameof(HasSource)); OnPropertyChanged(nameof(Availability)); OnPropertyChanged(nameof(IsReadyForReview)); OnPropertyChanged(nameof(PlanSummary));
+        OnPropertyChanged(nameof(HasSource)); OnPropertyChanged(nameof(Availability)); OnPropertyChanged(nameof(IsReadyForReview)); OnPropertyChanged(nameof(PlanSummary)); OnPropertyChanged(nameof(Overview));
         RecheckCommand.NotifyCanExecuteChanged();
     }
     partial void OnIsCheckingChanged(bool value) => RecheckCommand.NotifyCanExecuteChanged();

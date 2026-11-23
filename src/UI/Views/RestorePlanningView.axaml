@@ -4,9 +4,8 @@
              x:Class="BraveBackup.UI.Views.RestorePlanningView" x:DataType="vm:RestorePlanningViewModel">
     <Border Classes="card" IsVisible="{Binding HasSource}">
         <StackPanel Spacing="12">
-            <TextBlock Text="Restore sources and destinations" Classes="section" />
-            <TextBlock Text="Select backed-up profiles and map each to an existing detected profile. Selected categories will replace corresponding destination data; other categories stay unchanged. No merge or restoration is performed in this phase."
-                       TextWrapping="Wrap" Classes="muted" />
+            <TextBlock Text="2   Select data to restore" Classes="section" />
+            <TextBlock Text="Choose the backed-up profiles and the existing profile each one replaces. The categories you tick replace the matching data; everything else stays unchanged." TextWrapping="Wrap" Classes="muted" />
             <StackPanel Orientation="Horizontal" Spacing="10">
                 <Button Content="Select all profiles" Command="{Binding SelectAllProfilesCommand}" />
                 <Button Content="Clear all profiles" Command="{Binding ClearProfilesCommand}" />
@@ -60,11 +59,6 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <TextBlock Text="Browser checks conservatively cover all visible Brave processes. One running installation can block every target. No browser is terminated." TextWrapping="Wrap" Classes="muted" />
-            <Button Content="Recheck" Command="{Binding RecheckCommand}" HorizontalAlignment="Left" />
-            <ProgressBar IsVisible="{Binding IsChecking}" IsIndeterminate="True" />
-            <TextBlock Text="{Binding Availability}" TextWrapping="Wrap" />
-            <SelectableTextBlock Text="{Binding PlanSummary}" TextWrapping="Wrap" />
         </StackPanel>
     </Border>
 </UserControl>
