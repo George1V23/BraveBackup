@@ -51,11 +51,13 @@ public partial class RestorePreviewViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>Resolved display path; invalid input is left visible for correction without file access.</summary>
+    /// <summary>Name of the chosen backup file for compact display.</summary>
+    public string SourceFileName => Path.GetFileName(FullSourcePath);
     public string FullSourcePath
     {
         get { try { return string.IsNullOrWhiteSpace(SourcePath) ? string.Empty : Path.GetFullPath(SourcePath); } catch { return SourcePath; } }
     }
-    partial void OnSourcePathChanged(string value) { if (Execution.IsOperationOpen) return; OnPropertyChanged(nameof(FullSourcePath)); Password = string.Empty; _ = InspectAsync(false); }
+    partial void OnSourcePathChanged(string value) { if (Execution.IsOperationOpen) return; OnPropertyChanged(nameof(FullSourcePath)); OnPropertyChanged(nameof(SourceFileName)); Password = string.Empty; _ = InspectAsync(false); }
     partial void OnPasswordChanged(string value) => UnlockCommand.NotifyCanExecuteChanged();
     partial void OnNeedsUnlockChanged(bool value) => UnlockCommand.NotifyCanExecuteChanged();
     partial void OnIsBusyChanged(bool value) => UnlockCommand.NotifyCanExecuteChanged();
@@ -114,7 +116,7 @@ public partial class RestorePreviewViewModel : ViewModelBase, IDisposable
             Planning.Load(manifest, result.SourcePath);
             Summary = $"Created (UTC): {manifest.CreatedUtc:O}\nApplication version: {manifest.ApplicationVersion}\nArchive format: {manifest.FormatVersion}\nProtection: {(result.Encrypted ? "Encrypted" : "Unencrypted")}";
             NeedsUnlock = false;
-            Status = "Backup validated. Preview only; restoration is not enabled in this phase.";
+            Status = "Backup validated.";
         }
         catch (OperationCanceledException) { if (!_disposed && generation == _generation) Status = "Inspection cancelled."; }
         catch
@@ -131,11 +133,7 @@ public partial class RestorePreviewViewModel : ViewModelBase, IDisposable
 
     private static RestoreCategoryPreview Category(ArchiveCategory category)
     {
-        var representation = category.Id == "passwords" ? category.Files.Any(file => file.Role == "plaintext-password-csv")
-            ? "CSV passwords; readable after extraction. Destination compatibility must be verified."
-            : category.Files.Any(file => file.Role == "raw-password-index")
-                ? "Raw password files; portability and recoverability are not guaranteed."
-                : "Portable password payload; destination encryption/provider compatibility must be verified."
+        var representation = category.Id == "passwords" ? RestoreCategoryChoice.PasswordRepresentation(category)
             : "Included in backup. Restore compatibility is not established by this preview.";
         return new(category.Id + " (category v" + category.Version + ")", representation);
     }

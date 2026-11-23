@@ -102,7 +102,7 @@ public sealed class RestorePlanningTests : IDisposable
         using var planning = Create(); var row = planning.Groups[0].Profiles[0]; row.IsSelected = true;
         row.SelectedInstallation = row.TargetInstallations[0]; Assert.Null(row.SelectedProfile);
         row.SelectedProfile = row.TargetProfiles[0]; Assert.Equal(row.SelectedProfile.FullPath, row.DestinationPath);
-        Assert.Contains(row.DestinationPath, planning.PlanSummary); Assert.Contains("Planning only", planning.Availability);
+        Assert.Contains(row.DestinationPath, planning.PlanSummary); Assert.Contains("None of the selected profiles", planning.Availability);
         row.SelectedInstallation = row.TargetInstallations[1]; Assert.Null(row.SelectedProfile);
         Assert.Contains("Choose a destination", planning.Availability);
     }
@@ -132,7 +132,7 @@ public sealed class RestorePlanningTests : IDisposable
         var before = Directory.GetFiles(_root, "*", SearchOption.AllDirectories).ToDictionary(p => p, File.ReadAllBytes);
         planning.ObserveBrowserState = _ => state; await planning.RecheckAsync();
         Assert.Contains(label, row.CheckResult); Assert.Contains(label, planning.PlanSummary);
-        Assert.Contains("restoration is unavailable", planning.Availability);
+        Assert.Contains("None of the selected profiles", planning.Availability);
         foreach (var file in before) Assert.Equal(file.Value, File.ReadAllBytes(file.Key));
         Assert.Equal(before.Count, Directory.GetFiles(_root, "*", SearchOption.AllDirectories).Length);
     }

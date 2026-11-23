@@ -160,6 +160,32 @@ public sealed class RestoreExecutionViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task RestoreCommandReviewsAndRestoresInOneStep()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        await Setup();
+        Assert.True(_execution.RestoreCommand.CanExecute(null));
+        await _execution.RestoreCommand.ExecuteAsync(null);
+        Assert.Equal(RestorePhase.Completed, _execution.Phase); Assert.Equal(100, _execution.Progress);
+        Assert.All(_execution.Checklist, item => Assert.True(item.IsDone));
+        Assert.All(Destinations, text => Assert.Contains("synthetic", text)); Assert.All(Destinations, text => Assert.DoesNotContain("original", text));
+        Assert.DoesNotContain("synthetic-safety", _execution.Report);
+        Assert.True(_execution.CanOfferRollback); // the safety backup was written first, so the restore can still be rolled back
+        Assert.NotEmpty(Directory.GetFiles(_safetyFolder, "*.safety.encrypted"));
+    }
+
+    [Fact]
+    public async Task RestoreCommandStopsBeforeAnyWriteWhenTheReviewFails()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        await Setup();
+        _presence = ProcessPresence.Running; // Brave started after the last Recheck
+        await _execution.RestoreCommand.ExecuteAsync(null);
+        Assert.Equal(RestorePhase.Idle, _execution.Phase); Assert.Contains("Brave", _execution.Message);
+        AssertOriginals(); Assert.Empty(Directory.GetFiles(_safetyFolder));
+    }
+
+    [Fact]
     public async Task RunningBrowserAtConfirmationFailsWithoutAnyChange()
     {
         if (!OperatingSystem.IsLinux()) return;

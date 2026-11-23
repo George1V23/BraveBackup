@@ -65,8 +65,8 @@ public sealed partial class RestoreExecutionViewModel : ViewModelBase, IDisposab
             action => Post(action),
             () => { _safety.ClearSecrets(); clearArchivePassword(); });
         _operation.Changed += Sync;
-        planning.PropertyChanged += (_, _) => ReviewCommand.NotifyCanExecuteChanged();
-        safety.PropertyChanged += (_, _) => ReviewCommand.NotifyCanExecuteChanged();
+        planning.PropertyChanged += (_, _) => { ReviewCommand.NotifyCanExecuteChanged(); RestoreCommand.NotifyCanExecuteChanged(); };
+        safety.PropertyChanged += (_, _) => { ReviewCommand.NotifyCanExecuteChanged(); RestoreCommand.NotifyCanExecuteChanged(); };
     }
 
     public bool HasMessage => Message.Length != 0;
@@ -127,7 +127,7 @@ public sealed partial class RestoreExecutionViewModel : ViewModelBase, IDisposab
         foreach (var name in new[] { nameof(IsIdle), nameof(CanReviewNow), nameof(IsReviewing), nameof(ShowProgress), nameof(ShowChecklist), nameof(IsPaused),
                      nameof(CanRequestPause), nameof(IsFinished), nameof(CanOfferRollback), nameof(IsOperationOpen), nameof(IsCloseBlocked), nameof(Title), nameof(SafetyFolder) })
             OnPropertyChanged(name);
-        ReviewCommand.NotifyCanExecuteChanged(); CancelRestoreCommand.NotifyCanExecuteChanged(); ResumeCommand.NotifyCanExecuteChanged();
+        ReviewCommand.NotifyCanExecuteChanged(); RestoreCommand.NotifyCanExecuteChanged(); CancelRestoreCommand.NotifyCanExecuteChanged(); ResumeCommand.NotifyCanExecuteChanged();
     }
 
     /// <summary>Creates and validates the frozen restore; nothing is written. The result is shown for confirmation.</summary>
@@ -138,6 +138,18 @@ public sealed partial class RestoreExecutionViewModel : ViewModelBase, IDisposab
         var items = _planning.FreezeSelection();
         if (items.Count == 0) return;
         await _operation.ReviewAsync(_planning.SourcePath, _archivePassword(), items, _safety.FullFolder, _safety.Password);
+    }
+
+    /// <summary>
+    /// The one action on the page: freezes the selection (validating everything, writing nothing), then creates the safety backup and
+    /// restores. The summary beside the selection is the review, so there is no second confirmation step. Any validation failure
+    /// stops after the first step with nothing changed.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanReviewNow))]
+    private async Task RestoreAsync()
+    {
+        await ReviewAsync();
+        if (Phase == RestorePhase.Reviewing) await ConfirmAsync();
     }
 
     /// <summary>Discards the review and any retained targets; nothing was written.</summary>

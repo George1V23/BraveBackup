@@ -181,18 +181,19 @@ return AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont()
                 var planningView = window.GetVisualDescendants().OfType<RestorePlanningView>().Single();
                 var sourceChoice = planning.Groups.Single().Profiles.Single();
                 Check(!sourceChoice.IsSelected, "Restore source choices start unselected");
-                var targetBoxes = planningView.GetVisualDescendants().OfType<ComboBox>().ToArray();
-                Check(targetBoxes.Length == 2 && targetBoxes.All(box => box.SelectedItem is null), "Restore destination selectors start empty");
+                var profileBox = planningView.GetVisualDescendants().OfType<ComboBox>().Single(box => box.PlaceholderText == "Choose existing profile");
+                Check(profileBox.SelectedItem is null && sourceChoice.SelectedInstallation is not null && planning.DestinationInstallationName.Length > 0,
+                    "Restore destination installation is preselected and the destination profile starts empty");
                 var sourceCheck = planningView.GetVisualDescendants().OfType<CheckBox>().Single(box => Equals(box.Content, sourceChoice.Name));
                 sourceCheck.IsChecked = true; await Task.Delay(100);
                 Check(sourceChoice.IsSelected, "Restore source checkbox binding selects only archived source");
                 Check(planningView.GetVisualDescendants().OfType<CheckBox>().Where(box => !ReferenceEquals(box, sourceCheck)).All(box => !box.IsEffectivelyEnabled), "unsupported restore categories remain disabled");
-                targetBoxes[0].SelectedIndex = 0; await Task.Delay(100); targetBoxes[1].SelectedIndex = 0; await Task.Delay(100);
+                profileBox.SelectedIndex = 0; await Task.Delay(100);
                 Check(sourceChoice.SelectedProfile is not null && sourceChoice.DestinationPath == profileDirectory, "Restore mapping bindings show exact destination path");
                 planning.ObserveBrowserState = _ => ProcessPresence.Stopped;
                 await planning.RecheckAsync();
                 Check(sourceChoice.CheckResult.StartsWith("Closed"), "Restore Recheck reports controlled closed-browser status");
-                Check(planning.Availability.Contains("restoration is unavailable"), "Restore planning cannot execute destination writes");
+                Check(planning.Availability.Contains("None of the selected profiles"), "Restore is not offered when no selected category can be restored");
                 var restoreScroll = restoreView.GetVisualDescendants().OfType<ScrollViewer>().First();
                 restoreScroll.Offset = new Vector(0, restoreScroll.Extent.Height); await Task.Delay(200);
                 using (var planningBitmap = new RenderTargetBitmap(new PixelSize((int)window.Bounds.Width, (int)window.Bounds.Height), new Vector(96, 96)))
@@ -256,20 +257,19 @@ return AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont()
                 Check(restore.Planning.HasSource, "bookmarks archive validated on the Restore page");
                 var row = restore.Planning.Groups.Single().Profiles.Single();
                 Check(row.Categories.Single().IsSupported && !row.Categories.Single().IsSelected, "bookmarks category is enabled but starts unselected");
-                var reviewButton = window.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "Review restore"));
-                Check(!reviewButton.IsEffectivelyEnabled, "Review restore starts disabled");
+                var restoreButton = window.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "Restore"));
+                Check(!restoreButton.IsEffectivelyEnabled, "Restore starts disabled");
                 row.IsSelected = true; row.SelectedInstallation = row.TargetInstallations[0]; row.SelectedProfile = row.TargetProfiles[0]; row.SelectAllSupportedCommand.Execute(null);
                 restore.Planning.ObserveBrowserState = _ => ProcessPresence.Stopped; await restore.Planning.RecheckAsync();
                 restore.Safety.Folder = Path.Combine(root, "output"); restore.Safety.Password = "Synthetic-safety-password"; restore.Safety.Confirmation = restore.Safety.Password;
-                await Task.Delay(150); Check(reviewButton.IsEffectivelyEnabled, "Review restore enables once every prerequisite is met");
-                Click(window, "Review restore");
-                for (var wait = 0; wait < 400 && execution.Phase != RestorePhase.Reviewing; wait++) await Task.Delay(50);
-                Check(execution.Phase == RestorePhase.Reviewing && File.ReadAllBytes(Path.Combine(profileDirectory, "Bookmarks")).AsSpan().SequenceEqual(editedBytes), "Review shows the plan and writes nothing");
-                Check(window.GetVisualDescendants().OfType<SelectableTextBlock>().Any(t => t.Text?.Contains("REPLACES") == true), "review text is displayed");
-                restoreScroll.Offset = new Vector(0, restoreScroll.Extent.Height); await Task.Delay(250);
+                await Task.Delay(150); Check(restoreButton.IsEffectivelyEnabled, "Restore enables once every prerequisite is met");
+                Check(window.GetVisualDescendants().OfType<SelectableTextBlock>().Any(t => t.Text?.Contains("bookmarks") == true && t.Text.Contains("→")),
+                    "the summary beside the selection lists what will be replaced");
+                Check(File.ReadAllBytes(Path.Combine(profileDirectory, "Bookmarks")).AsSpan().SequenceEqual(editedBytes), "nothing is written before Restore is pressed");
+                await Task.Delay(250);
                 using (var reviewBitmap = new RenderTargetBitmap(new PixelSize((int)window.Bounds.Width, (int)window.Bounds.Height), new Vector(96, 96)))
                 { reviewBitmap.Render(window); reviewBitmap.Save(Path.Combine(repo, "docs", "screenshots", "restore-execution-review.png"), PngBitmapEncoderOptions.Default); }
-                Click(window, "Confirm restore");
+                Click(window, "Restore");
                 for (var wait = 0; wait < 600 && execution.Phase != RestorePhase.Completed; wait++) await Task.Delay(50);
                 Check(execution.Phase == RestorePhase.Completed, "confirmed restore completes");
                 Check(File.ReadAllBytes(Path.Combine(profileDirectory, "Bookmarks")).AsSpan().SequenceEqual(sampleBytes), "restore writes the exact backed-up bookmarks");
