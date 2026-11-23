@@ -17,7 +17,7 @@ Language:
 UI:
 
 - Avalonia
-- MVVM
+- MVVM library: CommunityToolkit.Mvvm 8.4 (not ReactiveUI). Avalonia 12.
 
 Targets:
 
@@ -29,6 +29,11 @@ Layers (dependencies point downward, see `docs/restructure-design.md`):
 - UI and CLI use the Application project; Application uses Backup; Backup uses Platform, TabManagerPlus and Core; Platform uses Core.
 - The Application project coordinates use cases (backup, export, restore, later import and merge) for both front ends.
   It contains no UI types, OS APIs or Brave file formats.
+- Dependency injection: Microsoft.Extensions.DependencyInjection (no Generic Host).
+  Purpose: one composition root per front end (UI: App.axaml.cs, CLI: Program.cs)
+  to wire Application services and OS-specific Platform implementations.
+  Core, Backup, Platform and Application must not reference the DI container;
+  they use plain constructor injection.
 
 Rules:
 
