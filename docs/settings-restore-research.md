@@ -67,7 +67,9 @@ in order; absent keys are removed; missing parent objects are created; duplicate
 file are rejected; the image round-trips through the safety engine with exact rollback and preserved permissions; Windows reports the category as
 unavailable. A check against a headless Brave on a scratch copy (as was done for Bookmarks) is proposed for the user's checkpoint.
 
-## Open decisions (for the user's checkpoint)
+## Decisions (user, 2026-11-23)
 
-1. Absent keys: remove them from the destination (proposed, matches "restore replaces") or leave the destination's value alone.
-2. Windows: keep the whole category disabled until native validation (proposed), or already allow the two bookmark-bar keys.
+1. Keys recorded as absent are **removed** from the destination.
+2. Windows: **allowed now**, writing only the two `bookmark_bar.*` keys; the five protected keys are never touched there.
+
+Implemented; see [restore-settings.md](restore-settings.md). Still proposed for the checkpoint: a check against a headless Brave on a scratch copy.

@@ -1,0 +1,43 @@
+# Restore: Settings (Phase 5, increment 1)
+
+`BraveSettingsRestore` restores the seven backed-up settings into the destination profile's `Preferences` file, through the same safety engine,
+journal and rollback as [bookmarks restore](restore-bookmarks.md). Research and the reasons behind each rule are in
+[settings-restore-research.md](settings-restore-research.md). Both categories can be restored in one operation, one checklist entry each.
+
+## What it does
+
+| Backup says | Destination `Preferences` |
+|---|---|
+| a key has a stored value | the key is set to it; a missing parent object is created |
+| a key was recorded as absent | the key is **removed** (decided by the user, 2026-11-23: the destination matches the backup) |
+| anything else, including `protection` | carried over unchanged and in order |
+
+The file is re-serialized compactly with number text preserved; whitespace and string escaping may differ from what Brave wrote, the data does not.
+The destination must already exist (a profile that never ran has none; open it in Brave once), be a JSON object of at most 32 MiB, and contain no
+duplicate member names. A destination value where a settings object must be (for example `"session": "text"`) blocks the restore. Brave must be
+closed, as for every restore; the safety backup is saved first and rollback restores the exact original bytes.
+
+## Platform rules
+
+| Platform | Keys written | Why |
+|---|---|---|
+| Linux | all seven | Chromium tracks but does not enforce the five homepage/startup/home-button keys |
+| Windows (and macOS) | `bookmark_bar.show_on_all_tabs`, `bookmark_bar.visibility_state` only | Chromium enforces the other five and keeps them in `Secure Preferences`; they are never written or removed there, and the UI says so |
+
+The Windows path (user decision 2026-11-23: allow now) is compiled and covered by pure-function tests on Linux, but has **not been run on native
+Windows**, and nothing here has been checked against a real Brave beyond the synthetic fixtures. With Brave Sync enabled for settings, a sync can
+replace restored homepage and startup values later; this cannot be detected offline.
+
+## Code
+
+- `BraveSettingsRestore.Apply(preferences, payload, restrictedPlatform)`: the pure writer (all rules above).
+- `BraveSettingsRestore.BuildImage`: reads the destination, applies, keeps that file's permissions with the modified time set to the restore time.
+- `BraveProfileRestoreSession` (Backup/Restore): one mutation per profile and category (`Bookmarks` or `Preferences`); replaces the bookmarks-only session.
+- Application: `RestorePlannedItem.Categories`, one checklist/review/report entry per category (`RestoreCategories`).
+- UI: the Settings row on the Restore page is enabled when the backup holds its payload.
+
+## Tests
+
+`BraveSettingsRestoreTests` (writer rules, platform restriction, rejections, numbers/Unicode/BOM, idempotence); `BraveSettingsRestoreSessionTests`
+(Linux, real engine: restore both categories, exact rollback, blocked cases); Application and planning tests for the multi-category flow. Fixtures:
+`tests/Fixtures/Preferences.settings.json` (source) and `Preferences.restore-destination.json` (destination, synthetic).

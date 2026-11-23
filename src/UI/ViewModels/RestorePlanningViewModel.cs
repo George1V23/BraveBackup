@@ -15,6 +15,7 @@ using BraveBackup.Platform.Host;
 using BraveBackup.Platform.Processes;
 using BraveBackup.Application.Restore;
 using BraveBackup.Backup.Categories.Bookmarks;
+using BraveBackup.Backup.Categories.Settings;
 using BraveBackup.Backup.Discovery;
 using BraveBackup.Backup.Restore;
 
@@ -57,8 +58,18 @@ public partial class RestoreCategoryChoice : ViewModelBase
         : category.Files.Any(file => file.Role == "raw-password-index")
             ? "Raw password files; portability and recoverability are not guaranteed."
             : "Portable password payload; destination encryption/provider compatibility must be verified.";
+    private static (bool, string) EvaluateSettings(ArchiveCategory category)
+    {
+        if (!HostEnvironment.IsLinux && !HostEnvironment.IsWindows) return (false, "Settings restore is not available on this platform.");
+        var file = category.Files.SingleOrDefault(f => f.Role == "portable-settings");
+        if (category.Version != 1 || file is null) return (false, "This backup has no restorable settings payload.");
+        return (true, BraveSettingsRestore.RestrictedPlatform
+            ? "Replaces the bookmark bar settings in this profile's Preferences. Brave protects the homepage and startup settings on this platform, so they are not changed."
+            : "Replaces the seven backed-up settings (homepage, startup and bookmark bar) in this profile's Preferences. Settings the backup does not have are removed; everything else is unchanged.");
+    }
     private static (bool, string) Evaluate(ArchiveCategory category)
     {
+        if (category.Id == BraveSettingsRestore.CategoryId) return EvaluateSettings(category);
         if (category.Id != "bookmarks")
             return (false, (category.Id == "passwords" ? PasswordRepresentation(category) + " " : string.Empty) +
                            "Restore writer and compatibility checks are not enabled yet. Included data can be inspected only.");
@@ -164,7 +175,7 @@ public partial class RestorePlanningViewModel : ViewModelBase, IDisposable
             }
             catch { return "A destination path is invalid."; }
             if (!selected.Any(p => p.HasSupportedCategories))
-                return "None of the selected profiles has data that can be restored yet. Only Bookmarks can be restored today.";
+                return "None of the selected profiles has data that can be restored yet. Only Bookmarks and Settings can be restored today.";
             if (selected.Any(p => !p.Categories.Any(c => c.IsSelected)))
                 return "Select at least one supported data category for every selected profile. Unsupported categories cannot be restored yet.";
             if (IsChecking || selected.Any(p => !p.CheckResult.StartsWith("Closed", StringComparison.Ordinal)))
@@ -177,9 +188,9 @@ public partial class RestorePlanningViewModel : ViewModelBase, IDisposable
     public bool IsReadyForReview => Availability == ReadyText;
     /// <summary>Freezes selected, supported, mapped bookmark restores for review; later UI changes do not alter the result.</summary>
     public IReadOnlyList<RestorePlannedItem> FreezeSelection() => !IsReadyForReview ? [] :
-        Groups.SelectMany(group => group.Profiles.Where(p => p.IsSelected && p.Categories.Any(c => c.Id == "bookmarks" && c.IsSelected))
+        Groups.SelectMany(group => group.Profiles.Where(p => p.IsSelected && p.Categories.Any(c => c.IsSelected && c.IsSupported))
             .Select(p => new RestorePlannedItem(p.SourceId, p.Name, p.SelectedInstallation!.Name, p.SelectedProfile!.Name,
-                p.SelectedInstallation.Info, p.SelectedProfile.Info))).ToArray();
+                p.SelectedInstallation.Info, p.SelectedProfile.Info, p.Categories.Where(c => c.IsSelected && c.IsSupported).Select(c => c.Id).ToArray()))).ToArray();
     private IEnumerable<RestoreProfileChoice> Profiles => Groups.SelectMany(g => g.Profiles);
     private static StringComparer PathComparer => HostEnvironment.IsWindows ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
     [ObservableProperty] private bool _isChecking;

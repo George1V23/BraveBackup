@@ -12,7 +12,7 @@ Status (2026-11-21): sequence approved by the user.
 
 Restore destinations are limited to the active installation (approved change to control 6; see
 [restructure design](restructure-design.md)). The Restore tab was redesigned after the 2026-11-23 walkthrough; see
-[the decisions](restore-ui-review.md#changes-decided-in-the-2026-11-23-walkthrough). Phase 5 continues with Settings.
+[the decisions](restore-ui-review.md#changes-decided-in-the-2026-11-23-walkthrough). Phase 5: Settings restore is implemented ([restore-settings.md](restore-settings.md)), awaiting your checkpoint; Extensions is next.
 The [fifteen reviewed decisions](restore-ui-review.md) define the required behavior.
 Each phase ends with working evidence, tests, documentation and a user review before
 starting the next phase. Existing backup/export functionality must remain operational.

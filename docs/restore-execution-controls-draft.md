@@ -37,7 +37,7 @@ Wording and layout are proposals; the engine calls are real.
 ### B1. Review restore → confirmation panel (item 11)
 
 Pressing **Review restore** freezes the selection (no write) by creating the session
-(`BraveBookmarksRestoreSession.Create`, which validates and writes nothing) and shows:
+(`BraveProfileRestoreSession.Create`, which validates and writes nothing) and shows:
 
 ```
 ┌ Confirm restore ──────────────────────────────────────────────┐

@@ -1,6 +1,6 @@
 # Restore: bookmarks only (Phase 4)
 
-`BraveBookmarksRestoreSession` restores the **Bookmarks** category of selected archive profiles into
+`BraveProfileRestoreSession` restores the **Bookmarks** category of selected archive profiles into
 explicitly mapped destination profiles through the Phase 3 safety engine. The Restore page drives it on Linux; see
 [execution controls](restore-execution-controls-draft.md).
 
@@ -47,7 +47,7 @@ Method: only the real profile's `Bookmarks` file (read-only copy; 80 bookmarks, 
 backup source of a scratch profile, and its older `Bookmarks.bak` (a different real version) the scratch destination's
 original state. `Preferences` in both scratch profiles was a stub `{}`: the real one can carry Sync state, and a copy could
 touch synced data when launched. A throwaway checker called the same code as the UI (`BraveArchiveBackup`,
-`BraveBookmarksRestoreSession`) with an encrypted archive.
+`BraveProfileRestoreSession`) with an encrypted archive.
 
 Results, all passed: the real process probe **refused** the restore while the user's Brave was running; with the observer
 injected as stopped (the scratch profile is a different directory) the restore completed, the destination was byte-identical to

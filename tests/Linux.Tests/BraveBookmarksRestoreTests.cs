@@ -1,3 +1,4 @@
+using BraveBackup.Backup.Restore;
 using BraveBackup.Platform;
 using Xunit;
 using BraveBackup.Core.Restore;
@@ -39,8 +40,8 @@ public sealed class BraveBookmarksRestoreTests : IDisposable
         var inspected = BraveArchiveInspection.Read(_archive, password);
         _sourceProfile = inspected.Manifest!.Installations[0].Profiles[0].Id;
     }
-    private BraveBookmarksRestoreSession Session(string? password, (BraveAppInfo App, BraveProfileInfo Profile) destination, Func<ProcessPresence>? observe = null) =>
-        BraveBookmarksRestoreSession.Create(_archive, password, [new(_sourceProfile, destination.App, destination.Profile)], _recovery, "synthetic-safety", observe ?? (() => ProcessPresence.Stopped));
+    private BraveProfileRestoreSession Session(string? password, (BraveAppInfo App, BraveProfileInfo Profile) destination, Func<ProcessPresence>? observe = null) =>
+        BraveProfileRestoreSession.Create(_archive, password, [new(_sourceProfile, destination.App, destination.Profile)], _recovery, "synthetic-safety", observe ?? (() => ProcessPresence.Stopped));
 
     [Theory]
     [InlineData(null)]
@@ -77,7 +78,7 @@ public sealed class BraveBookmarksRestoreTests : IDisposable
         var destination = Browser("destination", """{"roots":{},"version":1,"original":true}""", true);
         var originalBytes = File.ReadAllBytes(destination.Profile.BookmarksPath);
         File.SetUnixFileMode(destination.Profile.BookmarksPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-        using var session = BraveBookmarksRestoreSession.Create(_archive, password, [new(_sourceProfile, destination.App, destination.Profile)], _recovery,
+        using var session = BraveProfileRestoreSession.Create(_archive, password, [new(_sourceProfile, destination.App, destination.Profile)], _recovery,
             safetyPassword: null, () => ProcessPresence.Stopped);
         Assert.EndsWith(".safety.backup", session.SafetyPath); Assert.EndsWith(".journal.backup", session.JournalPath);
         Assert.False(File.Exists(session.SafetyPath));
@@ -145,7 +146,7 @@ public sealed class BraveBookmarksRestoreTests : IDisposable
         var destination = Browser("wrong", "{\"roots\":{},\"version\":1}", true);
         Assert.ThrowsAny<Exception>(() => Session("incorrect", destination));
         var good = Session("synthetic-archive-key", destination); good.Dispose();
-        Assert.Throws<InvalidDataException>(() => BraveBookmarksRestoreSession.Create(_archive, "synthetic-archive-key",
+        Assert.Throws<InvalidDataException>(() => BraveProfileRestoreSession.Create(_archive, "synthetic-archive-key",
             [new(Guid.NewGuid(), destination.App, destination.Profile)], _recovery, "synthetic-safety", () => ProcessPresence.Stopped));
     }
 
