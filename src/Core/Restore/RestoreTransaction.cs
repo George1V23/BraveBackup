@@ -71,6 +71,7 @@ public sealed class RestoreTransaction : IDisposable
     private readonly object _execution = new();
     private RestoreSafetySnapshot? _snapshot;
     private string? _password;
+    private readonly bool _unprotected;
     private string? _safetyHash;
     private long _revision;
     private int _pause;
@@ -82,11 +83,24 @@ public sealed class RestoreTransaction : IDisposable
 
     /// <summary>Freezes identities/content in owned buffers. The safety password is separate from source archive handling.</summary>
     public RestoreTransaction(IReadOnlyList<RestoreMutation> mutations, IRestoreTransactionStore store, string safetyPassword)
+        : this(mutations, store, safetyPassword, unprotected: false)
+    {
+    }
+
+    /// <summary>
+    /// Creates a transaction whose safety backup and journal use the plain framing (see <see cref="RestoreArtifactFraming"/>): no password,
+    /// owner-only files. This is for the automatic, app-managed safety backup only; an explicit choice of folder and password uses the
+    /// encrypted constructor. Everything else — verification before any write, rollback, pause and resume — is identical.
+    /// </summary>
+    public static RestoreTransaction Unprotected(IReadOnlyList<RestoreMutation> mutations, IRestoreTransactionStore store) =>
+        new(mutations, store, null, unprotected: true);
+
+    private RestoreTransaction(IReadOnlyList<RestoreMutation> mutations, IRestoreTransactionStore store, string? safetyPassword, bool unprotected)
     {
         ArgumentNullException.ThrowIfNull(store);
-        if (string.IsNullOrEmpty(safetyPassword)) throw new ArgumentException("A safety encryption password is required.");
+        if (!unprotected && string.IsNullOrEmpty(safetyPassword)) throw new ArgumentException("A safety encryption password is required.");
         RestoreSafetyFormat.ValidateIdentity(OperationId, mutations.Select(m => m.Id));
-        _store = store; _password = safetyPassword; _entries = new RestoreEntryState[mutations.Count];
+        _store = store; _password = safetyPassword; _unprotected = unprotected; _entries = new RestoreEntryState[mutations.Count];
         var owned = new List<RestoreMutation>();
         try
         {
@@ -292,6 +306,7 @@ public sealed class RestoreTransaction : IDisposable
     private void TryJournal() { try { Journal(); } catch { } }
     private byte[] Encrypt(ReadOnlySpan<byte> bytes, CancellationToken token)
     {
+        if (_unprotected) return RestoreArtifactFraming.WrapPlain(bytes);
         using var output = new MemoryStream();
         try
         {
@@ -302,6 +317,12 @@ public sealed class RestoreTransaction : IDisposable
     }
     private SensitiveBytes Decrypt(byte[] bytes, CancellationToken token)
     {
+        if (_unprotected)
+        {
+            var payload = RestoreArtifactFraming.UnwrapPlain(bytes);
+            if (payload.Length > RestoreSafetyFormat.MaximumBytes) throw new InvalidDataException("Safety artifact exceeds its limit.");
+            return new SensitiveBytes(payload.ToArray());
+        }
         using var source = new MemoryStream(bytes, writable: false);
         if (!ArchiveEncryption.IsEncrypted(source)) throw new InvalidDataException("Safety artifact must be encrypted.");
         using var reader = ArchiveEncryption.OpenReader(source, _password!, token);

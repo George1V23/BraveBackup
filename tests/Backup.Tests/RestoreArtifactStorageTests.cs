@@ -22,6 +22,28 @@ public sealed class RestoreArtifactStorageTests : IDisposable
         if (OperatingSystem.IsLinux()) Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(target));
     }
     [Fact]
+    public void PlainFramedArtifactsRoundTripPrivatelyAndReplacementStillRequiresExplicitChoice()
+    {
+        var framed = BraveBackup.Core.Restore.RestoreArtifactFraming.WrapPlain("synthetic-original"u8);
+        var target = Path.Combine(_root, "safety.backup");
+        RestoreArtifactStorage.Publish(target, framed);
+        Assert.Equal(framed, RestoreArtifactStorage.Read(target));
+        Assert.Throws<IOException>(() => RestoreArtifactStorage.Publish(target, framed));
+        RestoreArtifactStorage.Publish(target, framed, true);
+        Assert.Single(Directory.GetFiles(_root));
+        if (OperatingSystem.IsLinux()) Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(target));
+    }
+    [Theory]
+    [InlineData("BBKSAF1\n")]            // the plain marker alone carries no payload
+    [InlineData("BBKSAF2\nsynthetic")]   // an unknown framing version
+    public void UnframedOrMarkerOnlyBytesAreRejected(string text)
+    {
+        var target = Path.Combine(_root, "artifact");
+        Assert.Throws<InvalidDataException>(() => RestoreArtifactStorage.Publish(target, System.Text.Encoding.ASCII.GetBytes(text)));
+        File.WriteAllText(target, text);
+        Assert.Throws<InvalidDataException>(() => RestoreArtifactStorage.Read(target));
+    }
+    [Fact]
     public void PlaintextAndLinkedArtifactsAreRejectedWithoutWrites()
     {
         var target = Path.Combine(_root, "artifact");

@@ -60,7 +60,7 @@ public sealed class RestoreArtifactLease : IRestoreArtifacts, IDisposable
     private byte[] Read(string name)
     {
         using var input = _directory.OpenReadChild(name);
-        if (input.Length is < ArchiveEncryption.HeaderSize or > RestoreArtifactStorage.MaximumBytes || !ArchiveEncryption.IsEncrypted(input))
+        if (input.Length > RestoreArtifactStorage.MaximumBytes || !RestoreArtifactFraming.IsValid(input))
             throw new InvalidDataException("Invalid recovery artifact framing or size.");
         var bytes = new byte[(int)input.Length];
         try
@@ -73,8 +73,8 @@ public sealed class RestoreArtifactLease : IRestoreArtifacts, IDisposable
     }
     private static void CheckFraming(ReadOnlyMemory<byte> bytes)
     {
-        if (bytes.Length < ArchiveEncryption.HeaderSize || bytes.Length > RestoreArtifactStorage.MaximumBytes ||
-            !bytes.Span[..8].SequenceEqual("BBKENC1\n"u8)) throw new InvalidDataException("An encrypted recovery artifact is required.");
+        if (bytes.Length > RestoreArtifactStorage.MaximumBytes || !RestoreArtifactFraming.IsValid(bytes.Span))
+            throw new InvalidDataException("A recovery artifact with encrypted or plain framing is required.");
     }
     /// <summary>Releases ownership without deleting recovery artifacts.</summary>
     public void Dispose() { lock (_gate) { if (_disposed) return; _disposed = true; _directory.Dispose(); } }

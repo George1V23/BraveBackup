@@ -110,8 +110,9 @@ public sealed class BraveBookmarksRestoreSession : IDisposable
     { Transaction = transaction; _store = store; _artifacts = artifacts; SafetyPath = scope.SafetyPath; JournalPath = scope.JournalPath; }
 
     /// <summary>Validates the archive and every mapping, freezes the context and retains targets. Throws without writing on any problem.</summary>
+    /// <param name="safetyPassword">Encrypts the safety backup and journal in <paramref name="recoveryDirectory"/>. Null selects the automatic, unprotected safety backup (plain framing, owner-only files); pass it only for the app-managed folder.</param>
     public static BraveBookmarksRestoreSession Create(string archivePath, string? archivePassword, IReadOnlyList<BraveBookmarksRestoreItem> items,
-        string recoveryDirectory, string safetyPassword, Func<ProcessPresence>? observe = null, CancellationToken token = default)
+        string recoveryDirectory, string? safetyPassword, Func<ProcessPresence>? observe = null, CancellationToken token = default)
     {
         if (items.Count == 0) throw new InvalidDataException("Select at least one bookmarks restore mapping.");
         var inspection = BraveArchiveInspection.Read(archivePath, archivePassword, token);
@@ -128,7 +129,7 @@ public sealed class BraveBookmarksRestoreSession : IDisposable
                 }
             var context = BraveRestoreContext.Capture(inspection.SourcePath, items.Select(i => (i.Installation, i.Profile)).ToArray(), observe, token);
             var scope = new RestoreArtifactScope(Guid.NewGuid(), recoveryDirectory, inspection.SourcePath,
-                items.Select(i => Path.GetFullPath(i.Installation.UserDataDirectory)).Distinct());
+                items.Select(i => Path.GetFullPath(i.Installation.UserDataDirectory)).Distinct(), unprotected: safetyPassword is null);
             var artifacts = RecoveryPlatform.AcquireArtifacts(scope);
             RestoreTransactionStore? store = null;
             try
@@ -138,7 +139,7 @@ public sealed class BraveBookmarksRestoreSession : IDisposable
                     items.Select((item, index) => (ids[index], (Path.GetFullPath(item.Profile.ProfileDirectory), BraveBookmarksRestore.FileName)))
                         .ToDictionary(pair => pair.Item1, pair => pair.Item2), token);
                 var mutations = items.Select((item, index) => new RestoreMutation(ids[index], manifest.Installations.First(i => i.Profiles.Any(p => p.Id == item.SourceProfileId)).Id, item.SourceProfileId, "bookmarks", images[index])).ToArray();
-                var transaction = new RestoreTransaction(mutations, store, safetyPassword);
+                var transaction = safetyPassword is null ? RestoreTransaction.Unprotected(mutations, store) : new RestoreTransaction(mutations, store, safetyPassword);
                 return new(transaction, store, (IDisposable)artifacts, scope);
             }
             catch { store?.Dispose(); (artifacts as IDisposable)?.Dispose(); throw; }

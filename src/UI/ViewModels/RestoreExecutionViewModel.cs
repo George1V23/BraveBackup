@@ -31,7 +31,7 @@ public sealed partial class RestoreChecklistItem : ObservableObject
 public sealed partial class RestoreExecutionViewModel : ViewModelBase, IDisposable
 {
     public delegate BraveBookmarksRestoreSession SessionFactory(string archive, string? archivePassword,
-        IReadOnlyList<BraveBookmarksRestoreItem> items, string recoveryDirectory, string safetyPassword, CancellationToken token);
+        IReadOnlyList<BraveBookmarksRestoreItem> items, string recoveryDirectory, string? safetyPassword, CancellationToken token);
 
     private readonly RestorePlanningViewModel _planning;
     private readonly RestoreSafetyOptionsViewModel _safety;
@@ -61,7 +61,12 @@ public sealed partial class RestoreExecutionViewModel : ViewModelBase, IDisposab
     {
         _planning = planning; _safety = safety; _archivePassword = archivePassword;
         _operation = new RestoreOperation(
-            (archive, password, items, folder, safetyPassword, token) => CreateSession(archive, password, items, folder, safetyPassword, token),
+            (archive, password, items, folder, safetyPassword, token) =>
+            {
+                // The automatic safety backup lives in an app-managed folder that may not exist yet; it is created owner-only.
+                if (safetyPassword is null) BackupFileOperations.CreatePrivateDirectory(folder);
+                return CreateSession(archive, password, items, folder, safetyPassword, token);
+            },
             action => Post(action),
             () => { _safety.ClearSecrets(); clearArchivePassword(); });
         _operation.Changed += Sync;
@@ -82,6 +87,10 @@ public sealed partial class RestoreExecutionViewModel : ViewModelBase, IDisposab
     public bool IsPaused => _operation.IsPaused;
     public bool CanRequestPause => _operation.CanRequestPause;
     public bool IsFinished => _operation.IsFinished;
+    /// <summary>True when the safety backup is the automatic one the user may keep or delete when the restore ends.</summary>
+    public bool IsSafetyAutomatic => _safety.IsAutomatic;
+    /// <summary>True when the finished restore's automatic safety backup can be deleted.</summary>
+    public bool CanDeleteSafetyBackup => _operation.CanDeleteSafetyBackup && _safety.IsAutomatic;
     /// <summary>A restore that finished or failed may still be rolled back from its safety backup while its session is kept.</summary>
     public bool CanOfferRollback => _operation.CanOfferRollback;
     /// <summary>True while the page must keep its state: the session is writing, paused, or its result is still shown.</summary>
@@ -125,9 +134,9 @@ public sealed partial class RestoreExecutionViewModel : ViewModelBase, IDisposab
     partial void OnPhaseChanged(RestorePhase value)
     {
         foreach (var name in new[] { nameof(IsIdle), nameof(CanReviewNow), nameof(IsReviewing), nameof(ShowProgress), nameof(ShowChecklist), nameof(IsPaused),
-                     nameof(CanRequestPause), nameof(IsFinished), nameof(CanOfferRollback), nameof(IsOperationOpen), nameof(IsCloseBlocked), nameof(Title), nameof(SafetyFolder) })
+                     nameof(CanRequestPause), nameof(IsFinished), nameof(IsSafetyAutomatic), nameof(CanDeleteSafetyBackup), nameof(CanOfferRollback), nameof(IsOperationOpen), nameof(IsCloseBlocked), nameof(Title), nameof(SafetyFolder) })
             OnPropertyChanged(name);
-        ReviewCommand.NotifyCanExecuteChanged(); RestoreCommand.NotifyCanExecuteChanged(); CancelRestoreCommand.NotifyCanExecuteChanged(); ResumeCommand.NotifyCanExecuteChanged();
+        ReviewCommand.NotifyCanExecuteChanged(); RestoreCommand.NotifyCanExecuteChanged(); DoneAndDeleteSafetyBackupCommand.NotifyCanExecuteChanged(); CancelRestoreCommand.NotifyCanExecuteChanged(); ResumeCommand.NotifyCanExecuteChanged();
     }
 
     /// <summary>Creates and validates the frozen restore; nothing is written. The result is shown for confirmation.</summary>
@@ -137,7 +146,7 @@ public sealed partial class RestoreExecutionViewModel : ViewModelBase, IDisposab
         if (!CanReviewNow) return;
         var items = _planning.FreezeSelection();
         if (items.Count == 0) return;
-        await _operation.ReviewAsync(_planning.SourcePath, _archivePassword(), items, _safety.FullFolder, _safety.Password);
+        await _operation.ReviewAsync(_planning.SourcePath, _archivePassword(), items, _safety.EffectiveFolder, _safety.EffectivePassword);
     }
 
     /// <summary>
@@ -187,9 +196,13 @@ public sealed partial class RestoreExecutionViewModel : ViewModelBase, IDisposab
     [RelayCommand]
     private Task SaveReportAsync() => _operation.SaveReportAsync(PickReportFile);
 
-    /// <summary>Dismisses a finished result: releases the session, clears secrets and returns to the idle page.</summary>
+    /// <summary>Dismisses a finished result, keeping the safety backup: releases the session, clears secrets and returns to the idle page.</summary>
     [RelayCommand]
     private void Done() => _operation.Done();
+
+    /// <summary>Dismisses a finished result and deletes the automatic safety backup, which ends the ability to roll this restore back.</summary>
+    [RelayCommand(CanExecute = nameof(CanDeleteSafetyBackup))]
+    private void DoneAndDeleteSafetyBackup() => _operation.Done(deleteSafetyBackup: true);
 
     /// <summary>Called by the window when it is asked to close; tells the user why closing is blocked while writing.</summary>
     public bool TryClose()

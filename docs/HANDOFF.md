@@ -69,6 +69,15 @@ After R5b: 1,180 passed, 11 skipped (Application 34, Architecture 2, Backup 790,
 After R5a: 1,155 passed, 11 skipped (adds 9 Application, 1 Architecture, 4 RecoveryPlatform tests).
 After R3 the same 1,141 passed / 11 skipped are spread over: Core 122, Backup 790, UI 162, Architecture 1, Linux 52 (+4 skipped), Windows 14 (+7 skipped).
 
+## Restore redesign (2026-11-23)
+
+Done in four commits after the walkthrough: destination fixed to the selected installation plus a source-installation chooser; two-column page with
+one Restore action and the operation in the right-hand panel; locked backup-file box with a validation checkmark; automatic passwordless safety
+backup with an optional custom encrypted location and a keep/delete choice (Core `RestoreArtifactFraming`, `RestoreTransaction.Unprotected`,
+`.safety.backup` files). Decisions are in [restore-ui-review.md](restore-ui-review.md#changes-decided-in-the-2026-11-23-walkthrough) and the safety
+format in [restore-safety-v1.md](restore-safety-v1.md#plain-artifacts-automatic-safety-backup). **Next: Phase 5, Settings category** (research note,
+fixtures, writer, rollback tests, then a checkpoint). Passwords restore must revisit plain safety copies first.
+
 ## Open questions for the user
 
 - Settings and About placement (proposal in [restructure-design.md](restructure-design.md#decisions-recorded)).

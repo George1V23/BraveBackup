@@ -9,7 +9,7 @@ public sealed class RestoreTransactionTests : IDisposable
 {
     private readonly Store _store = new();
     private readonly List<RestoreFileImage> _images = [];
-    private RestoreTransaction Create()
+    private RestoreTransaction Create(bool unprotected = false)
     {
         var installation = Guid.NewGuid(); var profile = Guid.NewGuid();
         var mutations = Enumerable.Range(0, 2).Select(index =>
@@ -19,7 +19,7 @@ public sealed class RestoreTransactionTests : IDisposable
             var image = new RestoreFileImage(true, System.Text.Encoding.UTF8.GetBytes("replacement-" + index)); _images.Add(image);
             return new RestoreMutation(id, installation, profile, "bookmarks", image);
         }).ToArray();
-        return new(mutations, _store, "synthetic-safety-password");
+        return unprotected ? RestoreTransaction.Unprotected(mutations, _store) : new(mutations, _store, "synthetic-safety-password");
     }
     [Fact]
     public void PauseDeclineAndExplicitResumeKeepOriginalSafetySnapshot()
@@ -36,6 +36,48 @@ public sealed class RestoreTransactionTests : IDisposable
         Assert.Equal("original", File.ReadAllText(_store.Paths.Values.First())); Assert.False(File.Exists(_store.Paths.Values.Last()));
         using var encrypted = File.OpenRead(_store.Safety); Assert.True(ArchiveEncryption.IsEncrypted(encrypted));
         Assert.True(File.Exists(_store.Journal));
+    }
+    [Fact]
+    public void UnprotectedTransactionRestoresAndRollsBackWithoutAPassword()
+    {
+        using var transaction = Create(unprotected: true); transaction.Prepare();
+        var safety = File.ReadAllBytes(_store.Safety);
+        Assert.True(RestoreArtifactFraming.IsPlain(safety)); Assert.False(RestoreArtifactFraming.IsEncrypted(safety));
+        using (var plainFile = File.OpenRead(_store.Safety)) Assert.False(ArchiveEncryption.IsEncrypted(plainFile));
+        // By design the automatic safety copy holds the original bytes as they are; only its owner can read the file.
+        Assert.Contains("original"u8.ToArray(), Windows(RestoreArtifactFraming.UnwrapPlain(safety).ToArray(), 8));
+        transaction.Run(); Assert.Equal(RestoreTransactionState.Completed, transaction.State);
+        Assert.True(RestoreArtifactFraming.IsPlain(File.ReadAllBytes(_store.Journal)));
+        Assert.Equal(safety, File.ReadAllBytes(_store.Safety));      // the original snapshot is never refreshed
+        transaction.Rollback(true); Assert.Equal(RestoreTransactionState.RolledBack, transaction.State);
+        Assert.Equal("original", File.ReadAllText(_store.Paths.Values.First())); Assert.False(File.Exists(_store.Paths.Values.Last()));
+    }
+    private static IEnumerable<byte[]> Windows(byte[] bytes, int length)
+    {
+        for (var i = 0; i + length <= bytes.Length; i++) yield return bytes[i..(i + length)];
+    }
+    [Theory]
+    [InlineData("safety")]
+    [InlineData("journal")]
+    public void UnprotectedReadbackCorruptionStillPreventsDestinationWrites(string artifact)
+    {
+        using var transaction = Create(unprotected: true); _store.Corrupt = artifact;
+        Assert.ThrowsAny<Exception>(() => transaction.Prepare());
+        Assert.Equal(0, _store.Writes); Assert.Equal(RestoreTransactionState.Failed, transaction.State);
+    }
+    [Fact]
+    public void ChangedUnprotectedSafetyAfterPreparationPreventsExecution()
+    {
+        using var transaction = Create(unprotected: true); transaction.Prepare(); _store.Corrupt = "safety";
+        Assert.ThrowsAny<Exception>(() => transaction.Run()); Assert.Equal(0, _store.Writes);
+        Assert.Equal(RestoreTransactionState.Prepared, transaction.State);
+    }
+    [Fact]
+    public void ThePasswordConstructorStillRequiresAPassword()
+    {
+        var image = new RestoreFileImage(true, "x"u8); _images.Add(image);
+        var mutations = new[] { new RestoreMutation(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "bookmarks", image) };
+        Assert.Throws<ArgumentException>(() => new RestoreTransaction(mutations, _store, ""));
     }
     [Theory]
     [InlineData("safety")]

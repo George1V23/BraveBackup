@@ -4,9 +4,9 @@ This is an application-owned recovery contract, separate from `.bravebackup` ver
 It does not change those versions or define a Brave/Chromium format. When first written the phase-3 engine
 was not connected to profile writers or the UI; it now drives [bookmarks restore](restore-bookmarks.md) on Linux.
 
-Both artifacts require the existing authenticated BBKENC1 envelope with a nonempty safety
-password supplied independently from the source archive password. No plaintext artifact
-is written by the engine. Each encoded plaintext buffer is owned and cleared after use.
+Both artifacts use one of two framings (see [Plain artifacts](#plain-artifacts-automatic-safety-backup) below).
+Chosen explicitly, they use the existing authenticated BBKENC1 envelope with a nonempty safety
+password supplied independently from the source archive password. Each encoded plaintext buffer is owned and cleared after use.
 The storage adapter must privately create, flush, atomically publish and read back each
 artifact; its implementation is part of a later production integration checkpoint.
 
@@ -638,3 +638,30 @@ This extra read narrows the interval in which the target can change. The store s
 needs to enforce target identity and conflict checks at its own publication boundary.
 Native browser observation now uses the current context verification's cancellation
 token, including during resumption, instead of retaining the token from capture.
+
+## Plain artifacts (automatic safety backup)
+
+Approved by the user on 2026-11-23 during the Restore walkthrough: the safety backup is created **automatically, without a password**, and kept
+until the restore ends, when the user chooses to keep or delete it. Asking for a password before every restore was judged more of a hurdle than a
+protection, because the safety backup holds the same raw bytes the profile already contains. The encrypted path remains, as an explicit choice.
+
+| | Encrypted (user chooses a folder and password) | Plain (automatic) |
+|---|---|---|
+| Framing | `BBKENC1\n` envelope, authenticated | `BBKSAF1\n` followed by the unmodified payload |
+| File names | `<operation>.safety.encrypted`, `<operation>.journal.encrypted` | `<operation>.safety.backup`, `<operation>.journal.backup` |
+| Where | any existing folder outside browser data | app-managed folder, `<local app data>/BraveBackup/safety`, created owner-only (0700 on Linux) |
+| Created by | `new RestoreTransaction(mutations, store, password)` | `RestoreTransaction.Unprotected(mutations, store)` |
+
+Rules that do not change: the safety backup is verified (written, read back, compared) before the first destination write; originals are never
+refreshed on resume; journal revisions are read back; rollback works from the stored originals; files are created readable by their owner only;
+the folder must lie outside browser data and the source archive. A transaction accepts only its own framing on readback, so an encrypted
+artifact can never be read as plain or the reverse. `RestoreArtifactFraming` (Core) holds the shared checks; Platform storage and the Linux lease
+accept either framing and reject anything else, including a marker with no payload.
+
+What plain means: anyone who can read the owner's files can read the copy, exactly as they can read the profile it was taken from. It contains no
+decrypted credentials, since it stores raw bytes. Passwords restore (planned Phase 5) must revisit this before it uses the automatic mode; a
+category whose raw bytes are more sensitive than the profile's own files should require the encrypted option.
+
+Keep or delete: after a completed or rolled-back restore the user may delete the automatic safety backup, which ends the ability to roll that restore
+back. Failed or incompletely recovered restores never offer deletion. A custom location is always kept. A crash leaves the files in place; no
+automatic recovery after a crash exists yet (see Limits).
