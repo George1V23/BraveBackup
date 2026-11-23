@@ -28,7 +28,7 @@ dated checkpoint notes: they record what was true at that checkpoint, and later 
 - [backup-category-availability.md](backup-category-availability.md): which categories a profile offers
 - Bookmarks: [brave-bookmarks-html.md](brave-bookmarks-html.md), [export-destination-fix.md](export-destination-fix.md)
 - Settings: [proposal](settings-backup-proposal.md), [research](settings-preferences-research.md), [backup](settings-backup.md), [restore research](settings-restore-research.md), [restore](restore-settings.md)
-- Extensions: [proposal](extensions-backup-proposal.md), [research](extensions-research.md), [backup](extensions-backup.md)
+- Extensions: [proposal](extensions-backup-proposal.md), [research](extensions-research.md), [backup](extensions-backup.md), [restore research](extensions-restore-research.md)
 - Sessions: [proposal](sessions-backup-proposal.md), [research](sessions-research.md), [backup](sessions-backup.md)
 - TabManagerPlus: [proposal](tabmanagerplus-backup-proposal.md), [research](tabmanagerplus-research.md),
   [storage reader](tabmanagerplus-storage-reader.md), [capture](tabmanagerplus-capture.md), [backup](tabmanagerplus-backup.md)
