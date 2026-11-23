@@ -84,6 +84,18 @@ public partial class ShellViewModel : ViewModelBase, IDisposable
     public bool HasBulkSelection => Installations.Any(item => item.IsChecked);
 
     /// <summary>Gets whether an installation can provide a workspace.</summary>
+    /// <summary>
+    /// Restore always writes into the installation selected in the sidebar, so it is the only restore target. Skipped while a restore is
+    /// open so a running or finished operation keeps its frozen plan.
+    /// </summary>
+    private void UpdateRestoreTargets()
+    {
+        if (RestorePreview.Execution.IsOperationOpen) return;
+        var active = ActiveInstallation;
+        RestorePreview.Planning.SetTargets(active is null ? [] : [new RestoreTargetInstallation(active.AppInfo,
+            active.Profiles.Select(profile => new RestoreTargetProfile(profile.ProfileInfo)).ToArray())]);
+    }
+
     public bool HasActiveInstallation => ActiveInstallation != null;
 
     /// <summary>Gets a safe empty value when no installation is active, avoiding null-path bindings.</summary>
@@ -327,9 +339,8 @@ public partial class ShellViewModel : ViewModelBase, IDisposable
                 Installations.Add(installation);
             }
 
-            RestorePreview.Planning.SetTargets(Installations.Select(item => new RestoreTargetInstallation(item.AppInfo,
-                item.Profiles.Select(profile => new RestoreTargetProfile(profile.ProfileInfo)).ToArray())));
             ActiveInstallation = replacementActive;
+            UpdateRestoreTargets();
             FocusedProfile = replacementFocus;
             SynchronizeExportContext();
             if (!HasBulkSelection) IsBulkMode = false;
@@ -357,6 +368,7 @@ public partial class ShellViewModel : ViewModelBase, IDisposable
         var changed = !ReferenceEquals(ActiveInstallation, installation);
         if (changed) FocusedProfile = installation.Profiles.FirstOrDefault();
         ActiveInstallation = installation;
+        UpdateRestoreTargets();
         if (changed) SynchronizeExportContext();
         IsBulkMode = false;
         UpdateBackupScope();
