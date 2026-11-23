@@ -8,9 +8,26 @@
             <StackPanel Spacing="14">
                 <Border Classes="card">
                     <StackPanel Spacing="10">
-                        <TextBlock Text="1   Backup file" Classes="section" />
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <TextBlock Text="1   Backup file" Classes="section" />
+                            <Border Width="22" Height="22" CornerRadius="11" Background="#2E9E5B" VerticalAlignment="Center"
+                                    IsVisible="{Binding IsBackupValid}" ToolTip.Tip="Backup validated"
+                                    AutomationProperties.Name="Backup validated">
+                                <TextBlock Text="✓" FontSize="14" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                        </StackPanel>
                         <Grid ColumnDefinitions="*,Auto">
-                            <TextBox Text="{Binding SourcePath}" PlaceholderText="Choose a .bravebackup file" />
+                            <!-- Read-only until double-clicked; right-click offers Paste. The path is validated when editing ends. -->
+                            <TextBox x:Name="SourceBox" Text="{Binding SourcePath, UpdateSourceTrigger=LostFocus}" IsReadOnly="True"
+                                     PlaceholderText="Double-click to type a path, right-click to paste, or use Browse…"
+                                     DoubleTapped="OnSourceDoubleTapped" LostFocus="OnSourceLostFocus" KeyDown="OnSourceKeyDown">
+                                <TextBox.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="Paste" Click="OnPasteClicked" />
+                                        <MenuItem Header="Copy" Click="OnCopyClicked" />
+                                    </ContextMenu>
+                                </TextBox.ContextMenu>
+                            </TextBox>
                             <Button Grid.Column="1" Content="Browse…" Command="{Binding BrowseCommand}" Margin="8,0,0,0" />
                         </Grid>
                         <SelectableTextBlock Text="{Binding FullSourcePath}" TextWrapping="Wrap" />
