@@ -18,9 +18,12 @@ public sealed class RestoreChecklistEntry(string installation, string profile)
     public bool IsDone { get; internal set; }
 }
 
-/// <summary>Creates the frozen restore session for the reviewed mappings. Replaceable so tests can supply a stopped-browser observer.</summary>
+/// <summary>
+/// Creates the frozen restore session for the reviewed mappings. A null <c>safetyPassword</c> selects the automatic, unprotected safety
+/// backup in the app-managed folder. Replaceable so tests can supply a stopped-browser observer.
+/// </summary>
 public delegate BraveBookmarksRestoreSession RestoreSessionFactory(string archive, string? archivePassword,
-    IReadOnlyList<BraveBookmarksRestoreItem> items, string recoveryDirectory, string safetyPassword, CancellationToken token);
+    IReadOnlyList<BraveBookmarksRestoreItem> items, string recoveryDirectory, string? safetyPassword, CancellationToken token);
 
 /// <summary>
 /// The review → confirm → progress → pause/rollback/resume → report state machine for a bookmarks restore (accepted controls 10–14),
@@ -41,6 +44,8 @@ public sealed class RestoreOperation : IDisposable
     private IReadOnlyList<RestorePlannedItem> _items = [];
     private string _archivePath = string.Empty;
     private string? _lastSafetyFolder;
+    private string? _safetyPath, _journalPath;
+    private bool _protectedSafety;
     private bool _disposed;
 
     /// <param name="createSession">Builds the frozen session; runs on a worker thread.</param>
@@ -80,7 +85,7 @@ public sealed class RestoreOperation : IDisposable
 
     /// <summary>Creates and validates the frozen restore; nothing is written. On success the phase becomes Reviewing.</summary>
     public async Task ReviewAsync(string archivePath, string? archivePassword, IReadOnlyList<RestorePlannedItem> items,
-        string recoveryDirectory, string safetyPassword)
+        string recoveryDirectory, string? safetyPassword)
     {
         if (_disposed || Phase != RestorePhase.Idle || items.Count == 0) return;
         Message = string.Empty; Phase = RestorePhase.Creating; Raise();
@@ -89,9 +94,9 @@ public sealed class RestoreOperation : IDisposable
             var mapped = items.Select(i => new BraveBookmarksRestoreItem(i.SourceId, i.Installation, i.Profile)).ToArray();
             var session = await Task.Run(() => _createSession(archivePath, archivePassword, mapped, recoveryDirectory, safetyPassword, CancellationToken.None));
             if (_disposed) { session.Dispose(); return; }
-            _session = session; _items = items; _archivePath = archivePath;
+            _session = session; _items = items; _archivePath = archivePath; _safetyPath = session.SafetyPath; _journalPath = session.JournalPath; _protectedSafety = safetyPassword is not null;
             _checklist.Clear(); foreach (var item in items) _checklist.Add(new(item.InstallationName, item.ProfileName));
-            ReviewText = BuildReview(items, archivePath, session);
+            ReviewText = BuildReview(items, archivePath, session, _protectedSafety);
             Phase = RestorePhase.Reviewing; Raise();
         }
         catch (Exception exception)
@@ -178,13 +183,35 @@ public sealed class RestoreOperation : IDisposable
         else Finish(RestorePhase.RecoveryIncomplete, "Some changes could not be rolled back. Your safety backup is kept; see its path below.");
     }
 
-    /// <summary>Dismisses a finished or paused result: releases the session, clears secrets and returns to idle.</summary>
-    public void Done()
+    /// <summary>True when the result is final and consistent, so the safety backup may be deleted instead of kept.</summary>
+    public bool CanDeleteSafetyBackup => Phase is RestorePhase.Completed or RestorePhase.RolledBack;
+
+    /// <summary>
+    /// Dismisses a finished or paused result: releases the session, clears secrets and returns to idle. With
+    /// <paramref name="deleteSafetyBackup"/> the safety backup and journal are deleted afterwards, which ends the ability to roll back this restore.
+    /// Deletion happens only for a completed or rolled-back restore; after a failure or an incomplete recovery the files always stay.
+    /// </summary>
+    public void Done(bool deleteSafetyBackup = false)
     {
         if (!IsFinished && Phase != RestorePhase.Paused) return;
+        var delete = deleteSafetyBackup && CanDeleteSafetyBackup;
         _lastSafetyFolder = SafetyFolder; DisposeSession(); _clearSecrets();
         _checklist.Clear(); ReviewText = string.Empty; Report = string.Empty; Message = string.Empty; RollbackPromptVisible = false; Phase = RestorePhase.Idle;
+        if (delete && !TryDeleteRecoveryFiles()) Message = "The safety backup could not be deleted. It is still in " + _lastSafetyFolder + ".";
         Raise();
+    }
+
+    /// <summary>Deletes the safety backup and journal; true when neither file remains.</summary>
+    private bool TryDeleteRecoveryFiles()
+    {
+        var ok = true;
+        foreach (var path in new[] { _safetyPath, _journalPath })
+        {
+            if (path is null) continue;
+            try { File.Delete(path); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { ok = false; }
+        }
+        return ok;
     }
 
     /// <summary>Opens the retained safety folder through <paramref name="open"/>; a failure only sets <see cref="Message"/>.</summary>
@@ -257,7 +284,7 @@ public sealed class RestoreOperation : IDisposable
 
     private void Raise() => Changed?.Invoke();
 
-    private static string BuildReview(IReadOnlyList<RestorePlannedItem> items, string archive, BraveBookmarksRestoreSession session)
+    private static string BuildReview(IReadOnlyList<RestorePlannedItem> items, string archive, BraveBookmarksRestoreSession session, bool protectedSafety)
     {
         var text = new StringBuilder("Source backup: ").AppendLine(archive).AppendLine();
         foreach (var group in items.GroupBy(i => i.InstallationName))
@@ -269,9 +296,13 @@ public sealed class RestoreOperation : IDisposable
                 text.AppendLine("      Bookmarks: REPLACES the destination's current Bookmarks (created if the profile has none).");
             }
         }
-        return text.AppendLine().AppendLine("Not changed: all other categories and profiles. Nothing is merged.")
-            .AppendLine().AppendLine("Encrypted safety backup:").AppendLine("  " + session.SafetyPath)
-            .AppendLine("Keep Brave closed. A lost safety-backup password cannot be recovered by the application.").ToString();
+        text.AppendLine().AppendLine("Not changed: all other categories and profiles. Nothing is merged.").AppendLine();
+        return (protectedSafety
+                ? text.AppendLine("Encrypted safety backup:").AppendLine("  " + session.SafetyPath)
+                    .AppendLine("Keep Brave closed. A lost safety-backup password cannot be recovered by the application.")
+                : text.AppendLine("Safety backup (kept until you choose to delete it):").AppendLine("  " + session.SafetyPath)
+                    .AppendLine("Keep Brave closed."))
+            .ToString();
     }
 
     private string BuildReport(RestorePhase phase)

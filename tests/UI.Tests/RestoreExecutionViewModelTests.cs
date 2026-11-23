@@ -44,7 +44,7 @@ public sealed class RestoreExecutionViewModelTests : IDisposable
         return (new(BraveAppChannel.Stable, "fixture", Path.Combine(_root, "brave"), data), profiles);
     }
     /// <summary>Builds the archive, planning/safety/execution models and a fully mapped, rechecked, review-ready plan.</summary>
-    private async Task Setup(string? password = null, bool recheck = true)
+    private async Task Setup(string? password = null, bool recheck = true, bool automaticSafety = false)
     {
         var source = Browser("source", SourceJson);
         Directory.CreateDirectory(Path.GetDirectoryName(_archive)!);
@@ -52,7 +52,8 @@ public sealed class RestoreExecutionViewModelTests : IDisposable
             [source.App.UserDataDirectory], "fixture", _ => Task.FromResult(false), null, default);
         var destination = Browser("destination", """{"roots":{},"version":1,"original":"#"}""");
         _destinationFiles = destination.Profiles.Select(p => p.BookmarksPath).ToArray();
-        _planning = new RestorePlanningViewModel(); _safety = new RestoreSafetyOptionsViewModel();
+        _planning = new RestorePlanningViewModel();
+        _safety = new RestoreSafetyOptionsViewModel(automaticSafety ? AutomaticFolder : null) { UseCustomLocation = !automaticSafety };
         _planning.SetTargets([new RestoreTargetInstallation(destination.App, destination.Profiles.Select(p => new RestoreTargetProfile(p)).ToArray())]);
         var manifest = BraveArchiveInspection.Read(_archive, password).Manifest!;
         _planning.Load(manifest, Path.GetFullPath(_archive));
@@ -64,13 +65,14 @@ public sealed class RestoreExecutionViewModelTests : IDisposable
         }
         _planning.ObserveBrowserState = _ => _presence;
         if (recheck) await _planning.RecheckAsync();
-        _safety.Folder = _safetyFolder; _safety.Password = "synthetic-safety"; _safety.Confirmation = "synthetic-safety";
+        if (!automaticSafety) { _safety.Folder = _safetyFolder; _safety.Password = "synthetic-safety"; _safety.Confirmation = "synthetic-safety"; }
         _execution = new RestoreExecutionViewModel(_planning, _safety, () => password, () => _clearedArchivePassword++)
         {
             Post = action => action(),
             CreateSession = (archive, pw, items, folder, safety, token) => BraveBookmarksRestoreSession.Create(archive, pw, items, folder, safety, () => _presence, token)
         };
     }
+    private string AutomaticFolder => Path.Combine(_root, "automatic-safety");
     private string[] Destinations => _destinationFiles.Select(File.ReadAllText).ToArray();
     private void AssertOriginals() => Assert.Equal(new[] { Original("Default"), Original("Profile 1") }, Destinations);
     private static string Original(string profile) => "{\"roots\":{},\"version\":1,\"original\":\"" + profile + "\"}";
@@ -172,6 +174,47 @@ public sealed class RestoreExecutionViewModelTests : IDisposable
         Assert.DoesNotContain("synthetic-safety", _execution.Report);
         Assert.True(_execution.CanOfferRollback); // the safety backup was written first, so the restore can still be rolled back
         Assert.NotEmpty(Directory.GetFiles(_safetyFolder, "*.safety.encrypted"));
+    }
+
+    [Fact]
+    public async Task AutomaticSafetyBackupNeedsNoPasswordAndCreatesItsFolderPrivately()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        await Setup(automaticSafety: true);
+        Assert.True(_safety.IsValid); Assert.False(Directory.Exists(AutomaticFolder));   // nothing exists before the user presses Restore
+        await _execution.RestoreCommand.ExecuteAsync(null);
+        Assert.Equal(RestorePhase.Completed, _execution.Phase);
+        Assert.All(Destinations, text => Assert.Contains("synthetic", text));
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(AutomaticFolder));
+        Assert.Single(Directory.GetFiles(AutomaticFolder, "*.safety.backup")); Assert.Empty(Directory.GetFiles(AutomaticFolder, "*.encrypted"));
+        Assert.True(_execution.IsSafetyAutomatic); Assert.True(_execution.CanDeleteSafetyBackup); Assert.True(_execution.CanOfferRollback);
+    }
+
+    [Fact]
+    public async Task DoneKeepsTheAutomaticSafetyBackupAndTheDeleteChoiceRemovesIt()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        await Setup(automaticSafety: true);
+        await _execution.RestoreCommand.ExecuteAsync(null);
+        _execution.DoneCommand.Execute(null);
+        Assert.Equal(RestorePhase.Idle, _execution.Phase); Assert.Single(Directory.GetFiles(AutomaticFolder, "*.safety.backup"));
+        await _execution.RestoreCommand.ExecuteAsync(null);
+        Assert.Equal(2, Directory.GetFiles(AutomaticFolder, "*.safety.backup").Length);
+        Assert.True(_execution.DoneAndDeleteSafetyBackupCommand.CanExecute(null));
+        _execution.DoneAndDeleteSafetyBackupCommand.Execute(null);
+        Assert.Equal(RestorePhase.Idle, _execution.Phase);
+        Assert.Single(Directory.GetFiles(AutomaticFolder, "*.safety.backup"));              // only the earlier, kept one remains
+    }
+
+    [Fact]
+    public async Task ACustomSafetyLocationNeverOffersToDeleteIt()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        await Setup();
+        await _execution.RestoreCommand.ExecuteAsync(null);
+        Assert.Equal(RestorePhase.Completed, _execution.Phase);
+        Assert.False(_execution.IsSafetyAutomatic); Assert.False(_execution.CanDeleteSafetyBackup);
+        Assert.False(_execution.DoneAndDeleteSafetyBackupCommand.CanExecute(null));
     }
 
     [Fact]

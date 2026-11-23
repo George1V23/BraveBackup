@@ -27,6 +27,18 @@ public sealed class RestoreArtifactLeaseTests : IDisposable
         Assert.Equal(2, Directory.GetFiles(_root).Length);
     }
     [Fact]
+    public void LeaseStoresAndReadsPlainFramedArtifacts()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var scope = new RestoreArtifactScope(Guid.NewGuid(), _root, Path.Combine(_root, "source"), []);
+        using var lease = RestoreArtifactLease.Acquire(scope);
+        var bytes = BraveBackup.Core.Restore.RestoreArtifactFraming.WrapPlain("fixture"u8);
+        lease.SaveSafety(bytes); lease.SaveJournal(bytes); lease.SaveJournal(bytes);
+        Assert.Equal(bytes, lease.ReadSafety()); Assert.Equal(bytes, lease.ReadJournal());
+        Assert.Throws<IOException>(() => lease.SaveSafety(bytes));           // the original safety copy is never refreshed
+        Assert.Throws<InvalidDataException>(() => lease.SaveJournal("unframed"u8.ToArray()));
+    }
+    [Fact]
     public void ReplacedDirectoryAndDisposedLeaseCannotPublish()
     {
         if (!OperatingSystem.IsLinux()) return;

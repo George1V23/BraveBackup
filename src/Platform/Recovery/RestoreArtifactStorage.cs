@@ -7,17 +7,17 @@ using BraveBackup.Platform.Recovery.Linux;
 
 namespace BraveBackup.Platform.Recovery;
 
-/// <summary>Bounded encrypted recovery-artifact I/O; never writes browser profiles or accepts plaintext artifacts.</summary>
+/// <summary>Bounded recovery-artifact I/O (encrypted or plain framing, never unframed data); never writes browser profiles.</summary>
 public static class RestoreArtifactStorage
 {
     public const long MaximumBytes = RestoreSafetyFormat.MaximumBytes + 3L * 1024 * 1024;
-    /// <summary>Privately stages, flushes and atomically publishes an encrypted artifact in an existing safe directory.</summary>
+    /// <summary>Privately stages, flushes and atomically publishes an artifact (encrypted or plain framing) in an existing safe directory.</summary>
     /// <remarks>The caller must authorize the exact artifact path and keep it outside all browser/source paths.</remarks>
     public static void Publish(string path, ReadOnlyMemory<byte> encrypted, bool replaceExisting = false)
     {
         var target = Validate(path);
-        if (encrypted.Length > MaximumBytes || encrypted.Length < ArchiveEncryption.HeaderSize ||
-            !encrypted.Span[..8].SequenceEqual("BBKENC1\n"u8)) throw new InvalidDataException("An encrypted recovery artifact is required.");
+        if (encrypted.Length > MaximumBytes || !RestoreArtifactFraming.IsValid(encrypted.Span))
+            throw new InvalidDataException("A recovery artifact with encrypted or plain framing is required.");
         var initial = SnapshotFileAccess.Kind(target);
         if (initial != SnapshotNodeKind.Missing && (!replaceExisting || initial != SnapshotNodeKind.RegularFile))
             throw new IOException("The recovery destination cannot be replaced.");
@@ -49,7 +49,7 @@ public static class RestoreArtifactStorage
         var target = Validate(path);
         using var directory = OperatingSystem.IsLinux() ? RecoveryDirectoryIdentity.Open(Path.GetDirectoryName(target)!) : null;
         using var input = directory is null ? SnapshotFileAccess.OpenRead(target) : directory.OpenReadChild(Path.GetFileName(target));
-        if (input.Length is < ArchiveEncryption.HeaderSize or > MaximumBytes || !ArchiveEncryption.IsEncrypted(input))
+        if (input.Length > MaximumBytes || !RestoreArtifactFraming.IsValid(input))
             throw new InvalidDataException("Invalid recovery artifact framing or size.");
         var bytes = new byte[(int)input.Length];
         try
@@ -64,7 +64,7 @@ public static class RestoreArtifactStorage
     private static string Fingerprint(string path)
     {
         using var input = SnapshotFileAccess.OpenRead(path);
-        if (input.Length is < ArchiveEncryption.HeaderSize or > MaximumBytes || !ArchiveEncryption.IsEncrypted(input))
+        if (input.Length > MaximumBytes || !RestoreArtifactFraming.IsValid(input))
             throw new InvalidDataException("Existing recovery artifact framing or size is invalid.");
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var buffer = new byte[65536];

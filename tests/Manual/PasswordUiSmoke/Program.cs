@@ -204,7 +204,7 @@ return AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont()
                 var safetyView = window.GetVisualDescendants().OfType<RestoreSafetyOptionsView>().Single();
                 Check(safetyView.GetVisualDescendants().OfType<TextBox>().Count(box => box.PasswordChar == '●') == 2,
                     "safety encryption and confirmation fields are masked");
-                restore.Safety.Folder = Path.Combine(root, "output");
+                restore.Safety.UseCustomLocation = true; restore.Safety.Folder = Path.Combine(root, "output");
                 restore.Safety.Password = "Synthetic-safety-password";
                 restore.Safety.Confirmation = "different-synthetic-password";
                 await Task.Delay(100);
@@ -261,7 +261,7 @@ return AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont()
                 Check(!restoreButton.IsEffectivelyEnabled, "Restore starts disabled");
                 row.IsSelected = true; row.SelectedInstallation = row.TargetInstallations[0]; row.SelectedProfile = row.TargetProfiles[0]; row.SelectAllSupportedCommand.Execute(null);
                 restore.Planning.ObserveBrowserState = _ => ProcessPresence.Stopped; await restore.Planning.RecheckAsync();
-                restore.Safety.Folder = Path.Combine(root, "output"); restore.Safety.Password = "Synthetic-safety-password"; restore.Safety.Confirmation = restore.Safety.Password;
+                restore.Safety.UseCustomLocation = true; restore.Safety.Folder = Path.Combine(root, "output"); restore.Safety.Password = "Synthetic-safety-password"; restore.Safety.Confirmation = restore.Safety.Password;
                 await Task.Delay(150); Check(restoreButton.IsEffectivelyEnabled, "Restore enables once every prerequisite is met");
                 Check(window.GetVisualDescendants().OfType<SelectableTextBlock>().Any(t => t.Text?.Contains("bookmarks") == true && t.Text.Contains("→")),
                     "the summary beside the selection lists what will be replaced");

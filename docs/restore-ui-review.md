@@ -130,3 +130,23 @@ All fifteen items are reviewed, including the user's revised pause/rollback/resu
 The [phased Restore implementation plan](restore-completion-plan.md) is approved. The future diff/merge
 tool remains
 separate from replacement restore; see [its scope and KDiff3 investigation](diff-merge-future.md).
+
+## Changes decided in the 2026-11-23 walkthrough
+
+The user reviewed the Restore tab in the real app. These decisions replace the matching parts of the fifteen controls above.
+
+- **Layout (controls 11–14).** Two columns. Left: 1 Backup file, 2 Select data to restore, 3 Safety backup. Right: a Restore Summary (backup, the
+  installation restored into, what will be replaced, the destination check with Recheck) and one **Restore** button. The selection plus summary
+  is the review: there is no separate confirmation step. Pressing Restore shows the operation in the same right-hand panel: checklist, progress,
+  pause and resume, rollback prompt, report and the keep/delete choice. Nothing opens in a separate window.
+- **Backup file (controls 1–3).** The path box is locked; a double-click unlocks it for typing, right-click offers Paste and Copy, Browse… still
+  works. Validation is shown only as a green round checkmark beside the "Backup file" title.
+- **Destination (control 6).** The destination installation is always the one selected in the sidebar; there is no installation picker. Only when
+  the backup contains several installations does the user choose which single one to restore from. Destination profiles are still mapped per
+  source profile.
+- **Safety backup (controls 8 and 9).** Automatic and passwordless by default, kept until the restore ends, then the user keeps or deletes it. The
+  folder and password fields appear only if the user chooses to save it somewhere else (then it is encrypted). See
+  [Plain artifacts](restore-safety-v1.md#plain-artifacts-automatic-safety-backup).
+- **Categories and profiles (controls 4 and 5).** The user wants every category and every profile restorable. Profiles already are; categories are
+  the Phase 5 increments in [the completion plan](restore-completion-plan.md), starting with Settings.
+- **Unchanged.** Pause, resume, rollback and the report (controls 12–14) keep their reviewed behavior; the user will ask for changes later if wanted.

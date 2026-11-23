@@ -7,6 +7,17 @@ namespace BraveBackup.Platform.Files;
 /// <summary>Host-specific private file creation and destination-folder opening for local backups.</summary>
 public static class BackupFileOperations
 {
+    /// <summary>
+    /// Creates the directory (and any missing parents) so that only its owner can use it: mode 0700 on Linux; on Windows it inherits the
+    /// owner-controlled ACLs of the user's profile folders. An existing directory is left unchanged.
+    /// </summary>
+    public static void CreatePrivateDirectory(string path)
+    {
+        if (Directory.Exists(path)) return;
+        if (OperatingSystem.IsWindows()) Directory.CreateDirectory(path);
+        else Directory.CreateDirectory(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+    }
+
     /// <summary>Creates an exclusive new temporary file with user-only permissions at creation time.</summary>
     public static FileStream CreatePrivateFile(string path)
     {

@@ -67,6 +67,37 @@ public sealed class BraveBookmarksRestoreTests : IDisposable
         Assert.Equal(otherBytes, File.ReadAllBytes(other));
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("synthetic-archive-key")]
+    public async Task UnprotectedSafetyBackupNeedsNoPasswordIsPlainOwnerOnlyAndRollsBackExactly(string? password)
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        await CreateArchive(password);
+        var destination = Browser("destination", """{"roots":{},"version":1,"original":true}""", true);
+        var originalBytes = File.ReadAllBytes(destination.Profile.BookmarksPath);
+        File.SetUnixFileMode(destination.Profile.BookmarksPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        using var session = BraveBookmarksRestoreSession.Create(_archive, password, [new(_sourceProfile, destination.App, destination.Profile)], _recovery,
+            safetyPassword: null, () => ProcessPresence.Stopped);
+        Assert.EndsWith(".safety.backup", session.SafetyPath); Assert.EndsWith(".journal.backup", session.JournalPath);
+        Assert.False(File.Exists(session.SafetyPath));
+        session.Transaction.Prepare();
+        // The copy is plain by design: it holds the original bytes exactly as they were, and only its owner can read it.
+        var safety = File.ReadAllBytes(session.SafetyPath);
+        Assert.True(RestoreArtifactFraming.IsPlain(safety)); Assert.False(RestoreArtifactFraming.IsEncrypted(safety));
+        Assert.Contains("\"original\":true", System.Text.Encoding.UTF8.GetString(safety));
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(session.SafetyPath));
+        session.Transaction.Run();
+        Assert.Equal(RestoreTransactionState.Completed, session.Transaction.State);
+        Assert.Equal(_sourceBytes, File.ReadAllBytes(destination.Profile.BookmarksPath));
+        Assert.True(RestoreArtifactFraming.IsPlain(File.ReadAllBytes(session.JournalPath)));
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(session.JournalPath));
+        Assert.Empty(Directory.GetFiles(_recovery, "*.encrypted"));
+        session.Transaction.Rollback(true);
+        Assert.Equal(RestoreTransactionState.RolledBack, session.Transaction.State);
+        Assert.Equal(originalBytes, File.ReadAllBytes(destination.Profile.BookmarksPath));
+    }
+
     [Fact]
     public async Task AbsentDestinationIsCreatedFromPreferencesPermissionsAndRemovedOnRollback()
     {

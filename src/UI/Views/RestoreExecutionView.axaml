@@ -27,10 +27,12 @@
                 <Button Content="Roll back this restore…" Command="{Binding OfferRollbackCommand}" HorizontalAlignment="Left" IsVisible="{Binding CanOfferRollback}" />
                 <StackPanel Spacing="8" IsVisible="{Binding IsFinished}">
                     <SelectableTextBlock Text="{Binding Report}" TextWrapping="Wrap" />
+                    <TextBlock Text="Your original data is in the safety backup. Keep it, or delete it when you no longer need to roll back." TextWrapping="Wrap" Classes="muted" IsVisible="{Binding CanDeleteSafetyBackup}" />
                     <WrapPanel>
                         <Button Content="Open safety-backup folder" Command="{Binding OpenSafetyFolderCommand}" Margin="0,0,10,8" />
                         <Button Content="Save detailed report…" Command="{Binding SaveReportCommand}" Margin="0,0,10,8" />
                         <Button Content="Done" Command="{Binding DoneCommand}" Margin="0,0,10,8" />
+                        <Button Content="Delete safety backup and finish" Command="{Binding DoneAndDeleteSafetyBackupCommand}" Margin="0,0,10,8" IsVisible="{Binding CanDeleteSafetyBackup}" />
                     </WrapPanel>
                 </StackPanel>
             </StackPanel>

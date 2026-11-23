@@ -129,6 +129,73 @@ public sealed class RestoreOperationTests : IDisposable
         Assert.NotEmpty(Directory.GetFiles(_safetyFolder, "*.safety.encrypted"));
     }
 
+    private Task ReviewUnprotected() => _operation.ReviewAsync(_archive, null, _items, _safetyFolder, safetyPassword: null);
+
+    [Fact]
+    public async Task AutomaticSafetyBackupNeedsNoPasswordAndDoneKeepsItByDefault()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        await Setup();
+        await ReviewUnprotected();
+        await _operation.ConfirmAsync();
+        Assert.Equal(RestorePhase.Completed, _operation.Phase);
+        Assert.All(Destinations, text => Assert.Contains("\"synthetic\":\"source-", text));
+        Assert.Single(Directory.GetFiles(_safetyFolder, "*.safety.backup")); Assert.Single(Directory.GetFiles(_safetyFolder, "*.journal.backup"));
+        Assert.Empty(Directory.GetFiles(_safetyFolder, "*.encrypted"));
+        Assert.True(_operation.CanDeleteSafetyBackup);
+        _operation.Done();
+        Assert.Equal(RestorePhase.Idle, _operation.Phase);
+        Assert.Single(Directory.GetFiles(_safetyFolder, "*.safety.backup"));   // kept unless the user says otherwise
+    }
+
+    [Fact]
+    public async Task DoneCanDeleteTheAutomaticSafetyBackupAfterACompletedRestore()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        await Setup();
+        await ReviewUnprotected(); await _operation.ConfirmAsync();
+        _operation.Done(deleteSafetyBackup: true);
+        Assert.Equal(RestorePhase.Idle, _operation.Phase);
+        Assert.Empty(Directory.GetFiles(_safetyFolder));
+        Assert.Equal(string.Empty, _operation.Message);
+        Assert.All(Destinations, text => Assert.Contains("\"synthetic\":\"source-", text));   // the restored data stays
+    }
+
+    [Fact]
+    public async Task ARolledBackRestoreCanAlsoHaveItsSafetyBackupDeleted()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        await Setup();
+        await ReviewUnprotected(); await _operation.ConfirmAsync(); await _operation.RollBackAsync();
+        Assert.Equal(RestorePhase.RolledBack, _operation.Phase); AssertOriginals();
+        Assert.True(_operation.CanDeleteSafetyBackup);
+        _operation.Done(deleteSafetyBackup: true);
+        Assert.Empty(Directory.GetFiles(_safetyFolder)); AssertOriginals();
+    }
+
+    [Fact]
+    public async Task AFailedRestoreNeverDeletesTheSafetyBackup()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        await Setup();
+        await ReviewUnprotected();
+        _presence = ProcessPresence.Running;                       // Brave started before the safety backup could be written
+        await _operation.ConfirmAsync();
+        Assert.Equal(RestorePhase.Failed, _operation.Phase);
+        Assert.False(_operation.CanDeleteSafetyBackup);
+        _operation.Done(deleteSafetyBackup: true);                  // the request is ignored
+        Assert.Equal(RestorePhase.Idle, _operation.Phase);
+    }
+
+    [Fact]
+    public async Task APasswordProtectedSafetyBackupStillUsesTheEncryptedNames()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        await Setup();
+        await Review(); await _operation.ConfirmAsync();
+        Assert.Single(Directory.GetFiles(_safetyFolder, "*.safety.encrypted")); Assert.Empty(Directory.GetFiles(_safetyFolder, "*.backup"));
+    }
+
     [Fact]
     public async Task ARunningBrowserBlocksReviewWithoutAnyChange()
     {

@@ -13,15 +13,19 @@ public sealed class RestoreArtifactScope : IRestoreArtifactScope
     private readonly string _source;
     public string SafetyPath { get; }
     public string JournalPath { get; }
-    public RestoreArtifactScope(Guid operationId, string directory, string sourceArchive, IEnumerable<string> protectedDirectories)
+    /// <param name="unprotected">
+    /// True for the automatic safety backup, which uses plain framing and the file names <c>.safety.backup</c> / <c>.journal.backup</c>;
+    /// encrypted artifacts keep <c>.safety.encrypted</c> / <c>.journal.encrypted</c> so a file's name always matches its framing.
+    /// </param>
+    public RestoreArtifactScope(Guid operationId, string directory, string sourceArchive, IEnumerable<string> protectedDirectories, bool unprotected = false)
     {
         if (operationId == Guid.Empty) throw new ArgumentException("A recovery operation identity is required.");
         _protectedRoots = protectedDirectories.Select(Path.GetFullPath).ToArray();
         _source = Path.GetFullPath(sourceArchive);
         var folder = Path.GetFullPath(directory);
         if (!Directory.Exists(folder)) throw new DirectoryNotFoundException("Choose an existing recovery folder.");
-        SafetyPath = Path.Combine(folder, operationId.ToString("N") + ".safety.encrypted");
-        JournalPath = Path.Combine(folder, operationId.ToString("N") + ".journal.encrypted");
+        SafetyPath = Path.Combine(folder, operationId.ToString("N") + (unprotected ? ".safety.backup" : ".safety.encrypted"));
+        JournalPath = Path.Combine(folder, operationId.ToString("N") + (unprotected ? ".journal.backup" : ".journal.encrypted"));
         Validate();
     }
     /// <summary>Rechecks fixed output paths against frozen browser roots, source collisions and filesystem links.</summary>
