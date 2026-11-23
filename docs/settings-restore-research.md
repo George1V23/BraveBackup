@@ -37,8 +37,9 @@ change tracking or enforcement, so the Chromium behavior below applies to Brave.
    undocumented, machine-bound format, which rule 11 forbids.
 4. **Brave rewrites `Preferences` on exit.** Any edit made while Brave runs is lost or merged unpredictably; the existing "Brave must be closed"
    guard already covers this.
-5. **Sync can overwrite homepage and startup values.** They belong to the syncable preferences database, so with Sync enabled for settings the
-   restored values may be replaced after the next sync. This cannot be detected offline; it is a documented limitation, not a blocker.
+5. **Brave's own Sync is out of scope.** BraveBackup has no tie to it: it never reads, changes, enables, disables or detects Sync, and the backup
+   allowlist contains no Sync data. Brave itself may, on its next start, apply changes from the user's own Sync chain to synced settings; that is the
+   browser's behavior, outside this application, and it is mentioned only so a restored value that later changes is not mistaken for a restore fault.
 
 ## Design that follows
 

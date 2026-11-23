@@ -25,8 +25,10 @@ closed, as for every restore; the safety backup is saved first and rollback rest
 | Windows (and macOS) | `bookmark_bar.show_on_all_tabs`, `bookmark_bar.visibility_state` only | Chromium enforces the other five and keeps them in `Secure Preferences`; they are never written or removed there, and the UI says so |
 
 The Windows path (user decision 2026-11-23: allow now) is compiled and covered by pure-function tests on Linux, but has **not been run on native
-Windows**, and nothing here has been checked against a real Brave beyond the synthetic fixtures. With Brave Sync enabled for settings, a sync can
-replace restored homepage and startup values later; this cannot be detected offline.
+Windows**, and nothing here has been checked against a real Brave beyond the synthetic fixtures.
+
+BraveBackup has **no tie to Brave's Sync**: it never reads, changes, enables, disables or detects it, and Sync data is not in the backup. Brave
+itself may apply changes from the user's own Sync chain on its next start; that is the browser's behavior, outside this application.
 
 ## Code
 
