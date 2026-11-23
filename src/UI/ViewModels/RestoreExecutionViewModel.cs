@@ -1,3 +1,4 @@
+using BraveBackup.Backup.Restore;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -17,10 +18,10 @@ public sealed partial class RestoreChecklistItem : ObservableObject
 {
     public string Installation { get; }
     public string Profile { get; }
-    public string Category => "Bookmarks";
+    public string Category { get; }
     public string Label => $"{Installation} › {Profile} › {Category}";
     [ObservableProperty] private bool _isDone;
-    public RestoreChecklistItem(string installation, string profile) { Installation = installation; Profile = profile; }
+    public RestoreChecklistItem(string installation, string profile, string category) { Installation = installation; Profile = profile; Category = category; }
 }
 
 /// <summary>
@@ -30,8 +31,8 @@ public sealed partial class RestoreChecklistItem : ObservableObject
 /// </summary>
 public sealed partial class RestoreExecutionViewModel : ViewModelBase, IDisposable
 {
-    public delegate BraveBookmarksRestoreSession SessionFactory(string archive, string? archivePassword,
-        IReadOnlyList<BraveBookmarksRestoreItem> items, string recoveryDirectory, string? safetyPassword, CancellationToken token);
+    public delegate BraveProfileRestoreSession SessionFactory(string archive, string? archivePassword,
+        IReadOnlyList<BraveProfileRestoreItem> items, string recoveryDirectory, string? safetyPassword, CancellationToken token);
 
     private readonly RestorePlanningViewModel _planning;
     private readonly RestoreSafetyOptionsViewModel _safety;
@@ -40,7 +41,7 @@ public sealed partial class RestoreExecutionViewModel : ViewModelBase, IDisposab
 
     /// <summary>Creates the session; replaceable so tests can supply a stopped-browser observer.</summary>
     public SessionFactory CreateSession { get; set; } = (archive, password, items, folder, safety, token) =>
-        BraveBookmarksRestoreSession.Create(archive, password, items, folder, safety, null, token);
+        BraveProfileRestoreSession.Create(archive, password, items, folder, safety, null, token);
     /// <summary>Marshals engine callbacks to the UI thread.</summary>
     public Action<Action> Post { get; set; } = action => Avalonia.Threading.Dispatcher.UIThread.Post(action);
     public Action<string> OpenFolder { get; set; } = BackupFileOperations.OpenFolder;
@@ -122,11 +123,11 @@ public sealed partial class RestoreExecutionViewModel : ViewModelBase, IDisposab
     private void SyncChecklist()
     {
         var entries = _operation.Checklist;
-        var same = entries.Count == Checklist.Count && entries.Select((e, i) => Checklist[i].Installation == e.Installation && Checklist[i].Profile == e.Profile).All(x => x);
+        var same = entries.Count == Checklist.Count && entries.Select((e, i) => Checklist[i].Installation == e.Installation && Checklist[i].Profile == e.Profile && Checklist[i].Category == e.Category).All(x => x);
         if (!same)
         {
             Checklist.Clear();
-            foreach (var entry in entries) Checklist.Add(new(entry.Installation, entry.Profile));
+            foreach (var entry in entries) Checklist.Add(new(entry.Installation, entry.Profile, entry.Category));
         }
         for (var i = 0; i < entries.Count; i++) Checklist[i].IsDone = entries[i].IsDone;
     }

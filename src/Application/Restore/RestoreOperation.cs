@@ -1,3 +1,4 @@
+using BraveBackup.Backup.Restore;
 using System.Text;
 using BraveBackup.Backup.Categories.Bookmarks;
 using BraveBackup.Backup.Export;
@@ -9,11 +10,12 @@ namespace BraveBackup.Application.Restore;
 public enum RestorePhase { Idle, Creating, Reviewing, Preparing, Running, Pausing, Paused, RollingBack, Completed, RolledBack, Failed, RecoveryIncomplete }
 
 /// <summary>One restored component. <see cref="IsDone"/> means restored (or, while rolling back, recovered).</summary>
-public sealed class RestoreChecklistEntry(string installation, string profile)
+public sealed class RestoreChecklistEntry(string installation, string profile, string category = "bookmarks")
 {
     public string Installation { get; } = installation;
     public string Profile { get; } = profile;
-    public string Category => "Bookmarks";
+    /// <summary>Display name of the category ("Bookmarks", "Settings").</summary>
+    public string Category { get; } = RestoreCategories.Label(category);
     public string Label => $"{Installation} › {Profile} › {Category}";
     public bool IsDone { get; internal set; }
 }
@@ -22,8 +24,8 @@ public sealed class RestoreChecklistEntry(string installation, string profile)
 /// Creates the frozen restore session for the reviewed mappings. A null <c>safetyPassword</c> selects the automatic, unprotected safety
 /// backup in the app-managed folder. Replaceable so tests can supply a stopped-browser observer.
 /// </summary>
-public delegate BraveBookmarksRestoreSession RestoreSessionFactory(string archive, string? archivePassword,
-    IReadOnlyList<BraveBookmarksRestoreItem> items, string recoveryDirectory, string? safetyPassword, CancellationToken token);
+public delegate BraveProfileRestoreSession RestoreSessionFactory(string archive, string? archivePassword,
+    IReadOnlyList<BraveProfileRestoreItem> items, string recoveryDirectory, string? safetyPassword, CancellationToken token);
 
 /// <summary>
 /// The review → confirm → progress → pause/rollback/resume → report state machine for a bookmarks restore (accepted controls 10–14),
@@ -40,7 +42,7 @@ public sealed class RestoreOperation : IDisposable
     private readonly Action<Action> _post;
     private readonly Action _clearSecrets;
     private readonly List<RestoreChecklistEntry> _checklist = [];
-    private BraveBookmarksRestoreSession? _session;
+    private BraveProfileRestoreSession? _session;
     private IReadOnlyList<RestorePlannedItem> _items = [];
     private string _archivePath = string.Empty;
     private string? _lastSafetyFolder;
@@ -91,11 +93,12 @@ public sealed class RestoreOperation : IDisposable
         Message = string.Empty; Phase = RestorePhase.Creating; Raise();
         try
         {
-            var mapped = items.Select(i => new BraveBookmarksRestoreItem(i.SourceId, i.Installation, i.Profile)).ToArray();
+            var mapped = items.Select(i => new BraveProfileRestoreItem(i.SourceId, i.Installation, i.Profile, i.EffectiveCategories)).ToArray();
             var session = await Task.Run(() => _createSession(archivePath, archivePassword, mapped, recoveryDirectory, safetyPassword, CancellationToken.None));
             if (_disposed) { session.Dispose(); return; }
             _session = session; _items = items; _archivePath = archivePath; _safetyPath = session.SafetyPath; _journalPath = session.JournalPath; _protectedSafety = safetyPassword is not null;
-            _checklist.Clear(); foreach (var item in items) _checklist.Add(new(item.InstallationName, item.ProfileName));
+            _checklist.Clear();
+            foreach (var item in items) foreach (var category in item.EffectiveCategories) _checklist.Add(new(item.InstallationName, item.ProfileName, category));
             ReviewText = BuildReview(items, archivePath, session, _protectedSafety);
             Phase = RestorePhase.Reviewing; Raise();
         }
@@ -284,7 +287,7 @@ public sealed class RestoreOperation : IDisposable
 
     private void Raise() => Changed?.Invoke();
 
-    private static string BuildReview(IReadOnlyList<RestorePlannedItem> items, string archive, BraveBookmarksRestoreSession session, bool protectedSafety)
+    private static string BuildReview(IReadOnlyList<RestorePlannedItem> items, string archive, BraveProfileRestoreSession session, bool protectedSafety)
     {
         var text = new StringBuilder("Source backup: ").AppendLine(archive).AppendLine();
         foreach (var group in items.GroupBy(i => i.InstallationName))
@@ -293,7 +296,7 @@ public sealed class RestoreOperation : IDisposable
             foreach (var item in group)
             {
                 text.Append("  \"").Append(item.SourceName).Append("\"  →  ").Append(item.ProfileName).Append("  ").AppendLine(Path.GetFullPath(item.Profile.ProfileDirectory));
-                text.AppendLine("      Bookmarks: REPLACES the destination's current Bookmarks (created if the profile has none).");
+                foreach (var category in item.EffectiveCategories) text.Append("      ").AppendLine(RestoreCategories.ReviewLine(category));
             }
         }
         text.AppendLine().AppendLine("Not changed: all other categories and profiles. Nothing is merged.").AppendLine();
@@ -314,10 +317,16 @@ public sealed class RestoreOperation : IDisposable
             text.AppendLine("Engine state: " + session.Transaction.State).AppendLine("Safety backup: " + session.SafetyPath).AppendLine("Journal: " + session.JournalPath);
             var states = session.Transaction.EntryStates;
             text.AppendLine("Files restored: " + states.Count(s => s == RestoreEntryState.Applied) + " of " + states.Count + "; recovered: " + states.Count(s => s == RestoreEntryState.Recovered));
-            foreach (var group in _items.Select((item, index) => (item, state: index < states.Count ? states[index] : RestoreEntryState.Untouched)).GroupBy(p => p.item.InstallationName))
+            var next = 0;
+            foreach (var group in _items.GroupBy(p => p.InstallationName))
             {
                 text.AppendLine(group.Key);
-                foreach (var (item, state) in group) text.AppendLine($"  {item.ProfileName} › Bookmarks: {state}");
+                foreach (var item in group)
+                    foreach (var category in item.EffectiveCategories)
+                    {
+                        var state = next < states.Count ? states[next] : RestoreEntryState.Untouched; next++;
+                        text.AppendLine($"  {item.ProfileName} › {RestoreCategories.Label(category)}: {state}");
+                    }
             }
         }
         return text.ToString();

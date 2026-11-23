@@ -40,6 +40,42 @@ public sealed class RestorePlanningTests : IDisposable
         Directory.CreateDirectory(_root); File.WriteAllText(Source, "synthetic archive metadata source"); planning.Load(manifest, Source); return planning;
     }
 
+    private static ArchiveManifest WithPayloads(bool settingsPayload) => new("BraveBackupArchive", 2, Guid.NewGuid(), DateTimeOffset.UtcNow,
+        "synthetic", ["bookmarks-v1", "settings-v1"], "balanced",
+        [new(Guid.NewGuid(), "Brave", "Stable", "1.102.13", [new ArchiveProfile(Guid.NewGuid(), "Work", "Default",
+        [
+            new("bookmarks", 1, [new ArchiveFile("b/source.json", "native-source", 10, new string('a', 64))]),
+            new("settings", 1, settingsPayload ? [new ArchiveFile("s/allowlisted-v1.json", "portable-settings", 10, new string('b', 64))] : [])
+        ])])]);
+
+    [Fact]
+    public void SettingsAreRestorableOnlyWhenTheBackupHoldsTheirPayload()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        using var with = CreateWith(WithPayloads(true), Target("a")); var settings = with.Groups[0].Profiles[0].Categories.Single(c => c.Id == "settings");
+        Assert.True(settings.IsSupported); Assert.Contains("seven backed-up settings", settings.SupportReason);
+        settings.IsSelected = true; Assert.True(settings.IsSelected);
+        using var without = CreateWith(WithPayloads(false), Target("b")); var missing = without.Groups[0].Profiles[0].Categories.Single(c => c.Id == "settings");
+        Assert.False(missing.IsSupported); Assert.Contains("no restorable settings payload", missing.SupportReason);
+        missing.IsSelected = true; Assert.False(missing.IsSelected);
+    }
+
+    [Fact]
+    public async Task TheFrozenSelectionCarriesTheTickedCategoriesInArchiveOrder()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        using var planning = CreateWith(WithPayloads(true), Target("a")); var row = planning.Groups[0].Profiles[0];
+        row.IsSelected = true; row.SelectedProfile = row.TargetProfiles[0];
+        row.Categories.Single(c => c.Id == "settings").IsSelected = true;
+        planning.ObserveBrowserState = _ => ProcessPresence.Stopped; await planning.RecheckAsync();
+        var settingsOnly = Assert.Single(planning.FreezeSelection()); Assert.Equal(["settings"], settingsOnly.EffectiveCategories);
+        row.SelectAllSupportedCommand.Execute(null); await planning.RecheckAsync();
+        var both = Assert.Single(planning.FreezeSelection()); Assert.Equal(["bookmarks", "settings"], both.EffectiveCategories);
+        Assert.Contains("bookmarks, settings", planning.Overview);
+        row.ClearCategoriesCommand.Execute(null); await planning.RecheckAsync();
+        Assert.Empty(planning.FreezeSelection());
+    }
+
     [Fact]
     public void ASingleDestinationInstallationIsPreselectedForEveryProfile()
     {

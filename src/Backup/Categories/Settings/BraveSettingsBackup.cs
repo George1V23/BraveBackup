@@ -237,7 +237,7 @@ public static class BraveSettingsBackup
                 "A supported setting has an invalid type or exceeds its value limit.");
     }
 
-    private static void RejectDuplicates(JsonElement value, CancellationToken token)
+    internal static void RejectDuplicates(JsonElement value, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         if (value.ValueKind == JsonValueKind.Object)

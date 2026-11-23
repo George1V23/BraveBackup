@@ -1,3 +1,4 @@
+using BraveBackup.Backup.Restore;
 using System.Diagnostics;
 using System.Reflection;
 using System.Text.Json;
@@ -251,7 +252,7 @@ return AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont()
                 var editedBytes = File.ReadAllBytes(Path.Combine(profileDirectory, "Bookmarks"));
                 shell.SelectedTabIndex = ShellViewModel.RestoreTabIndex;
                 var execution = restore.Execution;
-                execution.CreateSession = (archive, pw, items, folder, safety, token) => BraveBookmarksRestoreSession.Create(archive, pw, items, folder, safety, () => ProcessPresence.Stopped, token);
+                execution.CreateSession = (archive, pw, items, folder, safety, token) => BraveProfileRestoreSession.Create(archive, pw, items, folder, safety, () => ProcessPresence.Stopped, token);
                 restore.SourcePath = shell.Options.BackupPath;
                 for (var wait = 0; wait < 200 && !restore.Planning.HasSource; wait++) await Task.Delay(50);
                 Check(restore.Planning.HasSource, "bookmarks archive validated on the Restore page");

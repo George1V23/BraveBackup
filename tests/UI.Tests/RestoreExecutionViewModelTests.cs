@@ -1,3 +1,4 @@
+using BraveBackup.Backup.Restore;
 using BraveBackup.Application.Restore;
 using BraveBackup.Platform;
 using BraveBackup.UI.ViewModels;
@@ -69,7 +70,7 @@ public sealed class RestoreExecutionViewModelTests : IDisposable
         _execution = new RestoreExecutionViewModel(_planning, _safety, () => password, () => _clearedArchivePassword++)
         {
             Post = action => action(),
-            CreateSession = (archive, pw, items, folder, safety, token) => BraveBookmarksRestoreSession.Create(archive, pw, items, folder, safety, () => _presence, token)
+            CreateSession = (archive, pw, items, folder, safety, token) => BraveProfileRestoreSession.Create(archive, pw, items, folder, safety, () => _presence, token)
         };
     }
     private string AutomaticFolder => Path.Combine(_root, "automatic-safety");

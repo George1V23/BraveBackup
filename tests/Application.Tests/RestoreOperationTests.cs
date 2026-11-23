@@ -1,3 +1,4 @@
+using BraveBackup.Backup.Restore;
 using BraveBackup.Application.Restore;
 using BraveBackup.Backup.Archive;
 using BraveBackup.Backup.Categories.Bookmarks;
@@ -49,20 +50,20 @@ public sealed class RestoreOperationTests : IDisposable
     }
 
     /// <summary>Writes a source archive from two profiles and maps each onto the same-named destination profile.</summary>
-    private async Task Setup(string? archivePassword = null)
+    private async Task Setup(string? archivePassword = null, bool withSettings = false)
     {
         var source = Browser("source", SourceJson);
         Directory.CreateDirectory(Path.GetDirectoryName(_archive)!);
-        await BraveArchiveBackup.CreateAsync([new BraveBackupSelection(source.App, source.Profiles)], ["bookmarks"], _archive, archivePassword,
+        await BraveArchiveBackup.CreateAsync([new BraveBackupSelection(source.App, source.Profiles)], withSettings ? ["bookmarks", "settings"] : ["bookmarks"], _archive, archivePassword,
             "fast", [source.App.UserDataDirectory], "fixture", _ => Task.FromResult(false), null, default);
         var destination = Browser("destination", """{"roots":{},"version":1,"original":"#"}""");
         _destination = destination.Profiles;
         var manifest = BraveArchiveInspection.Read(_archive, archivePassword).Manifest!;
         var sourceProfiles = manifest.Installations.Single().Profiles;
         _items = sourceProfiles.Select((profile, index) => new RestorePlannedItem(profile.Id, profile.DisplayName, "Brave Stable",
-            destination.Profiles[index].ProfileName, destination.App, destination.Profiles[index])).ToArray();
+            destination.Profiles[index].ProfileName, destination.App, destination.Profiles[index], withSettings ? ["bookmarks", "settings"] : null)).ToArray();
         _operation = new RestoreOperation(
-            (archive, password, items, folder, safety, token) => BraveBookmarksRestoreSession.Create(archive, password, items, folder, safety, () => _presence, token),
+            (archive, password, items, folder, safety, token) => BraveProfileRestoreSession.Create(archive, password, items, folder, safety, () => _presence, token),
             action => action(), () => _secretsCleared++);
     }
 
@@ -194,6 +195,24 @@ public sealed class RestoreOperationTests : IDisposable
         await Setup();
         await Review(); await _operation.ConfirmAsync();
         Assert.Single(Directory.GetFiles(_safetyFolder, "*.safety.encrypted")); Assert.Empty(Directory.GetFiles(_safetyFolder, "*.backup"));
+    }
+
+    [Fact]
+    public async Task EachCategoryOfEachProfileGetsItsOwnChecklistEntryReviewLineAndReportLine()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        await Setup(withSettings: true);
+        await ReviewUnprotected();
+        Assert.Equal(4, _operation.Checklist.Count);                                    // two profiles, two categories each
+        Assert.Equal(["Bookmarks", "Settings", "Bookmarks", "Settings"], _operation.Checklist.Select(entry => entry.Category));
+        Assert.Contains("Bookmarks: REPLACES", _operation.ReviewText); Assert.Contains("Settings: REPLACES", _operation.ReviewText);
+        await _operation.ConfirmAsync();
+        Assert.Equal(RestorePhase.Completed, _operation.Phase); Assert.Equal(100, _operation.Progress);
+        Assert.All(_operation.Checklist, entry => Assert.True(entry.IsDone));
+        Assert.Contains("Files restored: 4 of 4", _operation.Report);
+        Assert.Contains("› Settings: Applied", _operation.Report); Assert.Contains("› Bookmarks: Applied", _operation.Report);
+        await _operation.RollBackAsync();
+        Assert.Equal(RestorePhase.RolledBack, _operation.Phase); AssertOriginals();
     }
 
     [Fact]
