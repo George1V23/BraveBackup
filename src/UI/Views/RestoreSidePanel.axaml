@@ -13,10 +13,10 @@
                     <TextBlock Text="{Binding SourceFileName}" TextWrapping="Wrap" />
                     <TextBlock Text="Restoring into" Classes="muted" FontSize="11" />
                     <TextBlock Text="{Binding Planning.DestinationInstallationName}" TextWrapping="Wrap" />
-                    <TextBlock Text="Will replace" Classes="muted" FontSize="11" />
-                    <SelectableTextBlock Text="{Binding Planning.Overview}" TextWrapping="Wrap" />
-                    <TextBlock Text="Destination check" Classes="muted" FontSize="11" />
-                    <SelectableTextBlock Text="{Binding Planning.PlanSummary}" TextWrapping="Wrap" />
+                    <TextBlock Text="Will replace" Classes="muted" FontSize="11" IsVisible="{Binding Planning.Overview, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <SelectableTextBlock Text="{Binding Planning.Overview}" TextWrapping="Wrap" IsVisible="{Binding Planning.Overview, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <TextBlock Text="Destination check" Classes="muted" FontSize="11" IsVisible="{Binding Planning.PlanSummary, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <SelectableTextBlock Text="{Binding Planning.PlanSummary}" TextWrapping="Wrap" IsVisible="{Binding Planning.PlanSummary, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                     <Button Content="Recheck" Command="{Binding Planning.RecheckCommand}" HorizontalAlignment="Left" />
                     <ProgressBar IsVisible="{Binding Planning.IsChecking}" IsIndeterminate="True" />
                     <TextBlock Text="Brave must be closed. The check covers every visible Brave process, and no browser is ever terminated." TextWrapping="Wrap" Classes="muted" FontSize="12" />

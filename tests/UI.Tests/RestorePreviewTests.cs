@@ -73,6 +73,22 @@ public sealed class RestorePreviewTests : IDisposable
         vm.Leave(); Assert.Empty(vm.Installations); Assert.Empty(vm.Summary); Assert.Empty(vm.Password);
     }
 
+    [Fact]
+    public async Task TheBackupIsMarkedValidOnlyOnceItIsReadable()
+    {
+        var path = CreateArchive(encrypted: true);
+        using var vm = new RestorePreviewViewModel();
+        var changes = new List<string?>(); vm.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
+        Assert.False(vm.IsBackupValid);
+        vm.SourcePath = path; await Idle(vm);
+        Assert.False(vm.IsBackupValid);          // encrypted and still locked
+        vm.Password = Secret; await vm.UnlockAsync();
+        Assert.True(vm.IsBackupValid); Assert.Contains(nameof(vm.IsBackupValid), changes);
+        vm.SourcePath = Path.Combine(_root, "missing.bravebackup"); await Idle(vm);
+        Assert.False(vm.IsBackupValid);          // a different, unreadable file clears the mark
+        Assert.Equal("missing.bravebackup", vm.SourceFileName);
+    }
+
     [Theory]
     [InlineData(false)] [InlineData(true)]
     public async Task PasswordRepresentationIsExplicit(bool raw)

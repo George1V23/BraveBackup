@@ -48,9 +48,12 @@ public partial class RestorePreviewViewModel : ViewModelBase, IDisposable
     {
         _inspect = inspect ?? BraveArchiveInspection.Read;
         Execution = new(Planning, Safety, () => _unlockedPassword, () => _unlockedPassword = null);
+        Planning.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(Planning.HasSource)) OnPropertyChanged(nameof(IsBackupValid)); };
     }
 
     /// <summary>Resolved display path; invalid input is left visible for correction without file access.</summary>
+    /// <summary>True once the chosen file is a readable, unlocked backup; shown as the green checkmark beside "Backup file".</summary>
+    public bool IsBackupValid => Planning.HasSource;
     /// <summary>Name of the chosen backup file for compact display.</summary>
     public string SourceFileName => Path.GetFileName(FullSourcePath);
     public string FullSourcePath
