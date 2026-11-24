@@ -60,10 +60,7 @@ public static class BraveExtensionsRestore
         try { inventory = JsonSerializer.Deserialize<ExtensionSnapshotInventory>(inventoryBytes, ArchiveManifest.JsonOptions) ?? throw new InvalidDataException("Invalid extension inventory."); }
         finally { CryptographicOperations.ZeroMemory(inventoryBytes); }
 
-        archive.Position = 0;
-        using var decrypted = ArchiveEncryption.IsEncrypted(archive) ? ArchiveEncryption.OpenReader(archive, password ?? string.Empty, token) : null;
-        var content = decrypted ?? archive; content.Position = 0;
-        using var zip = new ZipArchive(content, ZipArchiveMode.Read, leaveOpen: true);
+        using var opened = OpenZip(archive, password, token); var zip = opened.Archive;
 
         var targets = new List<ExtensionStorageTarget>(); var skipped = new List<ExtensionRestoreSkip>(); long total = 0;
         try
@@ -102,7 +99,22 @@ public static class BraveExtensionsRestore
         catch { foreach (var target in targets) target.Image.Dispose(); throw; }
     }
 
-    private static byte[] ReadVerified(ZipArchive zip, ExtensionSnapshotFile file)
+    /// <summary>An opened (and, when needed, decrypted) archive; disposing closes only what it opened.</summary>
+    internal sealed class OpenedZip(ZipArchive archive, Stream? decrypted) : IDisposable
+    {
+        public ZipArchive Archive { get; } = archive;
+        public void Dispose() { Archive.Dispose(); decrypted?.Dispose(); }
+    }
+
+    internal static OpenedZip OpenZip(Stream archive, string? password, CancellationToken token)
+    {
+        archive.Position = 0;
+        var decrypted = ArchiveEncryption.IsEncrypted(archive) ? ArchiveEncryption.OpenReader(archive, password ?? string.Empty, token) : null;
+        var content = decrypted ?? archive; content.Position = 0;
+        return new(new ZipArchive(content, ZipArchiveMode.Read, leaveOpen: true), decrypted);
+    }
+
+    internal static byte[] ReadVerified(ZipArchive zip, ExtensionSnapshotFile file)
     {
         var bytes = new byte[checked((int)file.Length)];
         try

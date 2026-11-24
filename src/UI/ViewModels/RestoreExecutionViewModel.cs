@@ -1,4 +1,6 @@
+using System.IO;
 using BraveBackup.Backup.Restore;
+using BraveBackup.Backup.Categories.Extensions;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -71,7 +73,7 @@ public sealed partial class RestoreExecutionViewModel : ViewModelBase, IDisposab
             action => Post(action),
             () => { _safety.ClearSecrets(); clearArchivePassword(); });
         _operation.Changed += Sync;
-        planning.PropertyChanged += (_, _) => { ReviewCommand.NotifyCanExecuteChanged(); RestoreCommand.NotifyCanExecuteChanged(); };
+        planning.PropertyChanged += (_, _) => { ReviewCommand.NotifyCanExecuteChanged(); RestoreCommand.NotifyCanExecuteChanged(); PrepareStoreInstallCommand.NotifyCanExecuteChanged(); OnPropertyChanged(nameof(CanPrepareStoreInstall)); };
         safety.PropertyChanged += (_, _) => { ReviewCommand.NotifyCanExecuteChanged(); RestoreCommand.NotifyCanExecuteChanged(); };
     }
 
@@ -160,6 +162,35 @@ public sealed partial class RestoreExecutionViewModel : ViewModelBase, IDisposab
     {
         await ReviewAsync();
         if (Phase == RestorePhase.Reviewing) await ConfirmAsync();
+    }
+
+    [ObservableProperty] private string _storeInstallText = string.Empty;
+    public bool HasStoreInstallText => StoreInstallText.Length != 0;
+    partial void OnStoreInstallTextChanged(string value) => OnPropertyChanged(nameof(HasStoreInstallText));
+    private RestorePlannedItem? StoreInstallItem => _planning.FreezeSelection().FirstOrDefault(i => i.EffectiveCategories.Contains(BraveExtensionsRestore.CategoryId));
+    /// <summary>True when Extensions is selected, Brave is closed and the host supports the Web Store install step.</summary>
+    public bool CanPrepareStoreInstall => BraveExtensionsStoreInstall.IsSupportedHost && _operation.IsIdle && StoreInstallItem is not null;
+
+    /// <summary>
+    /// Writes the install files that make Brave install the backed-up Web Store extensions on its next start (current Store version; the backed-up version
+    /// cannot be requested). Only writes new files into the installation's External Extensions folder; nothing else is changed.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanPrepareStoreInstall))]
+    private async Task PrepareStoreInstallAsync()
+    {
+        if (StoreInstallItem is not { } item) return;
+        var archive = _planning.SourcePath; var password = _archivePassword();
+        try
+        {
+            var result = await Task.Run(() => BraveExtensionsStoreInstall.Prepare(archive, password, item.SourceId, item.Installation, item.Profile));
+            var lines = result.Prepared.Select(p => $"• {p.Label} (backed up as version {p.BackedUpVersion}; Brave installs the current Store version)")
+                .Concat(result.Skipped.Select(x => $"• {x.Label}: {x.Reason}"));
+            StoreInstallText = result.Prepared.Count == 0
+                ? "Nothing to install.\n" + string.Join("\n", lines)
+                : "Prepared. Now start Brave and wait until the extensions appear (internet needed), then close Brave and restore the data. Keep the install files: Brave would uninstall the extensions if they were removed. The install applies to every profile of this installation that lacks the extension.\n" + string.Join("\n", lines);
+        }
+        catch (IOException) { StoreInstallText = "Close Brave first, then try again. Nothing was written."; }
+        catch (Exception exception) when (exception is InvalidDataException or UnauthorizedAccessException) { StoreInstallText = exception.Message; }
     }
 
     /// <summary>Discards the review and any retained targets; nothing was written.</summary>

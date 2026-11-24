@@ -271,5 +271,13 @@ public sealed class RestoreExecutionViewModelTests : IDisposable
         Assert.NotEmpty(before);
     }
 
+    [Fact]
+    public async Task TheStoreInstallStepIsOfferedOnlyWhenExtensionsAreSelected()
+    {
+        await Setup();
+        Assert.False(_execution.CanPrepareStoreInstall);          // bookmarks-only plan: nothing to install
+        Assert.False(_execution.HasStoreInstallText);
+    }
+
     public void Dispose() { _execution?.Dispose(); _planning?.Dispose(); _safety?.Dispose(); Directory.Delete(_root, true); }
 }
