@@ -35,7 +35,7 @@ dated checkpoint notes: they record what was true at that checkpoint, and later 
 
 ## Passwords
 
-- Scope and research: [proposal](passwords-backup-proposal.md), [research](passwords-research.md)
+- Scope and research: [proposal](passwords-backup-proposal.md), [research](passwords-research.md), [restore](restore-passwords.md)
 - Reading: [snapshot](passwords-snapshot.md), [decoding](passwords-decoding.md), [Linux key](passwords-linux-key.md),
   [Windows key](passwords-windows-key.md), [capture](passwords-capture.md)
 - Affiliation grouping: [cache](passwords-affiliation-cache.md), [snapshot](passwords-affiliation-snapshot.md),

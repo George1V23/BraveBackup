@@ -279,6 +279,7 @@ public sealed class RestoreExecutionViewModelTests : IDisposable
         Assert.False(_execution.HasStoreInstallText);
         Assert.False(_execution.CanExportSavedWindows);           // no Tab Manager Plus saved windows in this backup
         Assert.False(_execution.CanExportSession);                // no persisted session either
+        Assert.False(_execution.CanExportPasswords);              // and no protected passwords
     }
 
     public void Dispose() { _execution?.Dispose(); _planning?.Dispose(); _safety?.Dispose(); Directory.Delete(_root, true); }

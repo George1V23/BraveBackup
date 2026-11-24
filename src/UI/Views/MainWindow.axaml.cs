@@ -34,6 +34,7 @@ public partial class MainWindow : Window
         ((ShellViewModel)DataContext).RestorePreview.Safety.PickFolder = PickRestoreSafetyFolderAsync;
         ((ShellViewModel)DataContext).RestorePreview.Execution.PickReportFile = PickRestoreReportAsync;
         ((ShellViewModel)DataContext).RestorePreview.Execution.PickSavedWindowsFile = PickSavedWindowsFileAsync;
+        ((ShellViewModel)DataContext).RestorePreview.Execution.ConfirmPasswordsSave = ConfirmPasswordCsvSaveAsync;
         Closing += (_, e) => { if (!((ShellViewModel)DataContext!).RestorePreview.Execution.TryClose()) e.Cancel = true; };
         var csv = ((ShellViewModel)DataContext).PasswordCsvExport;
         csv.PickDestination = PickPasswordCsvPathAsync;
@@ -54,7 +55,7 @@ public partial class MainWindow : Window
     private async Task<string?> PickSavedWindowsFileAsync(string suggestedName)
     {
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-        { Title = "Save Tab Manager Plus saved windows", SuggestedFileName = suggestedName, DefaultExtension = "json" });
+        { Title = "Choose export destination", SuggestedFileName = suggestedName, DefaultExtension = Path.GetExtension(suggestedName).TrimStart('.') });
         return file?.TryGetLocalPath();
     }
 

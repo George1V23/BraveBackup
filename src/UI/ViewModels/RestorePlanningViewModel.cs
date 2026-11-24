@@ -46,6 +46,8 @@ public partial class RestoreCategoryChoice : ViewModelBase
     public bool HasPayload { get; }
     /// <summary>True for a Sessions category that holds a portable session (exported as a bookmarks file, not restored by the engine).</summary>
     public bool HasSessionPayload { get; }
+    /// <summary>True for a Passwords category that holds the protected portable payload (exported as a browser-import CSV, not restored by the engine).</summary>
+    public bool HasPasswordPayload { get; }
     /// <summary>Selecting an unsupported category is ignored; selection never touches browser files.</summary>
     public bool IsSelected
     {
@@ -56,6 +58,7 @@ public partial class RestoreCategoryChoice : ViewModelBase
     {
         Id = category.Id; Name = category.Id + " (v" + category.Version + ")"; _changed = changed;
         (IsSupported, SupportReason) = Evaluate(category);
+        HasPasswordPayload = category.Id == "passwords" && category.Version == 1 && category.Files.Any(f => f.Role == "portable-passwords");
         HasSessionPayload = category.Id == "sessions" && category.Version == 1 && category.Files.Any(f => f.Role == "portable-session");
         HasPayload = category.Version == 1 && category.Files.Any(f => f.Role == "portable-extension-windows");
     }
@@ -84,6 +87,8 @@ public partial class RestoreCategoryChoice : ViewModelBase
     {
         if (category.Id == BraveSettingsRestore.CategoryId) return EvaluateSettings(category);
         if (category.Id == BraveExtensionsRestore.CategoryId) return EvaluateExtensions(category);
+        if (category.Id == "passwords" && category.Files.Any(f => f.Role == "portable-passwords"))
+            return (false, "Brave encrypts saved passwords with a key tied to the destination profile, so they are imported by Brave itself: use \"Export passwords as CSV\" and import the file in Brave's password manager.");
         if (category.Id == "sessions") return (false, "Brave's own session files cannot be written back safely. Use \"Export tabs as bookmarks file\" and import it in Brave (Bookmarks → Import) to reopen the tabs.");
         if (category.Id == "tabmanagerplus") return (false, "Saved windows are restored through Tab Manager Plus itself: use \"Export saved windows file\" and import the file in the extension (Options → Import).");
         if (category.Id != "bookmarks")
@@ -211,6 +216,8 @@ public partial class RestorePlanningViewModel : ViewModelBase, IDisposable
     public IReadOnlyList<RestoreProfileChoice> SavedWindowSources => Profiles.Where(p => p.IsSelected && p.Categories.Any(c => c.Id == "tabmanagerplus" && c.HasPayload)).ToArray();
     /// <summary>The selected archived profiles whose backup holds a portable session.</summary>
     public IReadOnlyList<RestoreProfileChoice> SessionSources => Profiles.Where(p => p.IsSelected && p.Categories.Any(c => c.HasSessionPayload)).ToArray();
+    /// <summary>The selected archived profiles whose backup holds the protected portable password payload.</summary>
+    public IReadOnlyList<RestoreProfileChoice> PasswordSources => Profiles.Where(p => p.IsSelected && p.Categories.Any(c => c.HasPasswordPayload)).ToArray();
     private IEnumerable<RestoreProfileChoice> Profiles => Groups.SelectMany(g => g.Profiles);
     private static StringComparer PathComparer => HostEnvironment.IsWindows ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
     [ObservableProperty] private bool _isChecking;
