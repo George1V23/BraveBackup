@@ -8,6 +8,7 @@ using BraveBackup.Core.Portable;
 using BraveBackup.Platform.Processes;
 using BraveBackup.Backup.Archive;
 using BraveBackup.Backup.Categories.Extensions;
+using BraveBackup.Backup.Categories.Passwords;
 using BraveBackup.Backup.Categories.Passwords.Capture;
 using BraveBackup.Backup.Categories.Passwords.Crypto;
 using BraveBackup.Backup.Categories.Sessions;
@@ -223,4 +224,29 @@ public sealed class ProtectedPasswordBackupTests : IDisposable
     private sealed class InlineProgress(Action<BackupProgress> callback) : IProgress<BackupProgress>
     { public void Report(BackupProgress value) => callback(value); }
     public void Dispose() { foreach (var key in _keys) key.Dispose(); if (Directory.Exists(_root)) Directory.Delete(_root, true); }
+
+    [Fact]
+    public async Task ExportsTheProtectedBackupAsBrowserImportCsvOnlyAfterFreshConfirmation()
+    {
+        Prepare(); await Create(Options());
+        var profile = BraveArchiveInspection.Read(Destination, ArchivePassword).Manifest!.Installations[0].Profiles[0];
+        Assert.True(BravePasswordsExport.HasPayload(profile));
+        var csv = Path.Combine(_root, "export", "passwords.csv"); Directory.CreateDirectory(Path.GetDirectoryName(csv)!);
+
+        string? warningText = null;
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => BravePasswordsExport.ExportAsync(Destination, ArchivePassword, profile.Id, csv,
+            (warning, _) => { warningText = warning.Message; return Task.FromResult(false); }));
+        Assert.False(File.Exists(csv));                                                    // declined: nothing written
+        Assert.Contains(csv, warningText);                                                  // the warning names the exact destination
+
+        var summary = await BravePasswordsExport.ExportAsync(Destination, ArchivePassword, profile.Id, csv, (_, _) => Task.FromResult(true));
+        var lines = (await File.ReadAllTextAsync(csv)).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal("name,url,username,password,note", lines[0].TrimEnd('\r'));
+        Assert.Equal(1, summary.Rows);                                                       // embedded newlines stay inside quoted fields
+        var text = await File.ReadAllTextAsync(csv);
+        Assert.StartsWith("Synthetic site,https://example.invalid/login,fixture-user,", string.Join("\n", lines.Skip(1)).Replace("\r", ""));
+        Assert.Contains("\"fixture-password, \"\"quoted\"\"", text); Assert.Contains("fixture-note", text);
+        Assert.Equal(0, Directory.GetFiles(Path.GetDirectoryName(csv)!, ".bravebackup-*").Length);   // staging file removed
+        Assert.ThrowsAny<Exception>(() => BravePasswordsExport.ExportAsync(Destination, "wrong-password", profile.Id, csv, (_, _) => Task.FromResult(true)).GetAwaiter().GetResult());
+    }
 }

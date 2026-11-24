@@ -99,6 +99,20 @@ public sealed class RestorePlanningTests : IDisposable
     }
 
     [Fact]
+    public void ProtectedPasswordsAreOfferedAsACsvExportNotSelectableForTheEngine()
+    {
+        ArchiveManifest Manifest(string role) => new("BraveBackupArchive", 6, Guid.NewGuid(), DateTimeOffset.UtcNow, "synthetic", ["bookmarks-v1", "passwords-v1"], "balanced",
+            [new(Guid.NewGuid(), "Brave", "Stable", "1.102.13", [new ArchiveProfile(Guid.NewGuid(), "Work", "Default",
+            [new("passwords", 1, [new ArchiveFile("p/portable-v1.bin", role, 10, new string('f', 64))])])])]);
+        using var with = CreateWith(Manifest("portable-passwords"), Target("a")); var profile = with.Groups[0].Profiles[0];
+        var row = profile.Categories.Single(c => c.Id == "passwords");
+        Assert.False(row.IsSupported); Assert.True(row.HasPasswordPayload); Assert.Contains("Export passwords as CSV", row.SupportReason);
+        Assert.Empty(with.PasswordSources); profile.IsSelected = true; Assert.Same(profile, Assert.Single(with.PasswordSources));
+        using var csv = CreateWith(Manifest("plaintext-password-csv"), Target("b")); csv.Groups[0].Profiles[0].IsSelected = true;
+        Assert.Empty(csv.PasswordSources);                                                     // CSV and raw backups have no decodable payload to export
+    }
+
+    [Fact]
     public async Task TheFrozenSelectionCarriesTheTickedCategoriesInArchiveOrder()
     {
         if (!OperatingSystem.IsLinux()) return;

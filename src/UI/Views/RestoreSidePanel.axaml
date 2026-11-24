@@ -47,6 +47,13 @@
                     <Button Content="Export tabs as bookmarks file…" Command="{Binding Execution.ExportSessionCommand}" HorizontalAlignment="Left" />
                     <SelectableTextBlock Text="{Binding Execution.SessionExportText}" TextWrapping="Wrap" IsVisible="{Binding Execution.HasSessionExportText}" />
                 </StackPanel>
+                <!-- Passwords: Brave encrypts them with a destination-bound key, so the browser imports a CSV after an explicit plaintext warning. -->
+                <StackPanel Spacing="6" IsVisible="{Binding Execution.CanExportPasswords}">
+                    <TextBlock Text="Saved passwords" Classes="muted" FontSize="11" />
+                    <TextBlock Text="Brave encrypts passwords with a key tied to the destination profile, so Brave imports them itself. This saves a plaintext CSV after a warning; nothing in Brave is changed." TextWrapping="Wrap" Classes="muted" FontSize="12" />
+                    <Button Content="Export passwords as CSV…" Command="{Binding Execution.ExportPasswordsCommand}" HorizontalAlignment="Left" />
+                    <SelectableTextBlock Text="{Binding Execution.PasswordsExportText}" TextWrapping="Wrap" IsVisible="{Binding Execution.HasPasswordsExportText}" />
+                </StackPanel>
             </StackPanel>
         </Border>
         <!-- From the first write on: checklist, progress, pause/rollback/resume and the report replace the summary. -->

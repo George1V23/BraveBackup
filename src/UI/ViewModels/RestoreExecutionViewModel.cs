@@ -1,6 +1,9 @@
 using System.IO;
 using BraveBackup.Backup.Restore;
 using BraveBackup.Application.Export;
+using BraveBackup.Backup.Categories.Passwords;
+using BraveBackup.Backup.Categories.Passwords.Csv;
+using BraveBackup.Backup.Archive;
 using BraveBackup.Backup.Categories.Extensions;
 using BraveBackup.Extensions.TabManagerPlus;
 using System;
@@ -75,7 +78,7 @@ public sealed partial class RestoreExecutionViewModel : ViewModelBase, IDisposab
             action => Post(action),
             () => { _safety.ClearSecrets(); clearArchivePassword(); });
         _operation.Changed += Sync;
-        planning.PropertyChanged += (_, _) => { ReviewCommand.NotifyCanExecuteChanged(); RestoreCommand.NotifyCanExecuteChanged(); PrepareStoreInstallCommand.NotifyCanExecuteChanged(); ExportSavedWindowsCommand.NotifyCanExecuteChanged(); ExportSessionCommand.NotifyCanExecuteChanged(); OnPropertyChanged(nameof(CanExportSession)); OnPropertyChanged(nameof(CanExportSavedWindows)); OnPropertyChanged(nameof(CanPrepareStoreInstall)); };
+        planning.PropertyChanged += (_, _) => { ReviewCommand.NotifyCanExecuteChanged(); RestoreCommand.NotifyCanExecuteChanged(); PrepareStoreInstallCommand.NotifyCanExecuteChanged(); ExportSavedWindowsCommand.NotifyCanExecuteChanged(); ExportSessionCommand.NotifyCanExecuteChanged(); ExportPasswordsCommand.NotifyCanExecuteChanged(); OnPropertyChanged(nameof(CanExportPasswords)); OnPropertyChanged(nameof(CanExportSession)); OnPropertyChanged(nameof(CanExportSavedWindows)); OnPropertyChanged(nameof(CanPrepareStoreInstall)); };
         safety.PropertyChanged += (_, _) => { ReviewCommand.NotifyCanExecuteChanged(); RestoreCommand.NotifyCanExecuteChanged(); };
     }
 
@@ -195,6 +198,36 @@ public sealed partial class RestoreExecutionViewModel : ViewModelBase, IDisposab
         { SavedWindowsText = exception is IOException ? "The file could not be created. Choose a new file outside browser data." : exception.Message; }
     }
 
+    /// <summary>Fresh plaintext-save confirmation for the exact destination; set by the window. Without it nothing is saved.</summary>
+    public Func<PasswordCsvExportWarning, CancellationToken, Task<bool>>? ConfirmPasswordsSave { get; set; }
+    [ObservableProperty] private string _passwordsExportText = string.Empty;
+    public bool HasPasswordsExportText => PasswordsExportText.Length != 0;
+    partial void OnPasswordsExportTextChanged(string value) => OnPropertyChanged(nameof(HasPasswordsExportText));
+    /// <summary>True when exactly one selected backed-up profile holds protected portable passwords.</summary>
+    public bool CanExportPasswords => _operation.IsIdle && _planning.PasswordSources.Count == 1;
+
+    /// <summary>
+    /// Saves the profile's backed-up passwords as the CSV Brave's password manager imports. The file is plaintext, so the save only happens after the
+    /// window shows the warning for the exact destination and the user approves it; nothing in Brave or its profiles is touched.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanExportPasswords))]
+    private async Task ExportPasswordsAsync()
+    {
+        if (_planning.PasswordSources is not [var source] || PickSavedWindowsFile is null || ConfirmPasswordsSave is null) return;
+        var archive = _planning.SourcePath; var password = _archivePassword();
+        try
+        {
+            var path = await PickSavedWindowsFile("brave-passwords.csv"); if (string.IsNullOrWhiteSpace(path)) return;
+            var result = await BravePasswordsExport.ExportAsync(archive, password, source.SourceId, path, ConfirmPasswordsSave);
+            PasswordsExportText = $"Saved {result.Rows} login(s) to {result.Destination}" +
+                                  (result.Duplicates > 0 ? $" ({result.Duplicates} duplicate(s) left out)" : string.Empty) +
+                                  ". This file is readable by anyone with access to it: import it in Brave (Passwords → Settings → Import passwords), then delete it securely.";
+        }
+        catch (OperationCanceledException) { PasswordsExportText = "Nothing was saved."; }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException)
+        { PasswordsExportText = exception is BackupOperationException ? exception.Message : "The passwords could not be exported. Check the file location and the backup password."; }
+    }
+
     [ObservableProperty] private string _sessionExportText = string.Empty;
     public bool HasSessionExportText => SessionExportText.Length != 0;
     partial void OnSessionExportTextChanged(string value) => OnPropertyChanged(nameof(HasSessionExportText));
@@ -300,5 +333,5 @@ public sealed partial class RestoreExecutionViewModel : ViewModelBase, IDisposab
     }
 
     /// <summary>Requests a pause and releases the session; recovery artifacts stay on disk. A running write finishes first.</summary>
-    public void Dispose() => _operation.Dispose();
+    public void Dispose() { ConfirmPasswordsSave = null; _operation.Dispose(); }
 }
