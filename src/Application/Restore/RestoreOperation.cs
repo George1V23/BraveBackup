@@ -260,15 +260,17 @@ public sealed class RestoreOperation : IDisposable
 
     private void Apply(RestoreEntryState[] states, bool rolling)
     {
-        var done = 0; var inFlight = 0.0;
-        for (var i = 0; i < states.Length && i < _checklist.Count; i++)
+        var done = 0; var inFlight = 0.0; var steps = _session?.MutationSteps;
+        var rowDone = Enumerable.Repeat(true, _checklist.Count).ToArray(); var rowSeen = new bool[_checklist.Count];
+        for (var i = 0; i < states.Length; i++)
         {
-            var state = states[i];
+            var state = states[i]; var row = steps is not null && i < steps.Count ? steps[i] : i;
             // While restoring, Applied is done; while rolling back, Recovered or never-touched work counts as resolved.
             var resolved = rolling ? state is RestoreEntryState.Recovered or RestoreEntryState.Untouched : state == RestoreEntryState.Applied;
-            _checklist[i].IsDone = rolling ? state == RestoreEntryState.Recovered : state == RestoreEntryState.Applied;
+            if (row < _checklist.Count) { rowSeen[row] = true; rowDone[row] &= rolling ? state == RestoreEntryState.Recovered : state == RestoreEntryState.Applied; }
             if (resolved) done++; else if (!rolling && state == RestoreEntryState.Intent) inFlight = 0.5;
         }
+        for (var row = 0; row < _checklist.Count; row++) _checklist[row].IsDone = rowSeen[row] && rowDone[row];
         Progress = states.Length == 0 ? 0 : Math.Min(100, (done + inFlight) * 100.0 / states.Length);
         Raise();
     }
@@ -299,6 +301,7 @@ public sealed class RestoreOperation : IDisposable
                 foreach (var category in item.EffectiveCategories) text.Append("      ").AppendLine(RestoreCategories.ReviewLine(category));
             }
         }
+        foreach (var note in session.Notes) text.AppendLine("Note: " + note);
         text.AppendLine().AppendLine("Not changed: all other categories and profiles. Nothing is merged.").AppendLine();
         return (protectedSafety
                 ? text.AppendLine("Encrypted safety backup:").AppendLine("  " + session.SafetyPath)
@@ -317,17 +320,19 @@ public sealed class RestoreOperation : IDisposable
             text.AppendLine("Engine state: " + session.Transaction.State).AppendLine("Safety backup: " + session.SafetyPath).AppendLine("Journal: " + session.JournalPath);
             var states = session.Transaction.EntryStates;
             text.AppendLine("Files restored: " + states.Count(s => s == RestoreEntryState.Applied) + " of " + states.Count + "; recovered: " + states.Count(s => s == RestoreEntryState.Recovered));
-            var next = 0;
+            var next = 0; var steps = session.MutationSteps;
             foreach (var group in _items.GroupBy(p => p.InstallationName))
             {
                 text.AppendLine(group.Key);
                 foreach (var item in group)
                     foreach (var category in item.EffectiveCategories)
                     {
-                        var state = next < states.Count ? states[next] : RestoreEntryState.Untouched; next++;
-                        text.AppendLine($"  {item.ProfileName} › {RestoreCategories.Label(category)}: {state}");
+                        var mine = Enumerable.Range(0, states.Count).Where(i => steps[i] == next).Select(i => states[i]).ToArray(); next++;
+                        var state = mine.Length == 0 ? RestoreEntryState.Untouched : mine.All(x => x == mine[0]) ? mine[0] : mine.Min();
+                        text.AppendLine($"  {item.ProfileName} › {RestoreCategories.Label(category)}: {state}" + (mine.Length > 1 ? $" ({mine.Length} folders)" : ""));
                     }
             }
+            foreach (var note in session.Notes) text.AppendLine("Note: " + note);
         }
         return text.ToString();
     }

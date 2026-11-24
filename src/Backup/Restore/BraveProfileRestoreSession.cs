@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using BraveBackup.Backup.Archive;
 using BraveBackup.Backup.Categories.Bookmarks;
+using BraveBackup.Backup.Categories.Extensions;
 using BraveBackup.Backup.Categories.Settings;
 using BraveBackup.Backup.Discovery;
 using BraveBackup.Core.Restore;
@@ -34,15 +35,21 @@ public sealed class BraveProfileRestoreSession : IDisposable
     public string SafetyPath { get; }
     /// <summary>Full path of the journal artifact.</summary>
     public string JournalPath { get; }
+    /// <summary>For every mutation, the index of the (item, category) step it belongs to; a step is one checklist row.</summary>
+    public IReadOnlyList<int> MutationSteps { get; }
+    /// <summary>Plain-language lines about what the plan skips (for example extensions that are not installed in the destination).</summary>
+    public IReadOnlyList<string> Notes { get; }
 
-    private BraveProfileRestoreSession(RestoreTransaction transaction, RestoreTransactionStore store, IDisposable artifacts, RestoreArtifactScope scope)
-    { Transaction = transaction; _store = store; _artifacts = artifacts; SafetyPath = scope.SafetyPath; JournalPath = scope.JournalPath; }
+    private BraveProfileRestoreSession(RestoreTransaction transaction, RestoreTransactionStore store, IDisposable artifacts, RestoreArtifactScope scope,
+        IReadOnlyList<int> mutationSteps, IReadOnlyList<string> notes)
+    { Transaction = transaction; _store = store; _artifacts = artifacts; SafetyPath = scope.SafetyPath; JournalPath = scope.JournalPath; MutationSteps = mutationSteps; Notes = notes; }
 
     /// <summary>File inside a profile directory that the category writes, or null for an unsupported category.</summary>
     public static string? TargetFileName(string category) => category switch
     {
         "bookmarks" => BraveBookmarksRestore.FileName,
         BraveSettingsRestore.CategoryId => BraveSettingsRestore.FileName,
+        BraveExtensionsRestore.CategoryId => string.Empty,   // folders, not one file; see the mutation list
         _ => null
     };
 
@@ -57,23 +64,34 @@ public sealed class BraveProfileRestoreSession : IDisposable
             throw new InvalidDataException("Select at least one supported data category for every mapping.");
         var inspection = BraveArchiveInspection.Read(archivePath, archivePassword, token);
         var manifest = inspection.Manifest ?? throw new InvalidDataException("Unlock the archive first.");
-        var images = new List<RestoreFileImage>();
+        // One planned write: a file in the profile directory, or a whole folder (extension storage) below it.
+        var writes = new List<(int Step, string Category, string Directory, string Name, bool Folder, RestoreFileImage Image)>();
+        var notes = new List<string>();
         try
         {
             using (var source = SnapshotFileAccess.OpenRead(inspection.SourcePath))
-                foreach (var (item, category) in steps)
+                for (var index = 0; index < steps.Length; index++)
                 {
-                    var directory = item.Profile.ProfileDirectory;
-                    if (category == "bookmarks")
+                    var (item, category) = steps[index]; var directory = item.Profile.ProfileDirectory;
+                    if (category == BraveExtensionsRestore.CategoryId)
+                    {
+                        if (!BraveExtensionsRestore.IsSupportedHost) throw new InvalidDataException("Extension data restore is not available on this platform yet.");
+                        using var plan = BraveExtensionsRestore.ReadPlan(source, archivePassword, manifest, item.SourceProfileId, directory, token);
+                        foreach (var target in plan.Targets)
+                            writes.Add((index, category, target.ParentDirectory, target.ExtensionId, true, target.Image.Clone()));
+                        notes.AddRange(plan.Skipped.Select(skip => $"{Path.GetFileName(Path.TrimEndingDirectorySeparator(directory))}: {skip.Label} skipped. {skip.Reason}"));
+                        notes.Add($"{Path.GetFileName(Path.TrimEndingDirectorySeparator(directory))}: restoring data of {plan.Targets.Select(t => t.ExtensionId).Distinct().Count()} installed extension(s); package files are not restored.");
+                    }
+                    else if (category == "bookmarks")
                     {
                         var bytes = BraveBookmarksRestore.ReadSource(source, archivePassword, manifest, item.SourceProfileId, token);
-                        try { images.Add(BraveBookmarksRestore.BuildImage(bytes, directory)); }
+                        try { writes.Add((index, category, directory, TargetFileName(category)!, false, BraveBookmarksRestore.BuildImage(bytes, directory))); }
                         finally { CryptographicOperations.ZeroMemory(bytes); }
                     }
                     else
                     {
                         var bytes = BraveSettingsRestore.ReadSource(source, archivePassword, manifest, item.SourceProfileId, token);
-                        try { images.Add(BraveSettingsRestore.BuildImage(bytes, directory)); }
+                        try { writes.Add((index, category, directory, TargetFileName(category)!, false, BraveSettingsRestore.BuildImage(bytes, directory))); }
                         finally { CryptographicOperations.ZeroMemory(bytes); }
                     }
                 }
@@ -84,19 +102,21 @@ public sealed class BraveProfileRestoreSession : IDisposable
             RestoreTransactionStore? store = null;
             try
             {
-                var ids = steps.Select(_ => Guid.NewGuid()).ToArray();
-                store = RestoreTransactionStore.Create(context, artifacts,
-                    steps.Select((step, index) => (ids[index], (Path.GetFullPath(step.Item.Profile.ProfileDirectory), TargetFileName(step.Category)!)))
-                        .ToDictionary(pair => pair.Item1, pair => pair.Item2), token);
-                var mutations = steps.Select((step, index) => new RestoreMutation(ids[index],
-                    manifest.Installations.First(i => i.Profiles.Any(p => p.Id == step.Item.SourceProfileId)).Id, step.Item.SourceProfileId,
-                    step.Category, images[index])).ToArray();
+                var ids = writes.Select(_ => Guid.NewGuid()).ToArray();
+                var folders = writes.Where(w => w.Folder).Select(w => (Path.GetFullPath(w.Directory), w.Name)).ToHashSet();
+                store = new RestoreTransactionStore(context, artifacts,
+                    writes.Select((w, index) => (ids[index], (Path.GetFullPath(w.Directory), w.Name))).ToDictionary(pair => pair.Item1, pair => pair.Item2),
+                    (directory, name, cancel) => folders.Contains((Path.GetFullPath(directory), name)) ? new DirectoryRestoreTarget(directory, name, cancel) : RecoveryPlatform.OpenTarget(directory, name, cancel),
+                    token);
+                var mutations = writes.Select((w, index) => new RestoreMutation(ids[index],
+                    manifest.Installations.First(i => i.Profiles.Any(p => p.Id == steps[w.Step].Item.SourceProfileId)).Id, steps[w.Step].Item.SourceProfileId,
+                    w.Category, w.Image)).ToArray();
                 var transaction = safetyPassword is null ? RestoreTransaction.Unprotected(mutations, store) : new RestoreTransaction(mutations, store, safetyPassword);
-                return new(transaction, store, (IDisposable)artifacts, scope);
+                return new(transaction, store, (IDisposable)artifacts, scope, writes.Select(w => w.Step).ToArray(), notes);
             }
             catch { store?.Dispose(); (artifacts as IDisposable)?.Dispose(); throw; }
         }
-        finally { foreach (var image in images) image.Dispose(); }
+        finally { foreach (var write in writes) write.Image.Dispose(); }
     }
 
     /// <summary>Disposes the transaction, retained targets and artifact ownership; recovery artifacts stay on disk.</summary>

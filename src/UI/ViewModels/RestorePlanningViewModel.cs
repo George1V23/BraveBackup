@@ -15,6 +15,7 @@ using BraveBackup.Platform.Host;
 using BraveBackup.Platform.Processes;
 using BraveBackup.Application.Restore;
 using BraveBackup.Backup.Categories.Bookmarks;
+using BraveBackup.Backup.Categories.Extensions;
 using BraveBackup.Backup.Categories.Settings;
 using BraveBackup.Backup.Discovery;
 using BraveBackup.Backup.Restore;
@@ -67,9 +68,16 @@ public partial class RestoreCategoryChoice : ViewModelBase
             ? "Replaces the bookmark bar settings in this profile's Preferences. Brave protects the homepage and startup settings on this platform, so they are not changed."
             : "Replaces the seven backed-up settings (homepage, startup and bookmark bar) in this profile's Preferences. Settings the backup does not have are removed; everything else is unchanged.");
     }
+    private static (bool, string) EvaluateExtensions(ArchiveCategory category)
+    {
+        if (!BraveExtensionsRestore.IsSupportedHost) return (false, "Extension data restore is not validated on this platform yet.");
+        if (category.Version != 1 || !category.Files.Any(f => f.Role == "extension-inventory")) return (false, "This backup has no restorable extension inventory.");
+        return (true, "Replaces the stored data of backed-up extensions that are already installed in this profile (Local and Sync Extension Settings). Extensions that are not installed are skipped; package files are not restored.");
+    }
     private static (bool, string) Evaluate(ArchiveCategory category)
     {
         if (category.Id == BraveSettingsRestore.CategoryId) return EvaluateSettings(category);
+        if (category.Id == BraveExtensionsRestore.CategoryId) return EvaluateExtensions(category);
         if (category.Id != "bookmarks")
             return (false, (category.Id == "passwords" ? PasswordRepresentation(category) + " " : string.Empty) +
                            "Restore writer and compatibility checks are not enabled yet. Included data can be inspected only.");
@@ -175,7 +183,7 @@ public partial class RestorePlanningViewModel : ViewModelBase, IDisposable
             }
             catch { return "A destination path is invalid."; }
             if (!selected.Any(p => p.HasSupportedCategories))
-                return "None of the selected profiles has data that can be restored yet. Only Bookmarks and Settings can be restored today.";
+                return "None of the selected profiles has data that can be restored yet. Only Bookmarks, Settings and Extensions data can be restored today.";
             if (selected.Any(p => !p.Categories.Any(c => c.IsSelected)))
                 return "Select at least one supported data category for every selected profile. Unsupported categories cannot be restored yet.";
             if (IsChecking || selected.Any(p => !p.CheckResult.StartsWith("Closed", StringComparison.Ordinal)))
