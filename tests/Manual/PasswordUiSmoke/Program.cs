@@ -119,29 +119,29 @@ return AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont()
                 // Exercise real archive-CSV dialogs without native key access.
                 shell.SelectedTabIndex = ShellViewModel.BackupTabIndex;
                 shell.Installations[0].Profiles[0].IsSelected = true;
-                foreach (var category in shell.Options.Categories) category.IsSelected = category.Id == "passwords";
-                shell.Options.SelectedPasswordSource = shell.Options.PasswordSources[0];
-                shell.Options.ProtectPasswords = false; shell.Options.EncryptBackup = false;
-                shell.Options.BackupPath = Path.Combine(root, "output", "csv-cancel.bravebackup");
-                shell.PasswordBrowserState = () => ProcessPresence.Stopped;
-                shell.PasswordKeyUnlocker = (_, state, token) => csv.Unlock!(state, token);
-                shell.ConfirmPasswordCsvArchiveSave = (warning, token) => (Task<bool>)typeof(MainWindow)
+                foreach (var category in shell.Backup.Options.Categories) category.IsSelected = category.Id == "passwords";
+                shell.Backup.Options.SelectedPasswordSource = shell.Backup.Options.PasswordSources[0];
+                shell.Backup.Options.ProtectPasswords = false; shell.Backup.Options.EncryptBackup = false;
+                shell.Backup.Options.BackupPath = Path.Combine(root, "output", "csv-cancel.bravebackup");
+                shell.Backup.PasswordBrowserState = () => ProcessPresence.Stopped;
+                shell.Backup.PasswordKeyUnlocker = (_, state, token) => csv.Unlock!(state, token);
+                shell.Backup.ConfirmPasswordCsvArchiveSave = (warning, token) => (Task<bool>)typeof(MainWindow)
                     .GetMethod("ConfirmPasswordCsvArchiveSaveAsync", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(window, [warning, token])!;
-                var declinedArchive = shell.CreateBackupAsync();
+                var declinedArchive = shell.Backup.CreateBackupAsync();
                 dialog = await WaitDialog(desktop, "Save password CSV inside backup?");
-                Check(dialog.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text?.Contains(shell.Options.BackupPath) == true), "archive CSV dialog shows full destination");
+                Check(dialog.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text?.Contains(shell.Backup.Options.BackupPath) == true), "archive CSV dialog shows full destination");
                 Check(dialog.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text?.Contains("readable by anyone with file access") == true), "archive CSV dialog states plaintext risk");
                 Click(dialog, "Cancel backup"); await declinedArchive;
-                Check(!shell.BackupSucceeded && !File.Exists(shell.Options.BackupPath), "archive CSV dialog Cancel publishes nothing");
-                var closedArchive = shell.CreateBackupAsync(); dialog = await WaitDialog(desktop, "Save password CSV inside backup?");
+                Check(!shell.Backup.BackupSucceeded && !File.Exists(shell.Backup.Options.BackupPath), "archive CSV dialog Cancel publishes nothing");
+                var closedArchive = shell.Backup.CreateBackupAsync(); dialog = await WaitDialog(desktop, "Save password CSV inside backup?");
                 dialog.Close(); await closedArchive;
-                Check(!shell.BackupSucceeded && !File.Exists(shell.Options.BackupPath), "closing archive CSV dialog declines saving");
+                Check(!shell.Backup.BackupSucceeded && !File.Exists(shell.Backup.Options.BackupPath), "closing archive CSV dialog declines saving");
                 foreach (var encryptedCsv in new[] { false, true })
                 {
-                    shell.Options.EncryptBackup = encryptedCsv;
-                    shell.Options.Password = "Synthetic-archive-key-4827"; shell.Options.PasswordConfirmation = shell.Options.Password;
-                    shell.Options.BackupPath = Path.Combine(root, "output", encryptedCsv ? "csv-encrypted.bravebackup" : "csv-plain.bravebackup");
-                    var saveCsvArchive = shell.CreateBackupAsync(); dialog = await WaitDialog(desktop, "Save password CSV inside backup?");
+                    shell.Backup.Options.EncryptBackup = encryptedCsv;
+                    shell.Backup.Options.Password = "Synthetic-archive-key-4827"; shell.Backup.Options.PasswordConfirmation = shell.Backup.Options.Password;
+                    shell.Backup.Options.BackupPath = Path.Combine(root, "output", encryptedCsv ? "csv-encrypted.bravebackup" : "csv-plain.bravebackup");
+                    var saveCsvArchive = shell.Backup.CreateBackupAsync(); dialog = await WaitDialog(desktop, "Save password CSV inside backup?");
                     Check(dialog.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text?.Contains(encryptedCsv ? "after decrypting" : "unencrypted archive") == true), "archive CSV dialog explains actual encryption state");
                     if (!encryptedCsv)
                     {
@@ -150,17 +150,17 @@ return AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont()
                         warningBitmap.Save(Path.Combine(repo, "docs", "screenshots", "password-csv-archive-confirmation.png"), PngBitmapEncoderOptions.Default);
                     }
                     Click(dialog, "Save backup with CSV"); await saveCsvArchive;
-                    Check(shell.BackupSucceeded, "real archive CSV approval publishes backup");
-                    using var csvInput = File.OpenRead(shell.Options.BackupPath);
+                    Check(shell.Backup.BackupSucceeded, "real archive CSV approval publishes backup");
+                    using var csvInput = File.OpenRead(shell.Backup.Options.BackupPath);
                     Check(BackupArchive.Validate(csvInput, encryptedCsv ? "Synthetic-archive-key-4827" : null).FormatVersion == 8, "CSV archive validates as v8");
                 }
-                shell.Options.BackupPath = Path.Combine(root, "output", "csv-operation-cancel.bravebackup");
-                shell.Options.EncryptBackup = false;
-                var cancelledArchive = shell.CreateBackupAsync(); dialog = await WaitDialog(desktop, "Save password CSV inside backup?");
-                shell.CancelBackup(); await cancelledArchive;
-                Check(!dialog.IsVisible && !File.Exists(shell.Options.BackupPath), "operation cancellation closes CSV archive dialog without saving");
+                shell.Backup.Options.BackupPath = Path.Combine(root, "output", "csv-operation-cancel.bravebackup");
+                shell.Backup.Options.EncryptBackup = false;
+                var cancelledArchive = shell.Backup.CreateBackupAsync(); dialog = await WaitDialog(desktop, "Save password CSV inside backup?");
+                shell.Backup.CancelBackup(); await cancelledArchive;
+                Check(!dialog.IsVisible && !File.Exists(shell.Backup.Options.BackupPath), "operation cancellation closes CSV archive dialog without saving");
                 foreach (var file in before) Check(file.Value.AsSpan().SequenceEqual(File.ReadAllBytes(file.Key)), "CSV archive source bytes unchanged");
-                shell.Options.ProtectPasswords = true; shell.Options.EncryptBackup = true;
+                shell.Backup.Options.ProtectPasswords = true; shell.Backup.Options.EncryptBackup = true;
                 // Read-only Restore phase 1 against the synthetic archive created above.
                 shell.SelectedTabIndex = ShellViewModel.RestoreTabIndex;
                 var restore = shell.RestorePreview;
@@ -230,30 +230,30 @@ return AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont()
                 File.WriteAllText(database, "synthetic corrupt password database");
                 shell.SelectedTabIndex = ShellViewModel.BackupTabIndex;
                 shell.Installations[0].Profiles[0].IsSelected = true;
-                foreach (var category in shell.Options.Categories) category.IsSelected = category.Id == "passwords";
-                shell.Options.SelectedPasswordSource = shell.Options.PasswordSources[0];
-                shell.Options.Password = "Synthetic-archive-key-4827"; shell.Options.PasswordConfirmation = shell.Options.Password;
-                shell.Options.BackupPath = Path.Combine(root, "output", "raw.bravebackup");
-                shell.PasswordBrowserState = () => ProcessPresence.Stopped;
-                shell.ConfirmRawPasswordPreservation = (warning, token) => (Task<bool>)typeof(MainWindow)
+                foreach (var category in shell.Backup.Options.Categories) category.IsSelected = category.Id == "passwords";
+                shell.Backup.Options.SelectedPasswordSource = shell.Backup.Options.PasswordSources[0];
+                shell.Backup.Options.Password = "Synthetic-archive-key-4827"; shell.Backup.Options.PasswordConfirmation = shell.Backup.Options.Password;
+                shell.Backup.Options.BackupPath = Path.Combine(root, "output", "raw.bravebackup");
+                shell.Backup.PasswordBrowserState = () => ProcessPresence.Stopped;
+                shell.Backup.ConfirmRawPasswordPreservation = (warning, token) => (Task<bool>)typeof(MainWindow)
                     .GetMethod("ConfirmRawPasswordPreservationAsync", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(window, [warning, token])!;
-                var raw = shell.CreateBackupAsync(); dialog = await WaitDialog(desktop, "Password capture could not complete");
+                var raw = shell.Backup.CreateBackupAsync(); dialog = await WaitDialog(desktop, "Password capture could not complete");
                 Check(dialog.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text?.Contains("corrupt") == true), "raw warning explains capture issue");
                 Click(dialog, "Preserve raw files"); await raw;
-                Check(shell.BackupSucceeded, "real raw-preservation approval creates encrypted archive");
-                using (var input = File.OpenRead(shell.Options.BackupPath)) Check(BackupArchive.Validate(input, "Synthetic-archive-key-4827").FormatVersion == 7, "raw archive validates as v7");
+                Check(shell.Backup.BackupSucceeded, "real raw-preservation approval creates encrypted archive");
+                using (var input = File.OpenRead(shell.Backup.Options.BackupPath)) Check(BackupArchive.Validate(input, "Synthetic-archive-key-4827").FormatVersion == 7, "raw archive validates as v7");
                 // Bookmarks-only restore through the real Restore page: review, confirm, checklist, rollback.
                 var sampleBytes = File.ReadAllBytes(Path.Combine(profileDirectory, "Bookmarks"));
                 shell.SelectedTabIndex = ShellViewModel.BackupTabIndex; shell.Installations[0].Profiles[0].IsSelected = true;
-                foreach (var category in shell.Options.Categories) category.IsSelected = category.Id == "bookmarks";
-                shell.Options.EncryptBackup = false; shell.Options.BackupPath = Path.Combine(root, "output", "bookmarks.bravebackup");
-                await shell.CreateBackupAsync(); Check(shell.BackupSucceeded, "bookmarks-only archive created for the restore smoke");
+                foreach (var category in shell.Backup.Options.Categories) category.IsSelected = category.Id == "bookmarks";
+                shell.Backup.Options.EncryptBackup = false; shell.Backup.Options.BackupPath = Path.Combine(root, "output", "bookmarks.bravebackup");
+                await shell.Backup.CreateBackupAsync(); Check(shell.Backup.BackupSucceeded, "bookmarks-only archive created for the restore smoke");
                 File.WriteAllText(Path.Combine(profileDirectory, "Bookmarks"), "{\"roots\":{},\"version\":1,\"edited\":true}");
                 var editedBytes = File.ReadAllBytes(Path.Combine(profileDirectory, "Bookmarks"));
                 shell.SelectedTabIndex = ShellViewModel.RestoreTabIndex;
                 var execution = restore.Execution;
                 execution.CreateSession = (archive, pw, items, folder, safety, token) => BraveProfileRestoreSession.Create(archive, pw, items, folder, safety, () => ProcessPresence.Stopped, token);
-                restore.SourcePath = shell.Options.BackupPath;
+                restore.SourcePath = shell.Backup.Options.BackupPath;
                 for (var wait = 0; wait < 200 && !restore.Planning.HasSource; wait++) await Task.Delay(50);
                 Check(restore.Planning.HasSource, "bookmarks archive validated on the Restore page");
                 var row = restore.Planning.Groups.Single().Profiles.Single();

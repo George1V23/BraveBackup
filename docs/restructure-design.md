@@ -201,7 +201,7 @@ against synthetic archives with the real engine; `UI.Tests` keep covering the vi
 | R6 | one view per page (done); one view model per page, scope-aware, moves to the start of F1 with the shell rework | UI tests, native smoke, tab screenshots |
 | R7 | archive writer and validator split per category | R1 characterization tests |
 | R8 | architecture.md and feature docs updated | — |
-| F1 | new shell: global sidebar actions, tab set, sidebar checkmarks removed, Restore destinations limited to the active installation | **F1a done 2026-11-24** (sidebar actions, tabs, About dialog; per-page view models = F1b); review checkpoint pending |
+| F1 | new shell: global sidebar actions, tab set, sidebar checkmarks removed, Restore destinations limited to the active installation | **F1a and F1b done 2026-11-24** (sidebar actions, tabs, About dialog; Backup page view model); review checkpoint pending |
 | F2 | native exports: TabManagerPlus, then extensions (list + unpacked ZIP) | research notes, fixtures |
 | F3 | global Backup and Export pages | review checkpoint |
 | F4 | Sync & Merge: read-only Compare, then Apply through the write pipeline | review checkpoint |
@@ -229,3 +229,14 @@ against synthetic archives with the real engine; `UI.Tests` keep covering the vi
   proposal recorded above; the user has not objected, and they can be reversed at the F1 checkpoint.
 - Not yet (F1b): one view model per page (`ShellViewModel` still carries Backup, Profiles and Export state; ~100 tests bind to it) and a profile/installation catalog
   with `OperationScope` for F3/F4.
+
+## F1b outcome (2026-11-24)
+
+- `BackupPageViewModel` now owns the Backup page: scope (`BackupInstallations`), form `Options`, summaries, validation, the consent callbacks and the running backup
+  (`CreateBackupAsync`, `CancelBackup`, report, folder). It reads installations through the small `IBackupHost` interface that `ShellViewModel` implements, and raises
+  `StateChanged` for the status bar. `ShellViewModel` keeps discovery, activation, global pages, the Export state, `RestorePreview` and the status bar
+  (it shrank from ~800 to ~430 lines across two files to one). `BackupView` binds to `shell.Backup` (installation tab and global page share the one instance).
+- Restore (`RestorePreviewViewModel`) and Export (`MainViewModel`, `PasswordCsvExportViewModel`) were already separate page view models; Profiles is a view over shell state.
+- The catalog/`OperationScope` idea is dropped: `BraveBackupSelection` (installation + selected profiles) already is the scope the pipeline takes, and a second type
+  would have no consumer. F3/F4 can build their selections from `InstallationViewModel`s through `IBackupHost`-style hosts the same way.
+- Behavior unchanged: all tests (UI tests re-pointed from `shell.X` to `shell.Backup.X`) and the native smoke runner (67 PASS) pass.

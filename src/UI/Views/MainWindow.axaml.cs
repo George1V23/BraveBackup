@@ -20,16 +20,14 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        DataContext = new ShellViewModel(pickBackupPath: PickBackupPathAsync)
-        {
-            ExportFilePicker = PickExportFileAsync,
-            ConfirmBackupOverwrite = ConfirmBackupOverwriteAsync,
-            ConfirmUnencryptedExtensionData = ConfirmUnencryptedExtensionDataAsync,
-            ConfirmUnencryptedNativeSessions = ConfirmUnencryptedNativeSessionsAsync,
-            ConfirmUnencryptedTabManagerPlus = ConfirmUnencryptedTabManagerPlusAsync,
-            ConfirmRawPasswordPreservation = ConfirmRawPasswordPreservationAsync,
-            ConfirmPasswordCsvArchiveSave = ConfirmPasswordCsvArchiveSaveAsync
-        };
+        var shell = new ShellViewModel(pickBackupPath: PickBackupPathAsync) { ExportFilePicker = PickExportFileAsync };
+        DataContext = shell;
+        shell.Backup.ConfirmBackupOverwrite = ConfirmBackupOverwriteAsync;
+        shell.Backup.ConfirmUnencryptedExtensionData = ConfirmUnencryptedExtensionDataAsync;
+        shell.Backup.ConfirmUnencryptedNativeSessions = ConfirmUnencryptedNativeSessionsAsync;
+        shell.Backup.ConfirmUnencryptedTabManagerPlus = ConfirmUnencryptedTabManagerPlusAsync;
+        shell.Backup.ConfirmRawPasswordPreservation = ConfirmRawPasswordPreservationAsync;
+        shell.Backup.ConfirmPasswordCsvArchiveSave = ConfirmPasswordCsvArchiveSaveAsync;
         ((ShellViewModel)DataContext).RestorePreview.PickSource = PickRestoreSourceAsync;
         ((ShellViewModel)DataContext).RestorePreview.Safety.PickFolder = PickRestoreSafetyFolderAsync;
         ((ShellViewModel)DataContext).RestorePreview.Execution.PickReportFile = PickRestoreReportAsync;

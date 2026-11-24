@@ -65,27 +65,27 @@ public sealed class ShellViewModelTests : IDisposable
         var stable = shell.Installations[0];
         var beta = shell.Installations[1];
         shell.Activate(stable);
-        Assert.Contains("No profiles selected", shell.BackupSelectionSummary);
+        Assert.Contains("No profiles selected", shell.Backup.BackupSelectionSummary);
         var changed = new List<string?>();
-        shell.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
+        shell.Backup.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
         stable.Profiles[0].IsSelected = true;
-        Assert.Contains("Personal", shell.BackupSelectionSummary);
-        Assert.Contains(nameof(shell.BackupSelectionSummary), changed);
-        Assert.DoesNotContain("Beta", shell.BackupSelectionSummary);
+        Assert.Contains("Personal", shell.Backup.BackupSelectionSummary);
+        Assert.Contains(nameof(shell.Backup.BackupSelectionSummary), changed);
+        Assert.DoesNotContain("Beta", shell.Backup.BackupSelectionSummary);
         beta.Profiles[1].IsSelected = true;
         shell.ShowGlobalBackup();
-        Assert.Contains("Beta: Work", shell.BackupSelectionSummary);
-        shell.Options.Categories.Single(item => item.Id == "sessions").IsSelected = true;
-        shell.Options.IncludeNativeSessionFiles = true;
-        Assert.Contains("native session files", shell.BackupCategorySummary);
+        Assert.Contains("Beta: Work", shell.Backup.BackupSelectionSummary);
+        shell.Backup.Options.Categories.Single(item => item.Id == "sessions").IsSelected = true;
+        shell.Backup.Options.IncludeNativeSessionFiles = true;
+        Assert.Contains("native session files", shell.Backup.BackupCategorySummary);
         await shell.RefreshAsync();
-        Assert.Contains("Beta: Work", shell.BackupSelectionSummary);
-        Assert.True(shell.Options.IncludeNativeSessionFiles);
-        shell.ResetBackupForm();
-        Assert.DoesNotContain("Personal", shell.BackupSelectionSummary);
-        Assert.Equal("Bookmarks", shell.BackupCategorySummary);
-        Assert.Contains("Unavailable", shell.BackupSizeEstimate);
-        Assert.Contains("Select at least one profile", shell.BackupAvailability);
+        Assert.Contains("Beta: Work", shell.Backup.BackupSelectionSummary);
+        Assert.True(shell.Backup.Options.IncludeNativeSessionFiles);
+        shell.Backup.ResetBackupForm();
+        Assert.DoesNotContain("Personal", shell.Backup.BackupSelectionSummary);
+        Assert.Equal("Bookmarks", shell.Backup.BackupCategorySummary);
+        Assert.Contains("Unavailable", shell.Backup.BackupSizeEstimate);
+        Assert.Contains("Select at least one profile", shell.Backup.BackupAvailability);
     }
 
     [Fact]
@@ -118,7 +118,7 @@ public sealed class ShellViewModelTests : IDisposable
         await shell.RefreshAsync();
         Assert.Equal(2, shell.Installations.Count);
         Assert.Null(shell.ActiveInstallation);
-        Assert.False(shell.HasBackupScope);
+        Assert.False(shell.Backup.HasBackupScope);
         Assert.Empty(shell.ActiveDataDirectory);
         Assert.Empty(shell.ActiveProfiles);
         var stable = shell.Installations[0];
@@ -134,7 +134,7 @@ public sealed class ShellViewModelTests : IDisposable
         Assert.Same(beta, shell.ActiveInstallation);
         Assert.False(stable.IsActive);
         Assert.True(stable.IsExpanded);
-        Assert.Same(beta, Assert.Single(shell.BackupInstallations));
+        Assert.Same(beta, Assert.Single(shell.Backup.BackupInstallations));
     }
 
     [Fact]
@@ -148,17 +148,17 @@ public sealed class ShellViewModelTests : IDisposable
         shell.ShowGlobalBackupCommand.Execute(null);
         Assert.True(shell.IsBulkMode);
         Assert.Equal(GlobalPage.Backup, shell.GlobalPage); Assert.False(shell.ShowInstallationTabs);
-        Assert.Equal(2, shell.BackupInstallations.Count);
-        Assert.Equal(false, shell.AllProfilesSelected);
+        Assert.Equal(2, shell.Backup.BackupInstallations.Count);
+        Assert.Equal(false, shell.Backup.AllProfilesSelected);
         stable.Profiles[0].IsSelected = true;
-        Assert.Null(shell.AllProfilesSelected);
-        shell.AllProfilesSelected = true;
-        Assert.All(shell.BackupInstallations.SelectMany(app => app.Profiles),
+        Assert.Null(shell.Backup.AllProfilesSelected);
+        shell.Backup.AllProfilesSelected = true;
+        Assert.All(shell.Backup.BackupInstallations.SelectMany(app => app.Profiles),
             profile => Assert.True(profile.IsSelected));
         stable.ActivateCommand.Execute(null);
         Assert.False(shell.IsBulkMode);
         Assert.Equal(GlobalPage.None, shell.GlobalPage); Assert.True(shell.ShowInstallationTabs);   // choosing an installation returns to its tabs
-        shell.AllProfilesSelected = false;
+        shell.Backup.AllProfilesSelected = false;
         Assert.All(stable.Profiles, profile => Assert.False(profile.IsSelected));
         Assert.All(beta.Profiles, profile => Assert.True(profile.IsSelected));
         Assert.Equal(fixtureEntries, Directory.GetFileSystemEntries(_root, "*", SearchOption.AllDirectories).Order().ToArray()); // selection creates nothing
@@ -206,8 +206,8 @@ public sealed class ShellViewModelTests : IDisposable
         stable.ActivateCommand.Execute(null);
         stable.Profiles[1].OpenDetailsCommand.Execute(null);
         stable.Profiles[1].IsSelected = true;
-        shell.Options.BackupPath = "chosen.bravebackup";
-        shell.Options.Compression = "High";
+        shell.Backup.Options.BackupPath = "chosen.bravebackup";
+        shell.Backup.Options.Compression = "High";
         shell.ShowGlobalBackupCommand.Execute(null);
         _apps[0] = _apps[0] with { Version = "1.1" };
         _includeNewProfile = true;
@@ -222,8 +222,8 @@ public sealed class ShellViewModelTests : IDisposable
         Assert.False(refreshed.Profiles[2].IsSelected);
         Assert.Same(refreshed.Profiles[1], shell.FocusedProfile);
         Assert.True(shell.IsBulkMode);
-        Assert.Equal("chosen.bravebackup", shell.Options.BackupPath);
-        Assert.Equal("High", shell.Options.Compression);
+        Assert.Equal("chosen.bravebackup", shell.Backup.Options.BackupPath);
+        Assert.Equal("High", shell.Backup.Options.Compression);
     }
 
     [Fact]
@@ -236,13 +236,13 @@ public sealed class ShellViewModelTests : IDisposable
         await shell.RefreshAsync();
         Assert.Null(shell.ActiveInstallation);
         Assert.Null(shell.FocusedProfile);
-        Assert.True(shell.HasBackupScope);
-        Assert.Single(shell.BackupInstallations);
+        Assert.True(shell.Backup.HasBackupScope);
+        Assert.Single(shell.Backup.BackupInstallations);
         Assert.True(shell.IsBulkMode); Assert.Equal(GlobalPage.Backup, shell.GlobalPage);
         _apps.Clear();
         await shell.RefreshAsync();
         Assert.False(shell.IsBulkMode); Assert.Equal(GlobalPage.None, shell.GlobalPage);              // nothing left to back up
-        Assert.False(shell.HasBackupScope);
+        Assert.False(shell.Backup.HasBackupScope);
     }
 
     [Fact]
@@ -272,25 +272,25 @@ public sealed class ShellViewModelTests : IDisposable
         using var shell = CreateShell();
         await shell.RefreshAsync();
         shell.ShowGlobalBackupCommand.Execute(null);
-        shell.AllProfilesSelected = true;
-        shell.Options.AllCategoriesSelected = true;
-        shell.Options.BackupPath = "custom.bravebackup";
-        shell.Options.Compression = "None";
-        shell.Options.Password = "fixture-password";
-        shell.Options.PasswordConfirmation = "fixture-password";
-        shell.Options.RevealPassword = true;
+        shell.Backup.AllProfilesSelected = true;
+        shell.Backup.Options.AllCategoriesSelected = true;
+        shell.Backup.Options.BackupPath = "custom.bravebackup";
+        shell.Backup.Options.Compression = "None";
+        shell.Backup.Options.Password = "fixture-password";
+        shell.Backup.Options.PasswordConfirmation = "fixture-password";
+        shell.Backup.Options.RevealPassword = true;
         var active = shell.ActiveInstallation;
-        shell.ResetBackupFormCommand.Execute(null);
+        shell.Backup.ResetBackupFormCommand.Execute(null);
         Assert.Same(active, shell.ActiveInstallation);
         Assert.True(shell.IsBulkMode);
         Assert.All(shell.Installations.SelectMany(app => app.Profiles), profile => Assert.False(profile.IsSelected));
-        Assert.Equal("BraveBackup_2026-11-16_103000.bravebackup", shell.Options.BackupPath);
-        Assert.True(shell.Options.EncryptBackup);
-        Assert.Equal("Balanced", shell.Options.Compression);
-        Assert.Equal(string.Empty, shell.Options.Password);
-        Assert.Equal(string.Empty, shell.Options.PasswordConfirmation);
-        Assert.False(shell.Options.RevealPassword);
-        Assert.Equal("bookmarks", Assert.Single(shell.Options.Categories.Where(item => item.IsSelected)).Id);
+        Assert.Equal("BraveBackup_2026-11-16_103000.bravebackup", shell.Backup.Options.BackupPath);
+        Assert.True(shell.Backup.Options.EncryptBackup);
+        Assert.Equal("Balanced", shell.Backup.Options.Compression);
+        Assert.Equal(string.Empty, shell.Backup.Options.Password);
+        Assert.Equal(string.Empty, shell.Backup.Options.PasswordConfirmation);
+        Assert.False(shell.Backup.Options.RevealPassword);
+        Assert.Equal("bookmarks", Assert.Single(shell.Backup.Options.Categories.Where(item => item.IsSelected)).Id);
     }
 
     [Fact]
@@ -303,13 +303,13 @@ public sealed class ShellViewModelTests : IDisposable
             suggestion = path;
             return Task.FromResult(response);
         });
-        var original = shell.Options.BackupPath;
-        await shell.BrowseBackupPathAsync();
+        var original = shell.Backup.Options.BackupPath;
+        await shell.Backup.BrowseBackupPathAsync();
         Assert.Equal(original, suggestion);
-        Assert.Equal(original, shell.Options.BackupPath);
+        Assert.Equal(original, shell.Backup.Options.BackupPath);
         response = Path.Combine(_root, "chosen.bravebackup");
-        await shell.BrowseBackupPathAsync();
-        Assert.Equal(response, shell.Options.BackupPath);
+        await shell.Backup.BrowseBackupPathAsync();
+        Assert.Equal(response, shell.Backup.Options.BackupPath);
         Assert.False(File.Exists(response));
     }
 
@@ -329,9 +329,9 @@ public sealed class ShellViewModelTests : IDisposable
         try
         {
             await shell.RefreshAsync();
-            shell.Options.Password = "fixture-secret";
+            shell.Backup.Options.Password = "fixture-secret";
             shell.Dispose();
-            Assert.Empty(shell.Options.Password);
+            Assert.Empty(shell.Backup.Options.Password);
         }
         finally
         {

@@ -18,8 +18,8 @@ must not change during R0–R8.
 | R6 per-page views | done 2026-11-21: Backup and Profiles tabs are `BackupView`/`ProfilesView` (MainWindow.axaml 594 → 238 lines); per-page view models deferred to F1, see below |
 | R7 split archive writer/validator | done 2026-11-21 (partial by design, see below) |
 | R8 docs rewrite | done 2026-11-21: architecture.md rewritten, stale paths fixed |
-| F1a shell | done 2026-11-24: sidebar actions, tab set, About dialog, no checkmarks (see [restructure-design.md](restructure-design.md#f1a-outcome-2026-11-24)); F1b per-page view models and F1 review checkpoint pending |
-| F1b, F2–F4 | pending, each with a review checkpoint |
+| F1a shell | done 2026-11-24: sidebar actions, tab set, About dialog, no checkmarks (see [restructure-design.md](restructure-design.md#f1a-outcome-2026-11-24)); F1b done (Backup page view model behind `IBackupHost`); F1 review checkpoint pending |
+| F2–F4 | pending, each with a review checkpoint |
 
 ## Characterization tests (R1)
 
