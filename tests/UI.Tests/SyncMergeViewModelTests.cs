@@ -1,4 +1,7 @@
+using BraveBackup.Application.Restore;
+using BraveBackup.Backup.Categories.Bookmarks;
 using BraveBackup.Backup.Discovery;
+using BraveBackup.Platform.Processes;
 using BraveBackup.UI.ViewModels;
 using Xunit;
 
@@ -37,8 +40,8 @@ public sealed class SyncMergeViewModelTests : IDisposable
         await vm.CompareCommand.ExecuteAsync(null);
 
         Assert.StartsWith("1 the same · 0 differ · 1 only in the source", vm.Summary);
-        Assert.Contains(vm.Differences, d => d.StartsWith("Only in source — Only A") && d.Contains("https://oa.test/"));
-        Assert.Contains(vm.Differences, d => d.StartsWith("Only in target — Only B"));
+        Assert.Contains(vm.Rows, r => r.Text.StartsWith("Only in source — Only A") && r.Text.Contains("https://oa.test/"));
+        Assert.Single(vm.Rows);                                                                   // only items that need a decision are listed
         Assert.Equal(before, File.ReadAllBytes(b.Profiles[0].ProfileInfo.BookmarksPath));        // read-only
     }
 
@@ -48,6 +51,64 @@ public sealed class SyncMergeViewModelTests : IDisposable
         var a = Installation("Stable", ("Default", "{ nope"), ("Profile 1", Marks(("X", "https://x.test/"))));
         var vm = new SyncMergeViewModel(); vm.Load([a]); vm.Source = vm.Profiles[0]; vm.Target = vm.Profiles[1];
         await vm.CompareCommand.ExecuteAsync(null);
-        Assert.Equal("A Bookmarks file is not valid.", vm.Summary); Assert.Empty(vm.Differences);
+        Assert.Equal("A Bookmarks file is not valid.", vm.Summary); Assert.Empty(vm.Rows);
+    }
+
+    private (SyncMergeViewModel Vm, string TargetFile, byte[] Original) Merging(ProcessPresence presence = ProcessPresence.Stopped)
+    {
+        var a = Installation("Stable", ("Default", Marks(("Home", "https://a.test/"), ("Only A", "https://oa.test/"), ("Docs", "https://d.test/"))));
+        var b = Installation("Beta", ("Default", Marks(("Home", "https://a.test/"), ("Docs renamed", "https://d.test/"), ("Mine", "https://mine.test/"))));
+        var file = b.Profiles[0].ProfileInfo.BookmarksPath; if (OperatingSystem.IsLinux()) File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        var vm = new SyncMergeViewModel(Path.Combine(_root, "safety")) { Post = action => action(), ObserveBrowserState = () => presence };
+        vm.Load([a, b]); vm.Source = vm.Profiles[0]; vm.Target = vm.Profiles[1];
+        return (vm, file, File.ReadAllBytes(file));
+    }
+
+    [Fact]
+    public async Task MergesWithTheChosenResolutionsKeepsASafetyBackupAndCanBeRolledBackExactly()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var (vm, file, original) = Merging();
+        await vm.CompareCommand.ExecuteAsync(null);
+        Assert.Equal(2, vm.Rows.Count); Assert.True(vm.MergeCommand.CanExecute(null));
+        var conflict = vm.Rows.Single(r => r.Item.Kind == BookmarkDifference.Differs); conflict.Selected = conflict.Options.Single(o => o.Value == BookmarkResolution.TakeSource);
+        await vm.MergeCommand.ExecuteAsync(null);
+
+        Assert.Equal(RestorePhase.Completed, vm.Phase); Assert.True(vm.IsFinished); Assert.True(vm.CanOfferRollback);
+        var merged = File.ReadAllText(file);
+        Assert.Contains("https://oa.test/", merged); Assert.Contains("\"Docs\"", merged); Assert.DoesNotContain("Docs renamed", merged); Assert.Contains("https://mine.test/", merged);
+        Assert.Single(Directory.GetFiles(Path.Combine(_root, "safety"), "*.safety.backup"));
+
+        vm.OfferRollbackCommand.Execute(null); Assert.True(vm.RollbackPromptVisible);
+        await vm.RollBackCommand.ExecuteAsync(null);
+        Assert.Equal(original, File.ReadAllBytes(file));                                       // exact original bytes
+        vm.DoneCommand.Execute(null); Assert.Equal(RestorePhase.Idle, vm.Phase); Assert.False(vm.HasRows);
+    }
+
+    [Fact]
+    public async Task ALeftOutItemIsNotWrittenAndATargetChangedSinceTheComparisonBlocksTheMerge()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var (vm, file, original) = Merging();
+        await vm.CompareCommand.ExecuteAsync(null);
+        var add = vm.Rows.Single(r => r.Item.Kind == BookmarkDifference.OnlyInSource); add.Selected = add.Options.Single(o => o.Value == BookmarkResolution.Skip);
+        await vm.MergeCommand.ExecuteAsync(null);
+        Assert.Equal("Nothing to merge with these choices.", vm.Message); Assert.Equal(original, File.ReadAllBytes(file));
+
+        File.WriteAllText(file, Marks(("Home", "https://a.test/"), ("Changed meanwhile", "https://c.test/")));
+        add.Selected = add.Options.Single(o => o.Value == BookmarkResolution.Add);
+        await vm.MergeCommand.ExecuteAsync(null);
+        Assert.Contains("changed since the comparison", vm.Message); Assert.DoesNotContain("oa.test", File.ReadAllText(file)); Assert.False(vm.HasRows);
+    }
+
+    [Fact]
+    public async Task ARunningBrowserBlocksTheMergeAndWritesNothing()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var (vm, file, original) = Merging(ProcessPresence.Running);
+        await vm.CompareCommand.ExecuteAsync(null);
+        await vm.MergeCommand.ExecuteAsync(null);
+        Assert.Contains("running", vm.Message); Assert.Equal(original, File.ReadAllBytes(file));
+        Assert.False(Directory.Exists(Path.Combine(_root, "safety")) && Directory.GetFiles(Path.Combine(_root, "safety")).Length > 0);
     }
 }

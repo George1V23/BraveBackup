@@ -40,9 +40,10 @@ public sealed class BraveProfileRestoreSession : IDisposable
     /// <summary>Plain-language lines about what the plan skips (for example extensions that are not installed in the destination).</summary>
     public IReadOnlyList<string> Notes { get; }
 
-    private BraveProfileRestoreSession(RestoreTransaction transaction, RestoreTransactionStore store, IDisposable artifacts, RestoreArtifactScope scope,
-        IReadOnlyList<int> mutationSteps, IReadOnlyList<string> notes)
-    { Transaction = transaction; _store = store; _artifacts = artifacts; SafetyPath = scope.SafetyPath; JournalPath = scope.JournalPath; MutationSteps = mutationSteps; Notes = notes; }
+    private readonly Action? _cleanup;
+    internal BraveProfileRestoreSession(RestoreTransaction transaction, RestoreTransactionStore store, IDisposable artifacts, RestoreArtifactScope scope,
+        IReadOnlyList<int> mutationSteps, IReadOnlyList<string> notes, Action? cleanup = null)
+    { Transaction = transaction; _store = store; _artifacts = artifacts; SafetyPath = scope.SafetyPath; JournalPath = scope.JournalPath; MutationSteps = mutationSteps; Notes = notes; _cleanup = cleanup; }
 
     /// <summary>File inside a profile directory that the category writes, or null for an unsupported category.</summary>
     public static string? TargetFileName(string category) => category switch
@@ -120,5 +121,5 @@ public sealed class BraveProfileRestoreSession : IDisposable
     }
 
     /// <summary>Disposes the transaction, retained targets and artifact ownership; recovery artifacts stay on disk.</summary>
-    public void Dispose() { Transaction.Dispose(); _store.Dispose(); _artifacts.Dispose(); }
+    public void Dispose() { Transaction.Dispose(); _store.Dispose(); _artifacts.Dispose(); _cleanup?.Invoke(); }
 }

@@ -7,11 +7,11 @@
         <StackPanel Spacing="14" Margin="0,8,0,18">
             <TextBlock Text="Sync &amp; Merge · Bookmarks" Classes="section" />
             <Border Classes="card">
-                <StackPanel Spacing="10">
-                    <TextBlock Text="Compare two profiles' bookmarks by address. Nothing is changed by comparing." Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                <StackPanel Spacing="10" IsEnabled="{Binding CanChangeScope}">
+                    <TextBlock Text="1   Compare two profiles' bookmarks by address. Comparing changes nothing." Classes="muted" FontSize="11" TextWrapping="Wrap" />
                     <TextBlock Text="Source (what you want to bring over)" FontSize="11" />
                     <ComboBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding Source}" PlaceholderText="Choose a profile" HorizontalAlignment="Stretch" />
-                    <TextBlock Text="Target (the profile that would receive it)" FontSize="11" />
+                    <TextBlock Text="Target (the profile that receives it)" FontSize="11" />
                     <ComboBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding Target}" PlaceholderText="Choose a profile" HorizontalAlignment="Stretch" />
                     <TextBlock Text="{Binding Availability}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
                     <ProgressBar IsVisible="{Binding IsBusy}" IsIndeterminate="True" />
@@ -19,13 +19,48 @@
                 </StackPanel>
             </Border>
             <Border Classes="card" IsVisible="{Binding HasSummary}">
-                <StackPanel Spacing="8">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="2   Choose what happens" FontWeight="SemiBold" />
                     <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" />
-                    <ItemsControl ItemsSource="{Binding Differences}" IsVisible="{Binding HasDifferences}">
+                    <TextBlock Text="Nothing is ever removed from the target. Items only in the source are added unless you leave them out; where an address exists on both sides with a different title or folder you choose." Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                    <ItemsControl ItemsSource="{Binding Rows}" IsEnabled="{Binding CanChangeScope}">
                         <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="x:String"><SelectableTextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="11" Margin="0,2" /></DataTemplate>
+                            <DataTemplate x:DataType="vm:MergeRow">
+                                <Grid ColumnDefinitions="*,220" Margin="0,4">
+                                    <SelectableTextBlock Text="{Binding Text}" TextWrapping="Wrap" FontSize="11" VerticalAlignment="Center" />
+                                    <ComboBox Grid.Column="1" ItemsSource="{Binding Options}" SelectedItem="{Binding Selected}" Margin="10,0,0,0" HorizontalAlignment="Stretch" />
+                                </Grid>
+                            </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                    <TextBlock Text="Brave must be closed on the target. Your target's current bookmarks are saved automatically first (in an app-managed folder only you can read), so the merge can be undone. You choose afterwards whether to keep that safety backup." Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                    <Button Content="Merge into target" Command="{Binding MergeCommand}" Classes="accent" HorizontalAlignment="Left" />
+                    <TextBlock Text="{Binding Message}" TextWrapping="Wrap" IsVisible="{Binding HasMessage}" />
+                </StackPanel>
+            </Border>
+            <Border Classes="card" IsVisible="{Binding IsOperationOpen}">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="{Binding Title}" Classes="section" />
+                    <ItemsControl ItemsSource="{Binding Checklist}">
+                        <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><TextBlock Text="{Binding}" /></DataTemplate></ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <ProgressBar Minimum="0" Maximum="100" Value="{Binding Progress}" />
+                    <TextBlock Text="{Binding Message}" TextWrapping="Wrap" IsVisible="{Binding HasMessage}" />
+                    <StackPanel Spacing="8" IsVisible="{Binding RollbackPromptVisible}">
+                        <TextBlock Text="Undo this merge using the verified safety backup?" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Button Content="Roll back" Command="{Binding RollBackCommand}" />
+                            <Button Content="Not now" Command="{Binding NotNowCommand}" />
+                        </StackPanel>
+                    </StackPanel>
+                    <Button Content="Undo this merge…" Command="{Binding OfferRollbackCommand}" HorizontalAlignment="Left" IsVisible="{Binding CanOfferRollback}" />
+                    <StackPanel Spacing="8" IsVisible="{Binding IsFinished}">
+                        <SelectableTextBlock Text="{Binding Report}" TextWrapping="Wrap" FontSize="11" />
+                        <WrapPanel>
+                            <Button Content="Done" Command="{Binding DoneCommand}" Margin="0,0,10,8" />
+                            <Button Content="Delete safety backup and finish" Command="{Binding DoneAndDeleteCommand}" Margin="0,0,10,8" IsVisible="{Binding CanDeleteSafetyBackup}" />
+                        </WrapPanel>
+                    </StackPanel>
                 </StackPanel>
             </Border>
         </StackPanel>

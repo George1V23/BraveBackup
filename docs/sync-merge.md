@@ -1,7 +1,6 @@
 # Sync & Merge (F4)
 
-Implements [diff-merge-future.md](diff-merge-future.md) in slices. The scope below follows the recommended options of the questions put to the user on 2026-11-24 (answers were pending when
-F4a was built); change them at the F4 checkpoint if the user decides otherwise.
+Implements [diff-merge-future.md](diff-merge-future.md) in slices. The scope below follows the recommended options of the questions put to the user on 2026-11-24 (the user confirmed all three on 2026-11-24).
 
 ## Decisions in force
 
@@ -20,16 +19,29 @@ the Apply step will reuse.
 The sidebar **Sync & Merge** page (`SyncMergeViewModel`/`SyncMergeView`) offers a source and a target profile from all installations, a **Compare** button, a summary line and the list of differences
 (first 500, then a count). Both Bookmarks files are only read; a running browser is fine for looking; a profile without a Bookmarks file compares as empty; invalid or unreadable files give a content-free message.
 
-## F4b: Apply (next)
+## F4b: Apply (done 2026-11-24)
 
-Design, not yet built:
+After a comparison the page lists every item that needs a decision (source-only bookmarks and differences); nothing else is touched. Defaults: add source-only items, keep the target on a difference.
+Per item the user can choose: source-only → **Add to target** / **Leave out**; differs → **Keep target** / **Take source's title and folder** / **Keep both**. **Merge into target** then:
 
-1. The user reviews the comparison, chooses a resolution per **Differs** item (default keep target) and which source-only items to bring (default all), then **Merge into target**.
-2. The merged tree is built by inserting nodes into the target's own JSON (so unknown fields and ids stay): new folders and URL nodes get fresh unique `id`s (above the current maximum), fresh `guid`s
-   and `date_added`; the `checksum` field is dropped (Chromium recomputes it; verified with a headless Brave on a scratch copy before release); `version` and roots stay.
-3. Writing goes through the existing restore engine as one `Bookmarks` mutation: Brave must be closed, a safety backup (automatic, unprotected, or custom encrypted) is made first, journal, pause/resume
-   and exact rollback apply. The merged bytes are frozen in an app-owned private temp file that serves as the engine's verified "source" and is deleted afterwards.
-4. Tests: pure merge (adds, resolutions, no deletion, ids unique), end-to-end on Linux with rollback, headless-Brave load check on a scratch copy.
+1. re-reads the target and refuses (with "Compare again") if it changed since the comparison (SHA-256 of the file),
+2. builds the merged file with `BraveBookmarksMerge.Merge`: the target's own JSON edited in place (unknown fields such as `sync_metadata` and per-node `meta_info` stay), new nodes get unique ids above the current
+   maximum, fresh GUIDs and the merge time, new folders are created by name, *Take source* retitles the same node and moves it, and the stale `checksum` field is dropped; nothing is removed,
+3. writes it through the restore engine (`BraveBookmarksMergeSession`): Brave must be stopped, the **automatic safety backup** (plain framing, app-managed folder only the user can read) is made and verified first,
+   journal, verified write, permissions of the existing file kept; the merged bytes sit in an owner-only temporary source file that is deleted with the session,
+4. shows the restore flow's progress, report and **Undo this merge…** (exact rollback from the safety backup), then **Done** (keep the safety backup) or **Delete safety backup and finish**.
+
+Reuses `RestoreOperation` (new `sourceCaption`, category `bookmarks-merge`) so states, rollback and reports behave exactly like a restore. A custom encrypted safety location is not offered here yet (automatic only).
+
+**Verified with a real Brave 154** (headless, scratch profile): a Bookmarks file merged by this code, without a checksum, loaded and `chrome.bookmarks.getTree` reported the added bookmark and the new folder in the right places.
+Not verified: merging into a file that carries Chromium's checksum from a real browsing history (the checksum is simply removed), Windows.
+
+Tests: Backup `BookmarksMergeTests` (defaults, resolutions, no removal, unique ids, BOM, repeat merge adds nothing), Linux `BraveBookmarksMergeSessionTests` (write, exact rollback, no temp leftovers, running browser blocks),
+UI `SyncMergeViewModelTests` (merge with chosen resolutions, safety backup, rollback, left-out items, changed target, running browser).
+
+## F4c: backup file as a source (next)
+
+A `.bravebackup` as the source (password prompt, profile choice from its manifest, bookmarks read from the verified `native-source` payload) feeding the same comparison and merge.
 
 ## Not planned / limits
 

@@ -41,6 +41,7 @@ public sealed class RestoreOperation : IDisposable
     private readonly RestoreSessionFactory _createSession;
     private readonly Action<Action> _post;
     private readonly Action _clearSecrets;
+    private readonly string _sourceCaption;
     private readonly List<RestoreChecklistEntry> _checklist = [];
     private BraveProfileRestoreSession? _session;
     private IReadOnlyList<RestorePlannedItem> _items = [];
@@ -53,9 +54,9 @@ public sealed class RestoreOperation : IDisposable
     /// <param name="createSession">Builds the frozen session; runs on a worker thread.</param>
     /// <param name="post">Marshals engine progress callbacks (raised on the engine thread) to the host's UI thread.</param>
     /// <param name="clearSecrets">Clears every secret the host holds (safety password fields, archive password); called when a result or failure is final.</param>
-    public RestoreOperation(RestoreSessionFactory createSession, Action<Action> post, Action clearSecrets)
+    public RestoreOperation(RestoreSessionFactory createSession, Action<Action> post, Action clearSecrets, string sourceCaption = "Source backup")
     {
-        _createSession = createSession; _post = post; _clearSecrets = clearSecrets;
+        _createSession = createSession; _post = post; _clearSecrets = clearSecrets; _sourceCaption = sourceCaption;
     }
 
     /// <summary>Raised after any state change.</summary>
@@ -289,9 +290,9 @@ public sealed class RestoreOperation : IDisposable
 
     private void Raise() => Changed?.Invoke();
 
-    private static string BuildReview(IReadOnlyList<RestorePlannedItem> items, string archive, BraveProfileRestoreSession session, bool protectedSafety)
+    private string BuildReview(IReadOnlyList<RestorePlannedItem> items, string archive, BraveProfileRestoreSession session, bool protectedSafety)
     {
-        var text = new StringBuilder("Source backup: ").AppendLine(archive).AppendLine();
+        var text = new StringBuilder(_sourceCaption + ": ").AppendLine(archive).AppendLine();
         foreach (var group in items.GroupBy(i => i.InstallationName))
         {
             text.AppendLine(group.Key);
@@ -314,7 +315,7 @@ public sealed class RestoreOperation : IDisposable
     private string BuildReport(RestorePhase phase)
     {
         var text = new StringBuilder();
-        text.AppendLine("BraveBackup restore report").AppendLine("Outcome: " + phase).AppendLine("Source backup: " + _archivePath);
+        text.AppendLine("BraveBackup restore report").AppendLine("Outcome: " + phase).AppendLine(_sourceCaption + ": " + _archivePath);
         if (_session is { } session)
         {
             text.AppendLine("Engine state: " + session.Transaction.State).AppendLine("Safety backup: " + session.SafetyPath).AppendLine("Journal: " + session.JournalPath);
