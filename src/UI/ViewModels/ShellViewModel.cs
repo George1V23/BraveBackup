@@ -48,6 +48,8 @@ public partial class ShellViewModel : ViewModelBase, IDisposable, IBackupHost
     public ProfileExportsViewModel ProfileExports { get; } = new();
     /// <summary>The app-wide Export page (profiles from every installation, one folder).</summary>
     public GlobalExportViewModel GlobalExport { get; } = new();
+    /// <summary>The Sync &amp; Merge page: read-only bookmark comparison between two profiles.</summary>
+    public SyncMergeViewModel SyncMerge { get; } = new();
     public bool CanUseBookmarkExport => !IsRefreshing && !Backup.IsBackupRunning && !PasswordCsvExport.IsBusy;
     public bool CanUsePasswordCsv => !IsRefreshing && !Backup.IsBackupRunning && !ExportViewModel.IsBusy;
 
@@ -91,13 +93,11 @@ public partial class ShellViewModel : ViewModelBase, IDisposable, IBackupHost
     public bool ShowInstallationTabs => HasActiveInstallation && GlobalPage == GlobalPage.None;
     public bool IsGlobalBackupPage => GlobalPage == GlobalPage.Backup;
     public bool IsGlobalExportPage => GlobalPage == GlobalPage.Export;
-    public bool IsGlobalPlaceholderPage => GlobalPage == GlobalPage.SyncMerge;
-    public string GlobalPlaceholderTitle => "Sync & Merge";
-    public string GlobalPlaceholderText => "Sync & Merge (Compare, then Apply) arrives in F4, following docs/diff-merge-future.md.";
+    public bool IsGlobalSyncMergePage => GlobalPage == GlobalPage.SyncMerge;
     partial void OnGlobalPageChanged(GlobalPage value)
     {
-        OnPropertyChanged(nameof(ShowInstallationTabs)); OnPropertyChanged(nameof(IsGlobalBackupPage)); OnPropertyChanged(nameof(IsGlobalExportPage)); OnPropertyChanged(nameof(IsGlobalPlaceholderPage));
-        OnPropertyChanged(nameof(GlobalPlaceholderTitle)); OnPropertyChanged(nameof(GlobalPlaceholderText)); OnPropertyChanged(nameof(WorkspaceTitle));
+        OnPropertyChanged(nameof(ShowInstallationTabs)); OnPropertyChanged(nameof(IsGlobalBackupPage)); OnPropertyChanged(nameof(IsGlobalExportPage)); OnPropertyChanged(nameof(IsGlobalSyncMergePage));
+        OnPropertyChanged(nameof(WorkspaceTitle));
     }
 
     /// <summary>Gets whether an installation can provide a workspace.</summary>
@@ -283,7 +283,7 @@ public partial class ShellViewModel : ViewModelBase, IDisposable, IBackupHost
             UpdateRestoreTargets();
             FocusedProfile = replacementFocus;
             SynchronizeExportContext();
-            GlobalExport.Load(Installations);
+            GlobalExport.Load(Installations); SyncMerge.Load(Installations);
             if (Installations.Count == 0) { IsBulkMode = false; GlobalPage = GlobalPage.None; }
             UpdateScope();
             foreach (var old in oldInstallations) old.Dispose();
@@ -338,7 +338,7 @@ public partial class ShellViewModel : ViewModelBase, IDisposable, IBackupHost
     [RelayCommand] public void ShowGlobalExport() { if (!IsBusyForNavigation) { IsBulkMode = false; GlobalExport.Load(Installations); GlobalPage = GlobalPage.Export; UpdateScope(); } }
 
     /// <summary>Sidebar action: Sync &amp; Merge (placeholder until F4).</summary>
-    [RelayCommand] public void ShowGlobalSyncMerge() { if (!IsBusyForNavigation) { IsBulkMode = false; GlobalPage = GlobalPage.SyncMerge; UpdateScope(); } }
+    [RelayCommand] public void ShowGlobalSyncMerge() { if (!IsBusyForNavigation) { IsBulkMode = false; SyncMerge.Load(Installations); GlobalPage = GlobalPage.SyncMerge; UpdateScope(); } }
 
     /// <summary>Releases owned avatars and clears secret form text; an in-flight scan cannot repopulate a closed shell.</summary>
     public void Dispose()

@@ -21,7 +21,7 @@ must not change during R0–R8.
 | F1a shell | done 2026-11-24: sidebar actions, tab set, About dialog, no checkmarks (see [restructure-design.md](restructure-design.md#f1a-outcome-2026-11-24)); F1b done (Backup page view model behind `IBackupHost`); F1 review checkpoint pending |
 | F2 native exports | done 2026-11-24 ([native-exports.md](native-exports.md)): Tab Manager Plus sessions file, extensions list, unpacked ZIP; review checkpoint pending |
 | F3 global pages | done 2026-11-24: global Backup (F1a) and the global Export page ([native-exports.md](native-exports.md)); review checkpoint pending |
-| F4 Sync & Merge | pending, with a review checkpoint |
+| F4 Sync & Merge | F4a done 2026-11-24 (read-only bookmark Compare between two profiles, [sync-merge.md](sync-merge.md)); F4b Apply and the backup-file source pending; user answers on scope pending |
 
 ## Characterization tests (R1)
 
