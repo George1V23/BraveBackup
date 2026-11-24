@@ -30,3 +30,28 @@ public static class SavedWindowsExportOperation
         return new(full, exported, collection.Windows.Where(w => w.Tabs.Length > 0).Sum(w => w.Tabs.Length), skipped);
     }
 }
+
+/// <summary>What a session export wrote.</summary>
+public sealed record SessionExportResult(string Path, int Windows, int Tabs, int SkippedScripts);
+
+/// <summary>
+/// Writes one archived profile's last persisted session as a bookmarks HTML file (a folder per window) that Brave's "Import bookmarks" reads. Brave's own
+/// session files are native and cannot be written back safely, so nothing is written into a browser profile.
+/// </summary>
+public static class SessionsExportOperation
+{
+    public static async Task<SessionExportResult> ExportAsync(string archivePath, string? password, Guid sourceProfileId, string destination, CancellationToken token = default)
+    {
+        var full = ExportDestinationGuard.Validate(destination);
+        if (File.Exists(full)) throw new IOException("The destination file already exists.");
+        var inspection = BraveArchiveInspection.Read(archivePath, password, token);
+        var manifest = inspection.Manifest ?? throw new InvalidDataException("Unlock the archive first.");
+        BraveBackup.Core.Portable.PortableSession session;
+        using (var source = SnapshotFileAccess.OpenRead(inspection.SourcePath))
+            session = BraveBackup.Backup.Categories.Sessions.BraveSessionsExport.ReadSession(source, password, manifest, sourceProfileId, token);
+        var result = BraveBackup.Backup.Categories.Sessions.BraveSessionsExport.ToBookmarks(session, DateTimeOffset.Now);
+        if (result.Tabs == 0) throw new InvalidDataException("The backed-up session has no tabs to export.");
+        await BraveBackup.Backup.Categories.Bookmarks.BraveBookmarksHtmlExporter.ExportToFileAsync(result.File, full, token);
+        return new(full, result.Windows, result.Tabs, result.SkippedScripts);
+    }
+}

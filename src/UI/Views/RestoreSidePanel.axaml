@@ -40,6 +40,13 @@
                     <Button Content="Export saved windows file…" Command="{Binding Execution.ExportSavedWindowsCommand}" HorizontalAlignment="Left" />
                     <SelectableTextBlock Text="{Binding Execution.SavedWindowsText}" TextWrapping="Wrap" IsVisible="{Binding Execution.HasSavedWindowsText}" />
                 </StackPanel>
+                <!-- Sessions: Brave's own session files cannot be written back, so the tabs are exported as a bookmarks file Brave imports. -->
+                <StackPanel Spacing="6" IsVisible="{Binding Execution.CanExportSession}">
+                    <TextBlock Text="Open windows and tabs (last session)" Classes="muted" FontSize="11" />
+                    <TextBlock Text="Brave's session files cannot be written back safely. This creates a bookmarks file with a folder per window that Brave imports; nothing in Brave is changed." TextWrapping="Wrap" Classes="muted" FontSize="12" />
+                    <Button Content="Export tabs as bookmarks file…" Command="{Binding Execution.ExportSessionCommand}" HorizontalAlignment="Left" />
+                    <SelectableTextBlock Text="{Binding Execution.SessionExportText}" TextWrapping="Wrap" IsVisible="{Binding Execution.HasSessionExportText}" />
+                </StackPanel>
             </StackPanel>
         </Border>
         <!-- From the first write on: checklist, progress, pause/rollback/resume and the report replace the summary. -->

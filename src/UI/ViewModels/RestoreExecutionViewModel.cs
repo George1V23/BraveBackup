@@ -75,7 +75,7 @@ public sealed partial class RestoreExecutionViewModel : ViewModelBase, IDisposab
             action => Post(action),
             () => { _safety.ClearSecrets(); clearArchivePassword(); });
         _operation.Changed += Sync;
-        planning.PropertyChanged += (_, _) => { ReviewCommand.NotifyCanExecuteChanged(); RestoreCommand.NotifyCanExecuteChanged(); PrepareStoreInstallCommand.NotifyCanExecuteChanged(); ExportSavedWindowsCommand.NotifyCanExecuteChanged(); OnPropertyChanged(nameof(CanExportSavedWindows)); OnPropertyChanged(nameof(CanPrepareStoreInstall)); };
+        planning.PropertyChanged += (_, _) => { ReviewCommand.NotifyCanExecuteChanged(); RestoreCommand.NotifyCanExecuteChanged(); PrepareStoreInstallCommand.NotifyCanExecuteChanged(); ExportSavedWindowsCommand.NotifyCanExecuteChanged(); ExportSessionCommand.NotifyCanExecuteChanged(); OnPropertyChanged(nameof(CanExportSession)); OnPropertyChanged(nameof(CanExportSavedWindows)); OnPropertyChanged(nameof(CanPrepareStoreInstall)); };
         safety.PropertyChanged += (_, _) => { ReviewCommand.NotifyCanExecuteChanged(); RestoreCommand.NotifyCanExecuteChanged(); };
     }
 
@@ -193,6 +193,30 @@ public sealed partial class RestoreExecutionViewModel : ViewModelBase, IDisposab
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException)
         { SavedWindowsText = exception is IOException ? "The file could not be created. Choose a new file outside browser data." : exception.Message; }
+    }
+
+    [ObservableProperty] private string _sessionExportText = string.Empty;
+    public bool HasSessionExportText => SessionExportText.Length != 0;
+    partial void OnSessionExportTextChanged(string value) => OnPropertyChanged(nameof(HasSessionExportText));
+    /// <summary>True when exactly one selected backed-up profile holds a portable session.</summary>
+    public bool CanExportSession => _operation.IsIdle && _planning.SessionSources.Count == 1;
+
+    /// <summary>Writes the profile's backed-up session as a bookmarks HTML file (a folder per window) for Brave's Import bookmarks; nothing in Brave is touched.</summary>
+    [RelayCommand(CanExecute = nameof(CanExportSession))]
+    private async Task ExportSessionAsync()
+    {
+        if (_planning.SessionSources is not [var source] || PickSavedWindowsFile is null) return;
+        var archive = _planning.SourcePath; var password = _archivePassword();
+        try
+        {
+            var path = await PickSavedWindowsFile($"brave-session-{DateTime.Now:yyyy-MM-dd}.html"); if (string.IsNullOrWhiteSpace(path)) return;
+            var result = await SessionsExportOperation.ExportAsync(archive, password, source.SourceId, path);
+            SessionExportText = $"Saved {result.Windows} window(s) with {result.Tabs} tab(s) to {result.Path}" +
+                                (result.SkippedScripts > 0 ? $" ({result.SkippedScripts} script link(s) left out)" : string.Empty) +
+                                ". In Brave choose Bookmarks → Import bookmarks and settings → Bookmarks HTML file; each window becomes a folder you can open with \"Open all\".";
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException)
+        { SessionExportText = exception is IOException ? "The file could not be created. Choose a new file outside browser data." : exception.Message; }
     }
 
     [ObservableProperty] private string _storeInstallText = string.Empty;
