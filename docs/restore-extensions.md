@@ -1,7 +1,7 @@
-# Restore: Extensions data (Phase 5, increment 2a)
+# Restore: Extensions (Phase 5, increment 2)
 
-Implements step (a) of [extensions-restore-research.md](extensions-restore-research.md): restore the stored data of extensions that are
-**already installed** in the destination profile. Installing missing extensions from the Web Store is step (b), TabManagerPlus saved windows step (c).
+Implements steps (a) and (b) of [extensions-restore-research.md](extensions-restore-research.md): restore the stored data of extensions that are
+**already installed** in the destination profile (a), and let Brave install the missing Web Store ones itself (b). TabManagerPlus saved windows are step (c).
 
 ## What it does
 
@@ -37,3 +37,23 @@ the Extensions row is one checklist line however many folders it writes, and `No
 Core `RestoreDirectoryPackTests` (canonical round trip, unsafe paths, duplicates, tamper); Linux `BraveExtensionsRestoreSessionTests` (only installed
 extensions replaced, stale file gone, package never restored, exact rollback, nothing installed blocks before any write, folder changed after review is not overwritten);
 UI planning row.
+
+## Web Store install step (b)
+
+The Restore tab shows **Prepare install** when Extensions is selected, the destination is checked as Closed and the host is Linux.
+
+1. **Prepare install** (`BraveExtensionsStoreInstall.Prepare`, Backup): for every backed-up extension that is missing in the destination profile and whose archived
+   manifest has the Web Store `update_url`, it writes `<user data dir>/External Extensions/<id>.json` with
+   `{"external_update_url":"https://clients2.google.com/service/update2/crx"}` (Chromium's external-extension mechanism). Files are created exclusively with
+   owner-only mode; an existing file is never overwritten; nothing else is written and no browser file is edited. Sideloaded/unpacked extensions, extensions
+   already installed and extensions with no package in the backup are listed with the reason and skipped.
+2. The user starts Brave and waits (internet needed). Brave downloads the **current** Store version (the backed-up version cannot be requested), verifies and
+   registers it. The install applies to **every profile** of the installation that lacks the extension.
+3. After closing Brave, Restore replaces the data as in step (a).
+
+**The install files must stay.** Verified end to end on Brave 154 / Linux (scratch profile, Tab Manager Plus): Prepare, one Brave start (installed 7.0.0 although the
+backup held 6.0), data restore (Completed, file present). When the install file was then deleted, the next Brave start **uninstalled the extension and deleted its data**
+(Chromium removes externally installed extensions whose provider entry disappears). So there is no cleanup step; the small files remain, and Brave also uses them for
+profiles created later. An extension the user uninstalls in Brave is not reinstalled by them.
+
+Not covered: Windows (registry mechanism), whether Brave asks for approval of an externally installed extension in a normal (non-headless) session, and Brave-mirror Store behavior.
