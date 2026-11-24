@@ -179,7 +179,7 @@
         <Grid Grid.Column="1" Margin="26,12,26,14">
             <TabControl SelectedIndex="{Binding SelectedTabIndex}" IsVisible="{Binding ShowInstallationTabs}">
                 <TabItem Header="Backup">
-                    <views:BackupView />
+                    <views:BackupView DataContext="{Binding Backup}" />
                 </TabItem>
                 <TabItem Header="Restore">
                     <views:RestorePreviewView DataContext="{Binding RestorePreview}" />
@@ -208,7 +208,7 @@
             <!-- App-wide pages opened from the sidebar's ALL INSTALLATIONS actions. -->
             <StackPanel IsVisible="{Binding IsGlobalBackupPage}" Spacing="10">
                 <TextBlock Text="{Binding WorkspaceTitle}" Classes="section" Margin="0,8,0,0" />
-                <views:BackupView />
+                <views:BackupView DataContext="{Binding Backup}" />
             </StackPanel>
             <Border Classes="card" Margin="0,18,0,0" VerticalAlignment="Top" IsVisible="{Binding IsGlobalPlaceholderPage}">
                 <StackPanel Spacing="8">

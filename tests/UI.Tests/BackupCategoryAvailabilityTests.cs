@@ -60,13 +60,13 @@ public sealed class BackupCategoryAvailabilityTests : IDisposable
     public async Task StepsTwoAndBelowAppearOnlyWhileAProfileIsSelected()
     {
         using var shell = await Shell(("One", Profile("One", "bookmarks")));
-        var seen = new List<string?>(); shell.PropertyChanged += (_, e) => seen.Add(e.PropertyName);
-        Assert.False(shell.HasSelectedBackupProfiles); Assert.False(shell.ShowBackupActions);
+        var seen = new List<string?>(); shell.Backup.PropertyChanged += (_, e) => seen.Add(e.PropertyName);
+        Assert.False(shell.Backup.HasSelectedBackupProfiles); Assert.False(shell.Backup.ShowBackupActions);
         shell.Installations[0].Profiles[0].IsSelected = true;
-        Assert.True(shell.HasSelectedBackupProfiles); Assert.True(shell.ShowBackupActions);
-        Assert.Contains(nameof(shell.HasSelectedBackupProfiles), seen);
+        Assert.True(shell.Backup.HasSelectedBackupProfiles); Assert.True(shell.Backup.ShowBackupActions);
+        Assert.Contains(nameof(shell.Backup.HasSelectedBackupProfiles), seen);
         shell.Installations[0].Profiles[0].IsSelected = false;
-        Assert.False(shell.HasSelectedBackupProfiles); Assert.False(shell.ShowBackupActions);
+        Assert.False(shell.Backup.HasSelectedBackupProfiles); Assert.False(shell.Backup.ShowBackupActions);
     }
 
     [Fact]
@@ -74,10 +74,10 @@ public sealed class BackupCategoryAvailabilityTests : IDisposable
     {
         using var shell = await Shell(("One", Profile("One", "bookmarks")));
         shell.Installations[0].Profiles[0].IsSelected = true;
-        shell.Options.BackupPath = Path.Combine(_root, "out.bravebackup"); shell.Options.EncryptBackup = false;
-        await shell.CreateBackupAsync(); Assert.True(shell.BackupSucceeded);
+        shell.Backup.Options.BackupPath = Path.Combine(_root, "out.bravebackup"); shell.Backup.Options.EncryptBackup = false;
+        await shell.Backup.CreateBackupAsync(); Assert.True(shell.Backup.BackupSucceeded);
         shell.Installations[0].Profiles[0].IsSelected = false;
-        Assert.False(shell.HasSelectedBackupProfiles); Assert.True(shell.ShowBackupActions);
+        Assert.False(shell.Backup.HasSelectedBackupProfiles); Assert.True(shell.Backup.ShowBackupActions);
     }
 
     [Fact]
@@ -86,17 +86,17 @@ public sealed class BackupCategoryAvailabilityTests : IDisposable
         using var shell = await Shell(("Has passwords", Profile("A", "bookmarks", "passwords")), ("Bookmarks only", Profile("B", "bookmarks")), ("Empty", Profile("C")));
         var profiles = shell.Installations[0].Profiles;
         profiles[0].IsSelected = true;
-        Assert.Equal(["bookmarks", "passwords"], shell.Options.ShownCategories.Select(c => c.Id).Order());
-        Assert.All(shell.Options.ShownCategories, c => Assert.True(c.IsAvailable));
-        var passwords = shell.Options.Categories.Single(c => c.Id == "passwords"); passwords.IsSelected = true; Assert.True(passwords.IsSelected);
-        var sessions = shell.Options.Categories.Single(c => c.Id == "sessions"); sessions.IsSelected = true; Assert.False(sessions.IsSelected);   // not in the profile
+        Assert.Equal(["bookmarks", "passwords"], shell.Backup.Options.ShownCategories.Select(c => c.Id).Order());
+        Assert.All(shell.Backup.Options.ShownCategories, c => Assert.True(c.IsAvailable));
+        var passwords = shell.Backup.Options.Categories.Single(c => c.Id == "passwords"); passwords.IsSelected = true; Assert.True(passwords.IsSelected);
+        var sessions = shell.Backup.Options.Categories.Single(c => c.Id == "sessions"); sessions.IsSelected = true; Assert.False(sessions.IsSelected);   // not in the profile
         profiles[1].IsSelected = true;                                         // passwords now missing from one selected profile
-        Assert.Equal(["bookmarks", "passwords"], shell.Options.ShownCategories.Select(c => c.Id).Order());
+        Assert.Equal(["bookmarks", "passwords"], shell.Backup.Options.ShownCategories.Select(c => c.Id).Order());
         Assert.False(passwords.IsAvailable); Assert.False(passwords.IsSelected); Assert.Equal("Not found in: Bookmarks only", passwords.AvailabilityNote);
         passwords.IsSelected = true; Assert.False(passwords.IsSelected);
-        Assert.True(shell.Options.Categories.Single(c => c.Id == "bookmarks").IsAvailable);
+        Assert.True(shell.Backup.Options.Categories.Single(c => c.Id == "bookmarks").IsAvailable);
         profiles[0].IsSelected = false;                                       // only the bookmarks-only profile remains
-        Assert.Equal(["bookmarks"], shell.Options.ShownCategories.Select(c => c.Id));
+        Assert.Equal(["bookmarks"], shell.Backup.Options.ShownCategories.Select(c => c.Id));
         profiles[0].IsSelected = true; profiles[1].IsSelected = false;
         passwords.IsSelected = true; Assert.True(passwords.IsSelected);
     }
@@ -106,15 +106,15 @@ public sealed class BackupCategoryAvailabilityTests : IDisposable
     {
         using var shell = await Shell(("A", Profile("A", "bookmarks", "settings")), ("Empty", Profile("E")));
         shell.Installations[0].Profiles[0].IsSelected = true;
-        shell.Options.AllCategoriesSelected = false; shell.Options.AllCategoriesSelected = true;
-        Assert.Equal(["bookmarks", "settings"], shell.Options.Categories.Where(c => c.IsSelected).Select(c => c.Id).Order());
-        Assert.Equal(true, shell.Options.AllCategoriesSelected);
+        shell.Backup.Options.AllCategoriesSelected = false; shell.Backup.Options.AllCategoriesSelected = true;
+        Assert.Equal(["bookmarks", "settings"], shell.Backup.Options.Categories.Where(c => c.IsSelected).Select(c => c.Id).Order());
+        Assert.Equal(true, shell.Backup.Options.AllCategoriesSelected);
         shell.Installations[0].Profiles[1].IsSelected = true;                  // an empty profile makes every category unavailable
-        Assert.Empty(shell.Options.Categories.Where(c => c.IsSelected)); Assert.Equal(false, shell.Options.AllCategoriesSelected);
-        Assert.Equal(["bookmarks", "settings"], shell.Options.ShownCategories.Select(c => c.Id).Order());
-        Assert.False(shell.CreateBackupCommand.CanExecute(null));
+        Assert.Empty(shell.Backup.Options.Categories.Where(c => c.IsSelected)); Assert.Equal(false, shell.Backup.Options.AllCategoriesSelected);
+        Assert.Equal(["bookmarks", "settings"], shell.Backup.Options.ShownCategories.Select(c => c.Id).Order());
+        Assert.False(shell.Backup.CreateBackupCommand.CanExecute(null));
         shell.Installations[0].Profiles[0].IsSelected = false;                // only the empty profile
-        Assert.False(shell.Options.HasShownCategories); Assert.Empty(shell.Options.ShownCategories);
+        Assert.False(shell.Backup.Options.HasShownCategories); Assert.Empty(shell.Backup.Options.ShownCategories);
     }
 
     public void Dispose() => Directory.Delete(_root, true);

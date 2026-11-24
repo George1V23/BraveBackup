@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Threading;
@@ -24,8 +27,187 @@ using BraveBackup.Backup.Discovery;
 
 namespace BraveBackup.UI.ViewModels;
 
-public partial class ShellViewModel
+/// <summary>What the Backup page needs from the shell that owns installation discovery and navigation.</summary>
+public interface IBackupHost
 {
+    IReadOnlyList<InstallationViewModel> Installations { get; }
+    InstallationViewModel? ActiveInstallation { get; }
+    /// <summary>True on the global Backup page (every installation), false on an installation's own Backup tab.</summary>
+    bool IsAllInstallationsScope { get; }
+    /// <summary>True while discovery, an export or another operation owns the workspace.</summary>
+    bool IsOtherWorkBusy { get; }
+    bool IsRefreshing { get; }
+    string DiscoveryMessage { get; }
+}
+
+/// <summary>The custom-backup page: scope, form choices, validation and the running backup operation. It reads installations through <see cref="IBackupHost"/>.</summary>
+public sealed partial class BackupPageViewModel : ViewModelBase, IDisposable
+{
+    /// <summary>Gets the installation groups currently shown in the backup form.</summary>
+    public ObservableCollection<InstallationViewModel> BackupInstallations { get; } = new();
+
+
+    /// <summary>Gets form choices, independent from the existing JSON exporter.</summary>
+    public BackupOptionsViewModel Options { get; }
+
+
+    /// <summary>Gets whether the backup form has an individual or bulk installation scope.</summary>
+    public bool HasBackupScope => _host.IsAllInstallationsScope ? _host.Installations.Count > 0 : _host.ActiveInstallation is not null;
+
+    /// <summary>Gets whether the currently scoped installations have any discovered profiles.</summary>
+    public bool HasBackupProfiles => BackupInstallations.Any(item => item.Profiles.Count > 0);
+
+
+    /// <summary>Gets an explicit explanation of the selection scope.</summary>
+    public string ScopeDescription => _host.IsAllInstallationsScope
+        ? "Choose profiles from any installation below."
+        : "Choose profiles from the active installation.";
+
+    /// <summary>Gets or sets the combined checkbox for all profiles currently in scope.</summary>
+    public bool? AllProfilesSelected
+    {
+        get
+        {
+            var profiles = BackupInstallations.SelectMany(item => item.Profiles).ToArray();
+            return profiles.Length == 0 || profiles.All(item => !item.IsSelected) ? false :
+                profiles.All(item => item.IsSelected) ? true : null;
+        }
+        set
+        {
+            if (!value.HasValue) return;
+            foreach (var profile in BackupInstallations.SelectMany(item => item.Profiles))
+                profile.IsSelected = value.Value;
+        }
+    }
+
+    /// <summary>Gets the selected installation and profile names within the current scope.</summary>
+    public string BackupSelectionSummary => string.Join("\n", BackupInstallations.Select(installation =>
+        $"{installation.DisplayName}: " + (installation.Profiles.Any(profile => profile.IsSelected)
+            ? string.Join(", ",
+                installation.Profiles.Where(profile => profile.IsSelected).Select(profile => profile.DisplayName))
+            : "No profiles selected")));
+
+    /// <summary>Gets selected categories and the optional session-file choice without secret values.</summary>
+    public string BackupCategorySummary => Options.Categories.Any(item => item.IsSelected)
+        ? string.Join(", ", Options.Categories.Where(item => item.IsSelected).Select(item => item.Name)) +
+          (Options.IncludeNativeSessionFiles ? " (including native session files)" : string.Empty)
+        : "No data categories selected";
+
+    /// <summary>Gets why a reliable archive size cannot yet be calculated.</summary>
+    public string BackupSizeEstimate => "Unavailable — compressed archive size depends on the captured profile data.";
+
+
+    private bool _updatingCategoryAvailability;
+
+    /// <summary>Lists and allows only categories that exist in the selected profiles, using read-only existence checks.</summary>
+    private void UpdateCategoryAvailability()
+    {
+        if (_updatingCategoryAvailability) return;
+        _updatingCategoryAvailability = true;
+        try
+        {
+            Options.ApplyAvailability(BackupInstallations.SelectMany(item => item.Profiles).Where(profile => profile.IsSelected)
+                .Select(profile => (profile.DisplayName, BraveProfileCategoryAvailability.Detect(profile.ProfileInfo.ProfileDirectory, profile.ProfileInfo.BookmarksPath)))
+                .ToArray());
+        }
+        finally { _updatingCategoryAvailability = false; }
+    }
+
+    /// <summary>Gets whether at least one backup profile is selected; steps 2 and later appear only then.</summary>
+    public bool HasSelectedBackupProfiles => BackupInstallations.Any(item => item.Profiles.Any(profile => profile.IsSelected));
+
+    /// <summary>Gets whether the final action panel shows: with a selection, or while a result or progress is on screen.</summary>
+    public bool ShowBackupActions => HasSelectedBackupProfiles || IsBackupRunning || HasBackupFeedback;
+
+    private void NotifyBackupSummary()
+    {
+        UpdateCategoryAvailability();
+        OnPropertyChanged(nameof(HasSelectedBackupProfiles));
+        OnPropertyChanged(nameof(ShowBackupActions));
+        OnPropertyChanged(nameof(BackupSelectionSummary));
+        OnPropertyChanged(nameof(BackupCategorySummary));
+                NotifyBackupValidation();
+    }
+
+    private void OnOptionsChanged(object? sender, PropertyChangedEventArgs args) => NotifyBackupSummary();
+
+
+    /// <summary>Restores form defaults and clears profile checkboxes, preserving activation and scope.</summary>
+    [RelayCommand]
+    public void ResetBackupForm()
+    {
+        if (!IsWorkspaceEnabled) return;
+        Options.Reset();
+        foreach (var profile in _host.Installations.SelectMany(item => item.Profiles)) profile.IsSelected = false;
+    }
+
+    /// <summary>Chooses the future archive destination without writing data.</summary>
+    [RelayCommand]
+    public async Task BrowseBackupPathAsync()
+    {
+        if (!IsWorkspaceEnabled || _pickBackupPath == null) return;
+        var path = await _pickBackupPath(Options.BackupPath);
+        if (!string.IsNullOrWhiteSpace(path)) Options.BackupPath = path;
+    }
+
+
+    /// <summary>Recomputes the profiles shown in the form (the active installation, or all of them) without altering stored profile selections.</summary>
+    public void UpdateScope()
+    {
+        var previousScope = BackupInstallations.ToArray();
+        BackupInstallations.Clear();
+        if (_host.IsAllInstallationsScope) foreach (var item in _host.Installations) BackupInstallations.Add(item);
+        else if (_host.ActiveInstallation != null) BackupInstallations.Add(_host.ActiveInstallation);
+        if (!previousScope.SequenceEqual(BackupInstallations)) Options.SelectedPasswordSource = null;
+        NotifyHostChanged();
+        OnPropertyChanged(nameof(HasBackupScope)); OnPropertyChanged(nameof(HasBackupProfiles));
+        OnPropertyChanged(nameof(AllProfilesSelected)); OnPropertyChanged(nameof(ScopeDescription));
+        NotifyBackupSummary();
+    }
+
+    /// <summary>Called by the shell when discovery, other work or the scope flag changed state this page shows.</summary>
+    public void NotifyHostChanged()
+    {
+        OnPropertyChanged(nameof(IsRefreshing)); OnPropertyChanged(nameof(DiscoveryMessage)); OnPropertyChanged(nameof(IsBulkMode));
+        OnPropertyChanged(nameof(ActiveDataDirectory)); OnPropertyChanged(nameof(IsWorkspaceEnabled));
+        NotifyBackupValidation();
+    }
+
+    /// <summary>Called by the shell when one profile's backup checkbox changed.</summary>
+    public void NotifyProfileSelectionChanged() { OnPropertyChanged(nameof(AllProfilesSelected)); NotifyBackupSummary(); }
+
+    // Shell state the form's bindings read; the shell stays the owner.
+    public bool IsRefreshing => _host.IsRefreshing;
+    public string DiscoveryMessage => _host.DiscoveryMessage;
+    public bool IsBulkMode => _host.IsAllInstallationsScope;
+    public string ActiveDataDirectory => _host.ActiveInstallation?.AppInfo.UserDataDirectory ?? string.Empty;
+    /// <summary>Raised when backup progress or feedback changed state the shell's status bar and gating depend on.</summary>
+    public event Action? StateChanged;
+    private bool _disposed;
+
+    /// <summary>Creates the page over the shell's installations. <paramref name="pickBackupPath"/> is the host's save picker.</summary>
+    public BackupPageViewModel(IBackupHost host, Func<DateTime>? clock = null, Func<string, Task<string?>>? pickBackupPath = null)
+    {
+        _host = host; _pickBackupPath = pickBackupPath;
+        Options = new BackupOptionsViewModel(clock);
+        Options.PropertyChanged += OnOptionsChanged;
+    }
+
+    /// <summary>Cancels a running backup, drops host callbacks and clears secret form text.</summary>
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _backupCancellation?.Cancel();
+        ConfirmBackupOverwrite = null; ConfirmUnencryptedExtensionData = null; ConfirmUnencryptedNativeSessions = null; ConfirmUnencryptedTabManagerPlus = null;
+        ConfirmPasswordCsvArchiveSave = null; ConfirmRawPasswordPreservation = null; PasswordKeyUnlocker = null; PasswordBrowserState = null; ExtensionBrowserState = null;
+        Options.PropertyChanged -= OnOptionsChanged;
+        Options.ClearSecrets();
+    }
+
+    private readonly IBackupHost _host;
+    private readonly Func<string, Task<string?>>? _pickBackupPath;
+
     private CancellationTokenSource? _backupCancellation;
     private string? _completedBackupPath;
 
@@ -77,7 +259,7 @@ public partial class ShellViewModel
     [ObservableProperty] private bool _backupSucceeded;
 
     /// <summary>Gets whether profile/navigation controls may change while no backup is running.</summary>
-    public bool IsWorkspaceEnabled => !IsRefreshing && !IsBackupRunning && !PasswordCsvExport.IsBusy && !ExportViewModel.IsBusy;
+    public bool IsWorkspaceEnabled => !_host.IsOtherWorkBusy && !IsBackupRunning;
 
     /// <summary>Gets whether operation feedback is present.</summary>
     public bool HasBackupFeedback => !string.IsNullOrEmpty(BackupMessage);
@@ -157,8 +339,8 @@ public partial class ShellViewModel
             ? new BackupPasswordChoice(protectPasswords, selectedPasswordSource!.Provider, PasswordBrowserState, PasswordKeyUnlocker)
             : null;
         var request = new BackupRequest(selections, categories, includeNativeSessions, destination, password,
-            Options.Compression.ToLowerInvariant(), Installations.Select(item => item.AppInfo.UserDataDirectory).ToArray(),
-            typeof(ShellViewModel).Assembly.GetName().Version?.ToString() ?? "Unknown", passwordChoice, ExtensionBrowserState);
+            Options.Compression.ToLowerInvariant(), _host.Installations.Select(item => item.AppInfo.UserDataDirectory).ToArray(),
+            typeof(BackupPageViewModel).Assembly.GetName().Version?.ToString() ?? "Unknown", passwordChoice, ExtensionBrowserState);
         _backupCancellation = new CancellationTokenSource();
         var operationCancellation = _backupCancellation;
         var token = operationCancellation.Token;
@@ -220,17 +402,18 @@ public partial class ShellViewModel
     partial void OnIsBackupRunningChanged(bool value)
     {
         OnPropertyChanged(nameof(ShowBackupActions));
-        NotifyExportAvailability();
+        StateChanged?.Invoke();
     }
 
-    partial void OnBackupStageChanged(string value) => OnPropertyChanged(nameof(StatusText));
+    partial void OnBackupStageChanged(string value) => StateChanged?.Invoke();
 
     partial void OnBackupMessageChanged(string value)
     {
         OnPropertyChanged(nameof(HasBackupFeedback));
         OnPropertyChanged(nameof(ShowBackupActions));
-        OnPropertyChanged(nameof(StatusText));
+        StateChanged?.Invoke();
     }
 
     partial void OnBackupReportChanged(string value) => OnPropertyChanged(nameof(HasBackupReport));
+
 }

@@ -64,8 +64,8 @@ public sealed class EmbeddedExportTests : IDisposable
         var original = File.ReadAllText(source);
         var destination = Path.Combine(_root, "exports", "bookmarks.json");
         exporter.TargetFilePath = destination;
-        shell.Options.BackupPath = Path.Combine(_root, "separate.bravebackup");
-        shell.Options.AllCategoriesSelected = true;
+        shell.Backup.Options.BackupPath = Path.Combine(_root, "separate.bravebackup");
+        shell.Backup.Options.AllCategoriesSelected = true;
         Assert.True(exporter.CanExportBookmarks());
         await exporter.ExportBookmarksAsync();
         Assert.False(exporter.IsStatusError);
@@ -74,7 +74,7 @@ public sealed class EmbeddedExportTests : IDisposable
         Assert.Equal(1, model.SchemaVersion);
         Assert.Equal("https://example.test/", model.Bookmarks[0].Children[0].Url);
         Assert.Equal(original, File.ReadAllText(source));
-        Assert.False(File.Exists(shell.Options.BackupPath));
+        Assert.False(File.Exists(shell.Backup.Options.BackupPath));
         Assert.Equal(ShellViewModel.ExportTabIndex, shell.SelectedTabIndex);
     }
 

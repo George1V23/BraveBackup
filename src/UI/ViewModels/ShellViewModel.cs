@@ -16,7 +16,7 @@ using BraveBackup.Backup.Discovery;
 namespace BraveBackup.UI.ViewModels;
 
 /// <summary>Coordinates installation navigation, read-only discovery and the custom-backup selection form.</summary>
-public partial class ShellViewModel : ViewModelBase, IDisposable
+public partial class ShellViewModel : ViewModelBase, IDisposable, IBackupHost
 {
     private readonly Func<IReadOnlyList<BraveAppInfo>> _detect;
     private readonly Func<BraveAppInfo, IReadOnlyList<BraveProfileInfo>> _findProfiles;
@@ -44,8 +44,8 @@ public partial class ShellViewModel : ViewModelBase, IDisposable
     public MainViewModel ExportViewModel { get; }
     /// <summary>Standalone CSV workflow, sharing the profile selected in the existing bookmark export section.</summary>
     public PasswordCsvExportViewModel PasswordCsvExport { get; } = new();
-    public bool CanUseBookmarkExport => !IsRefreshing && !IsBackupRunning && !PasswordCsvExport.IsBusy;
-    public bool CanUsePasswordCsv => !IsRefreshing && !IsBackupRunning && !ExportViewModel.IsBusy;
+    public bool CanUseBookmarkExport => !IsRefreshing && !Backup.IsBackupRunning && !PasswordCsvExport.IsBusy;
+    public bool CanUsePasswordCsv => !IsRefreshing && !Backup.IsBackupRunning && !ExportViewModel.IsBusy;
 
     /// <summary>Gets or sets the native JSON save-picker callback supplied by the shell view.</summary>
     public Func<Task<IStorageFile?>>? ExportFilePicker { get; set; }
@@ -56,11 +56,13 @@ public partial class ShellViewModel : ViewModelBase, IDisposable
     /// <summary>Gets the sidebar installations.</summary>
     public ObservableCollection<InstallationViewModel> Installations { get; } = new();
 
-    /// <summary>Gets the installation groups currently shown in the backup form.</summary>
-    public ObservableCollection<InstallationViewModel> BackupInstallations { get; } = new();
+    /// <summary>The Backup page: form, scope and running backup. Both the installation tab and the global page show it.</summary>
+    public BackupPageViewModel Backup { get; }
 
-    /// <summary>Gets form choices, independent from the existing JSON exporter.</summary>
-    public BackupOptionsViewModel Options { get; }
+    IReadOnlyList<InstallationViewModel> IBackupHost.Installations => Installations;
+    bool IBackupHost.IsAllInstallationsScope => IsBulkMode;
+    bool IBackupHost.IsOtherWorkBusy => IsRefreshing || PasswordCsvExport.IsBusy || ExportViewModel.IsBusy;
+    string IBackupHost.DiscoveryMessage => DiscoveryMessage;
 
     /// <summary>Gets or sets the active installation; command handlers coordinate its presentation state.</summary>
     [ObservableProperty] private InstallationViewModel? _activeInstallation;
@@ -117,60 +119,16 @@ public partial class ShellViewModel : ViewModelBase, IDisposable
     public IEnumerable<ProfileSelectionViewModel> ActiveProfiles => ActiveInstallation?.Profiles.AsEnumerable() ??
                                                                     Enumerable.Empty<ProfileSelectionViewModel>();
 
-    /// <summary>Gets whether the backup form has an individual or bulk installation scope.</summary>
-    public bool HasBackupScope => IsBulkMode ? Installations.Count > 0 : HasActiveInstallation;
-
-    /// <summary>Gets whether the currently scoped installations have any discovered profiles.</summary>
-    public bool HasBackupProfiles => BackupInstallations.Any(item => item.Profiles.Count > 0);
-
     /// <summary>Gets a title showing the active installation or bulk scope.</summary>
     public string WorkspaceTitle => IsBulkMode && GlobalPage == GlobalPage.Backup
         ? "Backup · all installations"
         : ActiveInstallation?.DisplayName ?? "Choose a Brave installation";
 
-    /// <summary>Gets an explicit explanation of the selection scope.</summary>
-    public string ScopeDescription => IsBulkMode
-        ? "Choose profiles from any installation below."
-        : "Choose profiles from the active installation.";
-
-    /// <summary>Gets or sets the combined checkbox for all profiles currently in scope.</summary>
-    public bool? AllProfilesSelected
-    {
-        get
-        {
-            var profiles = BackupInstallations.SelectMany(item => item.Profiles).ToArray();
-            return profiles.Length == 0 || profiles.All(item => !item.IsSelected) ? false :
-                profiles.All(item => item.IsSelected) ? true : null;
-        }
-        set
-        {
-            if (!value.HasValue) return;
-            foreach (var profile in BackupInstallations.SelectMany(item => item.Profiles))
-                profile.IsSelected = value.Value;
-        }
-    }
-
-    /// <summary>Gets the selected installation and profile names within the current scope.</summary>
-    public string BackupSelectionSummary => string.Join("\n", BackupInstallations.Select(installation =>
-        $"{installation.DisplayName}: " + (installation.Profiles.Any(profile => profile.IsSelected)
-            ? string.Join(", ",
-                installation.Profiles.Where(profile => profile.IsSelected).Select(profile => profile.DisplayName))
-            : "No profiles selected")));
-
-    /// <summary>Gets selected categories and the optional session-file choice without secret values.</summary>
-    public string BackupCategorySummary => Options.Categories.Any(item => item.IsSelected)
-        ? string.Join(", ", Options.Categories.Where(item => item.IsSelected).Select(item => item.Name)) +
-          (Options.IncludeNativeSessionFiles ? " (including native session files)" : string.Empty)
-        : "No data categories selected";
-
-    /// <summary>Gets why a reliable archive size cannot yet be calculated.</summary>
-    public string BackupSizeEstimate => "Unavailable — compressed archive size depends on the captured profile data.";
-
     /// <summary>Gets actual discovery or export state without copying paths or secrets into the status bar.</summary>
-    public string StatusText => IsBackupRunning
-        ? BackupStage
+    public string StatusText => Backup.IsBackupRunning
+        ? Backup.BackupStage
         :
-        HasBackupFeedback && !BackupSucceeded
+        Backup.HasBackupFeedback && !Backup.BackupSucceeded
             ? "Backup needs attention — see the Backup tab."
             :
             IsRefreshing
@@ -194,41 +152,6 @@ public partial class ShellViewModel : ViewModelBase, IDisposable
 
     /// <summary>Gets the actual host OS through the Platform project.</summary>
     public string OperatingSystemText => HostEnvironment.OperatingSystemDescription;
-
-    private bool _updatingCategoryAvailability;
-
-    /// <summary>Lists and allows only categories that exist in the selected profiles, using read-only existence checks.</summary>
-    private void UpdateCategoryAvailability()
-    {
-        if (_updatingCategoryAvailability) return;
-        _updatingCategoryAvailability = true;
-        try
-        {
-            Options.ApplyAvailability(BackupInstallations.SelectMany(item => item.Profiles).Where(profile => profile.IsSelected)
-                .Select(profile => (profile.DisplayName, BraveProfileCategoryAvailability.Detect(profile.ProfileInfo.ProfileDirectory, profile.ProfileInfo.BookmarksPath)))
-                .ToArray());
-        }
-        finally { _updatingCategoryAvailability = false; }
-    }
-
-    /// <summary>Gets whether at least one backup profile is selected; steps 2 and later appear only then.</summary>
-    public bool HasSelectedBackupProfiles => BackupInstallations.Any(item => item.Profiles.Any(profile => profile.IsSelected));
-
-    /// <summary>Gets whether the final action panel shows: with a selection, or while a result or progress is on screen.</summary>
-    public bool ShowBackupActions => HasSelectedBackupProfiles || IsBackupRunning || HasBackupFeedback;
-
-    private void NotifyBackupSummary()
-    {
-        UpdateCategoryAvailability();
-        OnPropertyChanged(nameof(HasSelectedBackupProfiles));
-        OnPropertyChanged(nameof(ShowBackupActions));
-        OnPropertyChanged(nameof(BackupSelectionSummary));
-        OnPropertyChanged(nameof(BackupCategorySummary));
-        OnPropertyChanged(nameof(ActiveVersionText));
-        NotifyBackupValidation();
-    }
-
-    private void OnOptionsChanged(object? sender, PropertyChangedEventArgs args) => NotifyBackupSummary();
 
     private void OnExportStateChanged(object? sender, PropertyChangedEventArgs args)
     {
@@ -254,8 +177,11 @@ public partial class ShellViewModel : ViewModelBase, IDisposable
         PasswordCsvExport.IsHostAvailable = CanUsePasswordCsv;
         OnPropertyChanged(nameof(StatusText)); OnPropertyChanged(nameof(IsWorkspaceEnabled));
         OnPropertyChanged(nameof(CanUseBookmarkExport)); OnPropertyChanged(nameof(CanUsePasswordCsv));
-        NotifyBackupValidation();
+        Backup.NotifyHostChanged();
     }
+
+    /// <summary>Gets whether profile/navigation controls may change while no backup is running.</summary>
+    public bool IsWorkspaceEnabled => !IsRefreshing && !Backup.IsBackupRunning && !PasswordCsvExport.IsBusy && !ExportViewModel.IsBusy;
 
     partial void OnIsRefreshingChanged(bool value)
     {
@@ -275,8 +201,8 @@ public partial class ShellViewModel : ViewModelBase, IDisposable
         _findProfiles = findProfiles ?? BraveProfileFinder.FindProfiles;
         _summarize = summarize ?? BraveProfileSummaryReader.Read;
         _pickBackupPath = pickBackupPath;
-        Options = new BackupOptionsViewModel(clock);
-        Options.PropertyChanged += OnOptionsChanged;
+        Backup = new BackupPageViewModel(this, clock, pickBackupPath);
+        Backup.StateChanged += NotifyExportAvailability;
         ExportViewModel = new MainViewModel(
             () => ExportFilePicker?.Invoke() ?? Task.FromResult<IStorageFile?>(null),
             () => Installations.Select(item => item.AppInfo).ToArray(),
@@ -292,7 +218,7 @@ public partial class ShellViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     public async Task RefreshAsync()
     {
-        if (_disposed || IsRefreshing || IsBackupRunning || PasswordCsvExport.IsBusy || ExportViewModel.IsBusy) return;
+        if (_disposed || IsRefreshing || Backup.IsBackupRunning || PasswordCsvExport.IsBusy || ExportViewModel.IsBusy) return;
         IsRefreshing = true;
         DiscoveryMessage = "Searching for Brave installations…";
         try
@@ -354,7 +280,7 @@ public partial class ShellViewModel : ViewModelBase, IDisposable
             FocusedProfile = replacementFocus;
             SynchronizeExportContext();
             if (Installations.Count == 0) { IsBulkMode = false; GlobalPage = GlobalPage.None; }
-            UpdateBackupScope();
+            UpdateScope();
             foreach (var old in oldInstallations) old.Dispose();
             DiscoveryMessage = Installations.Count == 0 ? "No supported Brave installations found." : string.Empty;
         }
@@ -372,7 +298,7 @@ public partial class ShellViewModel : ViewModelBase, IDisposable
     /// <summary>Activates an installation and returns from bulk to its individual workspace.</summary>
     public void Activate(InstallationViewModel installation)
     {
-        if (IsBackupRunning || PasswordCsvExport.IsBusy || ExportViewModel.IsBusy || !Installations.Contains(installation)) return;
+        if (Backup.IsBackupRunning || PasswordCsvExport.IsBusy || ExportViewModel.IsBusy || !Installations.Contains(installation)) return;
         foreach (var item in Installations) item.IsActive = ReferenceEquals(item, installation);
         var changed = !ReferenceEquals(ActiveInstallation, installation);
         if (changed) FocusedProfile = installation.Profiles.FirstOrDefault();
@@ -380,7 +306,7 @@ public partial class ShellViewModel : ViewModelBase, IDisposable
         UpdateRestoreTargets();
         if (changed) SynchronizeExportContext();
         IsBulkMode = false; GlobalPage = GlobalPage.None;
-        UpdateBackupScope();
+        UpdateScope();
     }
 
     /// <summary>Opens a profile in the Profiles tab without checking it for backup.</summary>
@@ -391,7 +317,7 @@ public partial class ShellViewModel : ViewModelBase, IDisposable
         SelectedTabIndex = ProfilesTabIndex;
     }
 
-    private bool IsBusyForNavigation => IsBackupRunning || PasswordCsvExport.IsBusy || ExportViewModel.IsBusy;
+    private bool IsBusyForNavigation => Backup.IsBackupRunning || PasswordCsvExport.IsBusy || ExportViewModel.IsBusy;
 
     /// <summary>Sidebar action: the backup form over every installation; the page picks installations' profiles itself.</summary>
     [RelayCommand]
@@ -400,52 +326,26 @@ public partial class ShellViewModel : ViewModelBase, IDisposable
         if (IsBusyForNavigation || Installations.Count == 0) return;
         if (ActiveInstallation == null) Activate(Installations.First());
         IsBulkMode = true; GlobalPage = GlobalPage.Backup;
-        UpdateBackupScope();
+        UpdateScope();
     }
 
     /// <summary>Sidebar action: the app-wide Export page (placeholder until F3).</summary>
-    [RelayCommand] public void ShowGlobalExport() { if (!IsBusyForNavigation) { IsBulkMode = false; GlobalPage = GlobalPage.Export; UpdateBackupScope(); } }
+    [RelayCommand] public void ShowGlobalExport() { if (!IsBusyForNavigation) { IsBulkMode = false; GlobalPage = GlobalPage.Export; UpdateScope(); } }
 
     /// <summary>Sidebar action: Sync &amp; Merge (placeholder until F4).</summary>
-    [RelayCommand] public void ShowGlobalSyncMerge() { if (!IsBusyForNavigation) { IsBulkMode = false; GlobalPage = GlobalPage.SyncMerge; UpdateBackupScope(); } }
-
-    /// <summary>Restores form defaults and clears profile checkboxes, preserving activation and scope.</summary>
-    [RelayCommand]
-    public void ResetBackupForm()
-    {
-        if (IsBackupRunning || PasswordCsvExport.IsBusy || ExportViewModel.IsBusy) return;
-        Options.Reset();
-        foreach (var profile in Installations.SelectMany(item => item.Profiles)) profile.IsSelected = false;
-    }
-
-    /// <summary>Chooses the future archive destination without writing data.</summary>
-    [RelayCommand]
-    public async Task BrowseBackupPathAsync()
-    {
-        if (IsBackupRunning || PasswordCsvExport.IsBusy || ExportViewModel.IsBusy || _pickBackupPath == null) return;
-        var path = await _pickBackupPath(Options.BackupPath);
-        if (!string.IsNullOrWhiteSpace(path)) Options.BackupPath = path;
-    }
+    [RelayCommand] public void ShowGlobalSyncMerge() { if (!IsBusyForNavigation) { IsBulkMode = false; GlobalPage = GlobalPage.SyncMerge; UpdateScope(); } }
 
     /// <summary>Releases owned avatars and clears secret form text; an in-flight scan cannot repopulate a closed shell.</summary>
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
-        _backupCancellation?.Cancel();
-        ConfirmBackupOverwrite = null;
-        ConfirmUnencryptedExtensionData = null;
-        ConfirmUnencryptedNativeSessions = null;
-        ConfirmUnencryptedTabManagerPlus = null;
-        ConfirmPasswordCsvArchiveSave = null;
-        ConfirmRawPasswordPreservation = null; PasswordKeyUnlocker = null; PasswordBrowserState = null;
-        ExtensionBrowserState = null;
-        Options.PropertyChanged -= OnOptionsChanged;
+        Backup.StateChanged -= NotifyExportAvailability;
+        Backup.Dispose();
         ExportViewModel.PropertyChanged -= OnExportStateChanged;
         PasswordCsvExport.PropertyChanged -= OnPasswordCsvStateChanged;
         PasswordCsvExport.Dispose();
         RestorePreview.Dispose();
-        Options.ClearSecrets();
         ExportViewModel.Dispose();
         ExportFilePicker = null;
         foreach (var item in Installations)
@@ -497,27 +397,13 @@ public partial class ShellViewModel : ViewModelBase, IDisposable
         return result;
     }
 
-    /// <summary>Updates displayed groups without altering stored profile selections outside the current scope.</summary>
-    private void UpdateBackupScope()
+    /// <summary>Recomputes what the shell and the Backup page show after activation, refresh or a scope change.</summary>
+    private void UpdateScope()
     {
-        var previousScope = BackupInstallations.ToArray();
-        BackupInstallations.Clear();
-        if (IsBulkMode)
-        {
-            foreach (var item in Installations) BackupInstallations.Add(item);
-        }
-        else if (ActiveInstallation != null) BackupInstallations.Add(ActiveInstallation);
-        if (!previousScope.SequenceEqual(BackupInstallations)) Options.SelectedPasswordSource = null;
-
+        Backup.UpdateScope();
         OnPropertyChanged(nameof(HasActiveInstallation)); OnPropertyChanged(nameof(ShowInstallationTabs));
-        OnPropertyChanged(nameof(ActiveDataDirectory));
-        OnPropertyChanged(nameof(ActiveProfiles));
-        OnPropertyChanged(nameof(HasBackupScope));
-        OnPropertyChanged(nameof(HasBackupProfiles));
-        OnPropertyChanged(nameof(AllProfilesSelected));
-        OnPropertyChanged(nameof(WorkspaceTitle));
-        OnPropertyChanged(nameof(ScopeDescription));
-        NotifyBackupSummary();
+        OnPropertyChanged(nameof(ActiveDataDirectory)); OnPropertyChanged(nameof(ActiveProfiles));
+        OnPropertyChanged(nameof(WorkspaceTitle)); OnPropertyChanged(nameof(ActiveVersionText));
     }
 
     partial void OnActiveInstallationChanged(InstallationViewModel? value)
@@ -538,8 +424,7 @@ public partial class ShellViewModel : ViewModelBase, IDisposable
     {
         if (args.PropertyName == nameof(ProfileSelectionViewModel.IsSelected))
         {
-            OnPropertyChanged(nameof(AllProfilesSelected));
-            NotifyBackupSummary();
+            Backup.NotifyProfileSelectionChanged(); OnPropertyChanged(nameof(ActiveVersionText));
         }
     }
 
