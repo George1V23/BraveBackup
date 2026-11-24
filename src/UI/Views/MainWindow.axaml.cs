@@ -23,6 +23,7 @@ public partial class MainWindow : Window
         var shell = new ShellViewModel(pickBackupPath: PickBackupPathAsync) { ExportFilePicker = PickExportFileAsync };
         DataContext = shell;
         shell.ProfileExports.PickDestination = PickExportDestinationAsync;
+        shell.GlobalExport.PickFolder = PickExportFolderAsync;
         shell.Backup.ConfirmBackupOverwrite = ConfirmBackupOverwriteAsync;
         shell.Backup.ConfirmUnencryptedExtensionData = ConfirmUnencryptedExtensionDataAsync;
         shell.Backup.ConfirmUnencryptedNativeSessions = ConfirmUnencryptedNativeSessionsAsync;
@@ -65,6 +66,13 @@ public partial class MainWindow : Window
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         { Title = "Choose export destination", SuggestedFileName = suggestedName, DefaultExtension = Path.GetExtension(suggestedName).TrimStart('.') });
         return file?.TryGetLocalPath();
+    }
+
+    /// <summary>Chooses the destination folder of the global export; nothing is created by the picker.</summary>
+    private async Task<string?> PickExportFolderAsync()
+    {
+        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Choose export folder", AllowMultiple = false });
+        return folders.Count == 1 ? folders[0].TryGetLocalPath() : null;
     }
 
     /// <summary>Selects a safety-backup folder without creating any artifact.</summary>
