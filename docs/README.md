@@ -31,7 +31,7 @@ dated checkpoint notes: they record what was true at that checkpoint, and later 
 - Extensions: [proposal](extensions-backup-proposal.md), [research](extensions-research.md), [backup](extensions-backup.md), [restore research](extensions-restore-research.md), [restore](restore-extensions.md)
 - Sessions: [proposal](sessions-backup-proposal.md), [research](sessions-research.md), [backup](sessions-backup.md)
 - TabManagerPlus: [proposal](tabmanagerplus-backup-proposal.md), [research](tabmanagerplus-research.md),
-  [storage reader](tabmanagerplus-storage-reader.md), [capture](tabmanagerplus-capture.md), [backup](tabmanagerplus-backup.md)
+  [storage reader](tabmanagerplus-storage-reader.md), [capture](tabmanagerplus-capture.md), [backup](tabmanagerplus-backup.md), [restore](restore-tabmanagerplus.md)
 
 ## Passwords
 

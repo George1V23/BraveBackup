@@ -20,4 +20,8 @@
         <ProjectReference Include="../../src/Application/Application.csproj"/>
     </ItemGroup>
 
+  <ItemGroup>
+    <!-- Shared synthetic fixtures live in tests/Fixtures and are copied next to each test assembly. -->
+    <None Include="../Fixtures/**/*" LinkBase="Fixtures" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

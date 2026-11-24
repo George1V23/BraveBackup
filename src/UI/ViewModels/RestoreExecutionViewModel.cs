@@ -1,6 +1,8 @@
 using System.IO;
 using BraveBackup.Backup.Restore;
+using BraveBackup.Application.Export;
 using BraveBackup.Backup.Categories.Extensions;
+using BraveBackup.Extensions.TabManagerPlus;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -73,7 +75,7 @@ public sealed partial class RestoreExecutionViewModel : ViewModelBase, IDisposab
             action => Post(action),
             () => { _safety.ClearSecrets(); clearArchivePassword(); });
         _operation.Changed += Sync;
-        planning.PropertyChanged += (_, _) => { ReviewCommand.NotifyCanExecuteChanged(); RestoreCommand.NotifyCanExecuteChanged(); PrepareStoreInstallCommand.NotifyCanExecuteChanged(); OnPropertyChanged(nameof(CanPrepareStoreInstall)); };
+        planning.PropertyChanged += (_, _) => { ReviewCommand.NotifyCanExecuteChanged(); RestoreCommand.NotifyCanExecuteChanged(); PrepareStoreInstallCommand.NotifyCanExecuteChanged(); ExportSavedWindowsCommand.NotifyCanExecuteChanged(); OnPropertyChanged(nameof(CanExportSavedWindows)); OnPropertyChanged(nameof(CanPrepareStoreInstall)); };
         safety.PropertyChanged += (_, _) => { ReviewCommand.NotifyCanExecuteChanged(); RestoreCommand.NotifyCanExecuteChanged(); };
     }
 
@@ -162,6 +164,35 @@ public sealed partial class RestoreExecutionViewModel : ViewModelBase, IDisposab
     {
         await ReviewAsync();
         if (Phase == RestorePhase.Reviewing) await ConfirmAsync();
+    }
+
+    /// <summary>Chooses a new file for the saved-windows export; set by the window.</summary>
+    public Func<string, Task<string?>>? PickSavedWindowsFile { get; set; }
+    [ObservableProperty] private string _savedWindowsText = string.Empty;
+    public bool HasSavedWindowsText => SavedWindowsText.Length != 0;
+    partial void OnSavedWindowsTextChanged(string value) => OnPropertyChanged(nameof(HasSavedWindowsText));
+    /// <summary>True when exactly one selected backed-up profile holds Tab Manager Plus saved windows.</summary>
+    public bool CanExportSavedWindows => _operation.IsIdle && _planning.SavedWindowSources.Count == 1;
+
+    /// <summary>
+    /// Writes the profile's saved windows as Tab Manager Plus's own sessions file for its Options → Import. Nothing in Brave or its profiles is touched, so
+    /// Brave may stay open (the import needs it open).
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanExportSavedWindows))]
+    private async Task ExportSavedWindowsAsync()
+    {
+        if (_planning.SavedWindowSources is not [var source] || PickSavedWindowsFile is null) return;
+        var archive = _planning.SourcePath; var password = _archivePassword();
+        try
+        {
+            var path = await PickSavedWindowsFile(SavedWindowsExport.FileName(DateTime.Now)); if (string.IsNullOrWhiteSpace(path)) return;
+            var result = await Task.Run(() => SavedWindowsExportOperation.Export(archive, password, source.SourceId, path));
+            SavedWindowsText = $"Saved {result.Windows} window(s) with {result.Tabs} tab(s) to {result.Path}" +
+                               (result.SkippedWithoutTabs > 0 ? $" ({result.SkippedWithoutTabs} without tabs left out)" : string.Empty) +
+                               ". In Brave open Tab Manager Plus → Options → Import and choose this file; windows it already has are skipped.";
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException)
+        { SavedWindowsText = exception is IOException ? "The file could not be created. Choose a new file outside browser data." : exception.Message; }
     }
 
     [ObservableProperty] private string _storeInstallText = string.Empty;
