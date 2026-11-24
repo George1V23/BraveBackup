@@ -1,4 +1,5 @@
 using BraveBackup.Application.Restore;
+using BraveBackup.Backup.Archive;
 using BraveBackup.Backup.Categories.Bookmarks;
 using BraveBackup.Backup.Discovery;
 using BraveBackup.Platform.Processes;
@@ -110,5 +111,46 @@ public sealed class SyncMergeViewModelTests : IDisposable
         await vm.MergeCommand.ExecuteAsync(null);
         Assert.Contains("running", vm.Message); Assert.Equal(original, File.ReadAllBytes(file));
         Assert.False(Directory.Exists(Path.Combine(_root, "safety")) && Directory.GetFiles(Path.Combine(_root, "safety")).Length > 0);
+    }
+
+    private async Task<string> Archive(string? password)
+    {
+        var data = Path.Combine(_root, "archive-source"); var profile = Path.Combine(data, "Default"); Directory.CreateDirectory(profile);
+        File.WriteAllText(Path.Combine(profile, "Bookmarks"), Marks(("Home", "https://a.test/"), ("From backup", "https://fb.test/")));
+        var app = new BraveAppInfo(BraveAppChannel.Stable, "1", Path.Combine(_root, "brave"), data);
+        var path = Path.Combine(_root, "out", "b.bravebackup"); Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        await BraveArchiveBackup.CreateAsync([new BraveBackupSelection(app, [new BraveProfileInfo("Archived", profile, Path.Combine(profile, "Bookmarks"))])], ["bookmarks"], path, password, "fast",
+            [data], "fixture", _ => Task.FromResult(false), null, default);
+        return path;
+    }
+
+    [Fact]
+    public async Task ABackupFileIsAnotherSourceForTheSameComparisonAndMerge()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var (vm, file, _) = Merging();
+        vm.BackupPath = await Archive(null); vm.SourceIsBackup = true;
+        await vm.OpenBackupCommand.ExecuteAsync(null);
+        Assert.Contains("Backup validated", vm.BackupStatus); Assert.Equal("Archived", vm.BackupProfiles.Single().Label.Split(" › ")[1]); Assert.NotNull(vm.SelectedBackupProfile);
+        await vm.CompareCommand.ExecuteAsync(null);
+        Assert.Contains(vm.Rows, r => r.Text.StartsWith("Only in source — From backup"));
+        await vm.MergeCommand.ExecuteAsync(null);
+        Assert.Equal(RestorePhase.Completed, vm.Phase); Assert.Contains("https://fb.test/", File.ReadAllText(file)); Assert.Contains("https://mine.test/", File.ReadAllText(file));
+        Assert.Contains("b.bravebackup", vm.Report);
+    }
+
+    [Fact]
+    public async Task AnEncryptedBackupAsksForItsPasswordAndAWrongOneChangesNothing()
+    {
+        var (vm, _, _) = Merging();
+        vm.BackupPath = await Archive("correct horse battery"); vm.SourceIsBackup = true;
+        await vm.OpenBackupCommand.ExecuteAsync(null);
+        Assert.True(vm.NeedsUnlock); Assert.Contains("password", vm.BackupStatus); Assert.Empty(vm.BackupProfiles);
+        vm.BackupPassword = "wrong"; await vm.OpenBackupCommand.ExecuteAsync(null);
+        Assert.Contains("Unable to open", vm.BackupStatus); Assert.Empty(vm.BackupProfiles);
+        vm.BackupPassword = "correct horse battery"; await vm.OpenBackupCommand.ExecuteAsync(null);
+        Assert.False(vm.NeedsUnlock); Assert.Single(vm.BackupProfiles); Assert.Equal(string.Empty, vm.BackupPassword);   // the typed password is cleared once used
+        Assert.True(vm.CompareCommand.CanExecute(null));
+        vm.SourceIsBackup = false; Assert.Empty(vm.Rows); Assert.False(vm.CompareCommand.CanExecute(null) && vm.Source is null);
     }
 }

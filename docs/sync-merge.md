@@ -39,9 +39,15 @@ Not verified: merging into a file that carries Chromium's checksum from a real b
 Tests: Backup `BookmarksMergeTests` (defaults, resolutions, no removal, unique ids, BOM, repeat merge adds nothing), Linux `BraveBookmarksMergeSessionTests` (write, exact rollback, no temp leftovers, running browser blocks),
 UI `SyncMergeViewModelTests` (merge with chosen resolutions, safety backup, rollback, left-out items, changed target, running browser).
 
-## F4c: backup file as a source (next)
+## F4c: backup file as a source (done 2026-11-24)
 
-A `.bravebackup` as the source (password prompt, profile choice from its manifest, bookmarks read from the verified `native-source` payload) feeding the same comparison and merge.
+On the Sync & Merge page the source is **A profile** or **A backup file**. For a backup: choose the file (picker or typed path), **Open backup** validates it (an encrypted one asks for its password; a wrong password or an
+invalid file gives a content-free message and changes nothing), and the profiles whose bookmarks it holds (`native-source` payload) are offered. The typed password is cleared as soon as it has been used and the
+unlocked password is kept in memory only until the comparison and merge are done (cleared on Done, on page reload and on dispose). **Compare** then reads the verified payload through `BraveBookmarksRestore.ReadSource`
+(hash-checked) and compares it with the target exactly as for a profile source; the rest (choices, merge, safety backup, rollback) is unchanged. The review and report name the backup file and its profile.
+Passwords of encrypted archives never leave memory and nothing is extracted to disk.
+
+Tests: UI `SyncMergeViewModelTests` (a plain backup compared and merged, an encrypted backup: asks, wrong password, right password, password cleared, switching the source clears the comparison).
 
 ## Not planned / limits
 

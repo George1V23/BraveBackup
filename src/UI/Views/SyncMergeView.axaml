@@ -10,7 +10,21 @@
                 <StackPanel Spacing="10" IsEnabled="{Binding CanChangeScope}">
                     <TextBlock Text="1   Compare two profiles' bookmarks by address. Comparing changes nothing." Classes="muted" FontSize="11" TextWrapping="Wrap" />
                     <TextBlock Text="Source (what you want to bring over)" FontSize="11" />
-                    <ComboBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding Source}" PlaceholderText="Choose a profile" HorizontalAlignment="Stretch" />
+                    <StackPanel Orientation="Horizontal" Spacing="16">
+                        <RadioButton GroupName="SyncSource" Content="A profile" IsChecked="{Binding !SourceIsBackup}" />
+                        <RadioButton GroupName="SyncSource" Content="A backup file" IsChecked="{Binding SourceIsBackup}" />
+                    </StackPanel>
+                    <ComboBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding Source}" PlaceholderText="Choose a profile" HorizontalAlignment="Stretch" IsVisible="{Binding SourceIsProfile}" />
+                    <StackPanel Spacing="8" IsVisible="{Binding SourceIsBackup}">
+                        <Grid ColumnDefinitions="*,Auto,Auto">
+                            <TextBox Text="{Binding BackupPath}" PlaceholderText="Choose a .bravebackup file" />
+                            <Button Grid.Column="1" Content="Browse…" Command="{Binding BrowseBackupCommand}" Margin="8,0,0,0" />
+                            <Button Grid.Column="2" Content="Open backup" Command="{Binding OpenBackupCommand}" Margin="8,0,0,0" />
+                        </Grid>
+                        <TextBox Text="{Binding BackupPassword}" PasswordChar="●" PlaceholderText="Backup password (encrypted backups only)" IsVisible="{Binding NeedsUnlock}" />
+                        <TextBlock Text="{Binding BackupStatus}" TextWrapping="Wrap" Classes="muted" FontSize="11" IsVisible="{Binding HasBackupStatus}" />
+                        <ComboBox ItemsSource="{Binding BackupProfiles}" SelectedItem="{Binding SelectedBackupProfile}" PlaceholderText="Profile in the backup" HorizontalAlignment="Stretch" />
+                    </StackPanel>
                     <TextBlock Text="Target (the profile that receives it)" FontSize="11" />
                     <ComboBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding Target}" PlaceholderText="Choose a profile" HorizontalAlignment="Stretch" />
                     <TextBlock Text="{Binding Availability}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
