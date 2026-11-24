@@ -86,6 +86,19 @@ public sealed class RestorePlanningTests : IDisposable
     }
 
     [Fact]
+    public void SessionsAreOfferedAsABookmarksExportNotSelectableForTheEngine()
+    {
+        ArchiveManifest Manifest(bool payload) => new("BraveBackupArchive", 4, Guid.NewGuid(), DateTimeOffset.UtcNow, "synthetic", ["bookmarks-v1", "sessions-v1"], "balanced",
+            [new(Guid.NewGuid(), "Brave", "Stable", "1.102.13", [new ArchiveProfile(Guid.NewGuid(), "Work", "Default",
+            [new("sessions", 1, payload ? [new ArchiveFile("s/portable-v1.json", "portable-session", 10, new string('e', 64))] : [])])])]);
+        using var with = CreateWith(Manifest(true), Target("a")); var profile = with.Groups[0].Profiles[0];
+        var row = profile.Categories.Single(c => c.Id == "sessions");
+        Assert.False(row.IsSupported); Assert.True(row.HasSessionPayload); Assert.Contains("Export tabs as bookmarks file", row.SupportReason);
+        Assert.Empty(with.SessionSources); profile.IsSelected = true; Assert.Same(profile, Assert.Single(with.SessionSources));
+        using var without = CreateWith(Manifest(false), Target("b")); without.Groups[0].Profiles[0].IsSelected = true; Assert.Empty(without.SessionSources);
+    }
+
+    [Fact]
     public async Task TheFrozenSelectionCarriesTheTickedCategoriesInArchiveOrder()
     {
         if (!OperatingSystem.IsLinux()) return;

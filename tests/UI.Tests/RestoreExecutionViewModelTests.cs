@@ -278,6 +278,7 @@ public sealed class RestoreExecutionViewModelTests : IDisposable
         Assert.False(_execution.CanPrepareStoreInstall);          // bookmarks-only plan: nothing to install
         Assert.False(_execution.HasStoreInstallText);
         Assert.False(_execution.CanExportSavedWindows);           // no Tab Manager Plus saved windows in this backup
+        Assert.False(_execution.CanExportSession);                // no persisted session either
     }
 
     public void Dispose() { _execution?.Dispose(); _planning?.Dispose(); _safety?.Dispose(); Directory.Delete(_root, true); }
