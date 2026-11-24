@@ -72,9 +72,8 @@ public sealed class ShellViewModelTests : IDisposable
         Assert.Contains("Personal", shell.BackupSelectionSummary);
         Assert.Contains(nameof(shell.BackupSelectionSummary), changed);
         Assert.DoesNotContain("Beta", shell.BackupSelectionSummary);
-        stable.IsChecked = beta.IsChecked = true;
         beta.Profiles[1].IsSelected = true;
-        shell.ExportAll();
+        shell.ShowGlobalBackup();
         Assert.Contains("Beta: Work", shell.BackupSelectionSummary);
         shell.Options.Categories.Single(item => item.Id == "sessions").IsSelected = true;
         shell.Options.IncludeNativeSessionFiles = true;
@@ -112,7 +111,7 @@ public sealed class ShellViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task ActivationBulkSelectionAndExpansion_AreIndependent()
+    public async Task ActivationAndExpansion_AreIndependent()
     {
         using var shell = CreateShell();
         Assert.Empty(shell.Installations);
@@ -129,33 +128,26 @@ public sealed class ShellViewModelTests : IDisposable
         Assert.True(stable.IsActive);
         Assert.Equal(stable.AppInfo.UserDataDirectory, shell.ActiveDataDirectory);
         Assert.Equal(stable.Profiles, shell.ActiveProfiles);
-        Assert.False(stable.IsChecked);
         Assert.False(stable.IsExpanded);
         stable.IsExpanded = true;
-        beta.ToggleBulkSelectionCommand.Execute(null);
+        beta.ActivateCommand.Execute(null);
         Assert.Same(beta, shell.ActiveInstallation);
-        Assert.True(beta.IsChecked);
         Assert.False(stable.IsActive);
         Assert.True(stable.IsExpanded);
-        Assert.True(shell.HasBulkSelection);
         Assert.Same(beta, Assert.Single(shell.BackupInstallations));
-        beta.ToggleBulkSelectionCommand.Execute(null);
-        Assert.False(shell.HasBulkSelection);
     }
 
     [Fact]
-    public async Task ExportAll_GroupsCheckedInstallationsAndProfileSelectAllUsesOnlyCurrentScope()
+    public async Task GlobalBackup_CoversAllInstallationsAndProfileSelectAllUsesOnlyCurrentScope()
     {
         using var shell = CreateShell();
         await shell.RefreshAsync();
         var fixtureEntries = Directory.GetFileSystemEntries(_root, "*", SearchOption.AllDirectories).Order().ToArray();
         var stable = shell.Installations[0];
         var beta = shell.Installations[1];
-        stable.ToggleBulkSelectionCommand.Execute(null);
-        beta.ToggleBulkSelectionCommand.Execute(null);
-        shell.ExportAllCommand.Execute(null);
+        shell.ShowGlobalBackupCommand.Execute(null);
         Assert.True(shell.IsBulkMode);
-        Assert.Equal(0, shell.SelectedTabIndex);
+        Assert.Equal(GlobalPage.Backup, shell.GlobalPage); Assert.False(shell.ShowInstallationTabs);
         Assert.Equal(2, shell.BackupInstallations.Count);
         Assert.Equal(false, shell.AllProfilesSelected);
         stable.Profiles[0].IsSelected = true;
@@ -165,15 +157,29 @@ public sealed class ShellViewModelTests : IDisposable
             profile => Assert.True(profile.IsSelected));
         stable.ActivateCommand.Execute(null);
         Assert.False(shell.IsBulkMode);
+        Assert.Equal(GlobalPage.None, shell.GlobalPage); Assert.True(shell.ShowInstallationTabs);   // choosing an installation returns to its tabs
         shell.AllProfilesSelected = false;
         Assert.All(stable.Profiles, profile => Assert.False(profile.IsSelected));
         Assert.All(beta.Profiles, profile => Assert.True(profile.IsSelected));
-        Assert.All(shell.Installations, app => Assert.True(app.IsChecked));
         Assert.Equal(fixtureEntries, Directory.GetFileSystemEntries(_root, "*", SearchOption.AllDirectories).Order().ToArray()); // selection creates nothing
     }
 
     [Fact]
-    public async Task SidebarProfile_OpensProfilesTabWithoutCheckingForBackup()
+    public async Task GlobalActions_ReplaceTheTabsUntilAnInstallationIsChosenAgain()
+    {
+        using var shell = CreateShell();
+        await shell.RefreshAsync();
+        shell.ShowGlobalExportCommand.Execute(null);
+        Assert.True(shell.IsGlobalPlaceholderPage); Assert.False(shell.IsGlobalBackupPage); Assert.False(shell.IsBulkMode);
+        Assert.Contains("F3", shell.GlobalPlaceholderText);
+        shell.ShowGlobalSyncMergeCommand.Execute(null);
+        Assert.Equal("Sync & Merge", shell.GlobalPlaceholderTitle); Assert.False(shell.ShowInstallationTabs);
+        shell.Installations[1].ActivateCommand.Execute(null);
+        Assert.Equal(GlobalPage.None, shell.GlobalPage); Assert.True(shell.ShowInstallationTabs); Assert.False(shell.IsGlobalPlaceholderPage);
+    }
+
+    [Fact]
+    public async Task SidebarProfile_OpensProfilesTabWithoutSelectingForBackup()
     {
         using var shell = CreateShell();
         await shell.RefreshAsync();
@@ -183,7 +189,6 @@ public sealed class ShellViewModelTests : IDisposable
         Assert.Same(profile, shell.FocusedProfile);
         Assert.Equal(ShellViewModel.ProfilesTabIndex, shell.SelectedTabIndex);
         Assert.False(profile.IsSelected);
-        Assert.False(profile.Installation.IsChecked);
         Assert.Equal("3", profile.BookmarkCountText);
         Assert.Equal("2", profile.ExtensionCountText);
         Assert.Equal("Unavailable", profile.LastUsedText);
@@ -192,18 +197,18 @@ public sealed class ShellViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task Refresh_PreservesMatchingStateAndFormChoicesWhileAddingUncheckedProfiles()
+    public async Task Refresh_PreservesMatchingStateAndFormChoicesWhileAddingUnselectedProfiles()
     {
         using var shell = CreateShell();
         await shell.RefreshAsync();
         var stable = shell.Installations[0];
         stable.IsExpanded = true;
-        stable.ToggleBulkSelectionCommand.Execute(null);
+        stable.ActivateCommand.Execute(null);
         stable.Profiles[1].OpenDetailsCommand.Execute(null);
         stable.Profiles[1].IsSelected = true;
         shell.Options.BackupPath = "chosen.bravebackup";
         shell.Options.Compression = "High";
-        shell.ExportAllCommand.Execute(null);
+        shell.ShowGlobalBackupCommand.Execute(null);
         _apps[0] = _apps[0] with { Version = "1.1" };
         _includeNewProfile = true;
         await shell.RefreshAsync();
@@ -212,7 +217,6 @@ public sealed class ShellViewModelTests : IDisposable
         Assert.Equal("1.1", refreshed.AppInfo.Version);
         Assert.Same(refreshed, shell.ActiveInstallation);
         Assert.True(refreshed.IsActive);
-        Assert.True(refreshed.IsChecked);
         Assert.True(refreshed.IsExpanded);
         Assert.True(refreshed.Profiles[1].IsSelected);
         Assert.False(refreshed.Profiles[2].IsSelected);
@@ -223,28 +227,22 @@ public sealed class ShellViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task Refresh_RemovesMissingActiveInstallationButRetainsRemainingBulkScope()
+    public async Task Refresh_RemovesMissingActiveInstallationButRetainsRemainingGlobalScope()
     {
         using var shell = CreateShell();
         await shell.RefreshAsync();
-        shell.Installations[0].ToggleBulkSelectionCommand.Execute(null);
-        shell.Installations[1].ToggleBulkSelectionCommand.Execute(null);
-        shell.ExportAllCommand.Execute(null);
-        _apps.RemoveAt(1);
+        shell.ShowGlobalBackupCommand.Execute(null);                    // activates the first installation
+        _apps.RemoveAt(0);
         await shell.RefreshAsync();
         Assert.Null(shell.ActiveInstallation);
         Assert.Null(shell.FocusedProfile);
         Assert.True(shell.HasBackupScope);
         Assert.Single(shell.BackupInstallations);
-        shell.Installations[0].IsChecked = false;
-        Assert.False(shell.IsBulkMode);
+        Assert.True(shell.IsBulkMode); Assert.Equal(GlobalPage.Backup, shell.GlobalPage);
+        _apps.Clear();
+        await shell.RefreshAsync();
+        Assert.False(shell.IsBulkMode); Assert.Equal(GlobalPage.None, shell.GlobalPage);              // nothing left to back up
         Assert.False(shell.HasBackupScope);
-        Assert.False(shell.HasBulkSelection);
-        shell.Installations[0].IsChecked = true;
-        shell.ExportAllCommand.Execute(null);
-        Assert.Same(shell.Installations[0], shell.ActiveInstallation);
-        Assert.True(shell.HasActiveInstallation);
-        Assert.True(shell.IsBulkMode);
     }
 
     [Fact]
@@ -269,13 +267,11 @@ public sealed class ShellViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task Reset_ClearsFormAndProfileChoicesWhilePreservingSidebarStateAndBulkMode()
+    public async Task Reset_ClearsFormAndProfileChoicesWhilePreservingSidebarStateAndGlobalMode()
     {
         using var shell = CreateShell();
         await shell.RefreshAsync();
-        shell.Installations[0].ToggleBulkSelectionCommand.Execute(null);
-        shell.Installations[1].ToggleBulkSelectionCommand.Execute(null);
-        shell.ExportAllCommand.Execute(null);
+        shell.ShowGlobalBackupCommand.Execute(null);
         shell.AllProfilesSelected = true;
         shell.Options.AllCategoriesSelected = true;
         shell.Options.BackupPath = "custom.bravebackup";
@@ -287,7 +283,6 @@ public sealed class ShellViewModelTests : IDisposable
         shell.ResetBackupFormCommand.Execute(null);
         Assert.Same(active, shell.ActiveInstallation);
         Assert.True(shell.IsBulkMode);
-        Assert.All(shell.Installations, app => Assert.True(app.IsChecked));
         Assert.All(shell.Installations.SelectMany(app => app.Profiles), profile => Assert.False(profile.IsSelected));
         Assert.Equal("BraveBackup_2026-11-16_103000.bravebackup", shell.Options.BackupPath);
         Assert.True(shell.Options.EncryptBackup);

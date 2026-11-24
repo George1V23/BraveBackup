@@ -61,7 +61,7 @@ public partial class ProfileSelectionViewModel : ViewModelBase, IDisposable
     public void Dispose() => Presentation.AvatarImage?.Dispose();
 }
 
-/// <summary>Represents a sidebar installation with separate active, expanded and bulk-export states.</summary>
+/// <summary>Represents a sidebar installation with separate active and expanded states.</summary>
 public partial class InstallationViewModel : ViewModelBase, IDisposable
 {
     /// <summary>Gets immutable installation metadata.</summary>
@@ -81,7 +81,6 @@ public partial class InstallationViewModel : ViewModelBase, IDisposable
     public IRelayCommand ActivateCommand { get; }
 
     /// <summary>Gets the double-click/keyboard bulk selection command.</summary>
-    public IRelayCommand ToggleBulkSelectionCommand { get; }
 
     /// <summary>Gets a discovery-specific empty or error message.</summary>
     public string DiscoveryMessage { get; }
@@ -93,16 +92,13 @@ public partial class InstallationViewModel : ViewModelBase, IDisposable
     [ObservableProperty] private bool _isExpanded;
 
     /// <summary>Gets or sets whether this installation participates in Export All.</summary>
-    [ObservableProperty] private bool _isChecked;
-
-    /// <summary>Creates a sidebar entry with shell-owned activation and bulk-selection actions.</summary>
+    /// <summary>Creates a sidebar entry with a shell-owned activation action.</summary>
     public InstallationViewModel(BraveAppInfo app, string discoveryMessage,
-        Action<InstallationViewModel> activate, Action<InstallationViewModel> toggleBulk)
+        Action<InstallationViewModel> activate)
     {
         AppInfo = app;
         DiscoveryMessage = discoveryMessage;
         ActivateCommand = new RelayCommand(() => activate(this));
-        ToggleBulkSelectionCommand = new RelayCommand(() => toggleBulk(this));
     }
 
     /// <summary>Releases profile avatars when an installation snapshot is replaced.</summary>
