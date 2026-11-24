@@ -47,9 +47,34 @@ state, install time, granted permissions, path).
 - Tests: pure planner (installed/not installed/storage absent in backup), Linux end-to-end with exact rollback, UI planning rows, headless
   Brave check on a scratch copy (extension storage cannot be read without the extension installed, so the check is limited to "Brave starts and keeps the files").
 
-## Decisions needed from you
+## Web Store reinstall (asked by the user, 2026-11-24)
 
-1. Scope: **B first** (recommended), A as a later separate increment, or A now (requires the v9 format approval)?
-2. Storage-only restore of an extension that is not installed in the destination: skip it (recommended) or restore the folder anyway so it
-   is ready when the extension is installed later?
-3. Include the "Sync Extension Settings" folder in the restore (it is plain extension data, same mechanics) or leave it out?
+The user wants extensions restored by installing them from the Web Store when available. Findings:
+
+- **Mechanism (verified).** Chromium reads `<user data dir>/External Extensions/<id>.json` (`chrome_paths.cc`: `DIR_USER_EXTERNAL_EXTENSIONS`,
+  Chromium-branded Linux/macOS/ChromeOS; `external_provider_impl.cc` accepts `external_update_url`). **Empirical, 2026-11-24, Brave 154 on Linux,
+  scratch profile, network on:** a stopped profile with `External Extensions/cnkdjjdmfiffagllbiiilooaoofcoeff.json` containing
+  `{"external_update_url":"https://clients2.google.com/service/update2/crx"}` came up with Tab Manager Plus **7.0.0** installed under
+  `Extensions/<id>/7.0.0_0`, registered in `Preferences` (`location` 6 = external download, `from_webstore` true). The browser does the install,
+  signature check and registration itself; BraveBackup writes only one small JSON file and edits no preferences.
+- **Versions.** The Web Store update endpoint serves the **current published version only**; there is no way to request the backed-up version.
+  So "same version if available" is not possible; the result is always the latest version the Store offers for the browser (Brave sends its
+  own Chromium version, so the compatible one is chosen by the Store). The backed-up version stays in the report for comparison.
+- **Needs the network and a browser start.** Install happens when Brave next starts (a few seconds to a minute); BraveBackup cannot do it while Brave is stopped.
+  The storage restore must therefore come **after** the install, with Brave stopped again: a two-step flow (Prepare installs, start Brave once, close it, then Restore data).
+- **Only Store extensions.** Eligible: backed-up manifests whose `update_url` is the Web Store (`clients2.google.com/service/update2/crx`). Others
+  (sideloaded, unpacked, Brave built-ins) are listed and skipped.
+- **Not verified:** Windows (uses the registry `Software\\BraveSoftware\\Brave-Browser\\Extensions\\<id>` with `update_url`, not the JSON folder); whether Brave shows an
+  "extension was added" prompt before enabling an externally installed extension; Brave Store mirroring (Brave routes the Store through its own update proxy).
+  The JSON drop-in is also removed or kept by the browser as it chooses; the app must clean it up.
+
+## Decisions taken (user: "choose based on what I responded")
+
+1. **Scope:** Store reinstall plus storage restore (no package-file copy, no `Preferences` editing, no archive format change). Package files in the
+   backup stay as evidence/reference, not restored.
+2. **Not installed in the destination:** install from the Store (user opted in by selecting Extensions), then restore data in the second step; non-Store
+   extensions are skipped and reported.
+3. **"Sync Extension Settings" folder:** restored with the local one (plain extension data).
+4. **TabManagerPlus:** besides the above, its saved windows get their own restore/import (first release), as a separate increment after Extensions.
+5. **Order:** (a) storage-restore engine for already-installed extensions (offline, safest), (b) Store install step (Linux first, Windows after a native check),
+   (c) TabManagerPlus saved windows.
