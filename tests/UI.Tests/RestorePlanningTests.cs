@@ -61,6 +61,18 @@ public sealed class RestorePlanningTests : IDisposable
     }
 
     [Fact]
+    public void ExtensionsAreRestorableOnlyWhenTheBackupHoldsTheirInventory()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        ArchiveManifest Manifest(bool inventory) => new("BraveBackupArchive", 3, Guid.NewGuid(), DateTimeOffset.UtcNow, "synthetic", ["bookmarks-v1", "extensions-v1"], "balanced",
+            [new(Guid.NewGuid(), "Brave", "Stable", "1.102.13", [new ArchiveProfile(Guid.NewGuid(), "Work", "Default",
+            [new("extensions", 1, inventory ? [new ArchiveFile("e/inventory-v1.json", "extension-inventory", 10, new string('c', 64))] : [])])])]);
+        using var with = CreateWith(Manifest(true), Target("a")); var row = with.Groups[0].Profiles[0].Categories.Single(c => c.Id == "extensions");
+        Assert.True(row.IsSupported); Assert.Contains("already installed", row.SupportReason); Assert.Contains("package files are not restored", row.SupportReason);
+        using var without = CreateWith(Manifest(false), Target("b")); Assert.False(without.Groups[0].Profiles[0].Categories.Single(c => c.Id == "extensions").IsSupported);
+    }
+
+    [Fact]
     public async Task TheFrozenSelectionCarriesTheTickedCategoriesInArchiveOrder()
     {
         if (!OperatingSystem.IsLinux()) return;
