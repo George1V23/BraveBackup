@@ -203,7 +203,7 @@ against synthetic archives with the real engine; `UI.Tests` keep covering the vi
 | R8 | architecture.md and feature docs updated | — |
 | F1 | new shell: global sidebar actions, tab set, sidebar checkmarks removed, Restore destinations limited to the active installation | **F1a and F1b done 2026-11-24** (sidebar actions, tabs, About dialog; Backup page view model); review checkpoint pending |
 | F2 | native exports: TabManagerPlus, then extensions (list + unpacked ZIP) | **done 2026-11-24**, see [native-exports.md](native-exports.md); research notes, fixtures |
-| F3 | global Backup and Export pages | review checkpoint |
+| F3 | global Backup and Export pages | **done 2026-11-24** (Backup since F1a; Export page in F3, see [native-exports.md](native-exports.md)); review checkpoint pending |
 | F4 | Sync & Merge: read-only Compare, then Apply through the write pipeline | review checkpoint |
 
 ## Decisions recorded

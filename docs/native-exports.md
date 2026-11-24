@@ -32,3 +32,19 @@ Brave has no extension export of its own, so two files are offered, built from `
 `BraveExtensionsExport` and `BraveTabManagerPlusExport` (Backup), `ProfileExportsViewModel` and `ProfileExportsView` (UI, wired to the Export tab's selected profile).
 Tests: Backup `NativeExportsTests` (highest version, localized names, broken manifests, list content, ZIP content without `_metadata`, link refusal, TMP file format, running browser blocked,
 never overwrites), UI `ProfileExportsViewModelTests`.
+
+## Global Export page (F3)
+
+Sidebar **Export** (ALL INSTALLATIONS) opens one page for many profiles at once: pick profiles from any installation (own selection, independent of the Backup page; kept across
+Refresh), pick kinds (Bookmarks HTML, Bookmarks JSON, installed extensions list, Tab Manager Plus saved windows) and one destination folder (default `Documents/BraveBackup exports`).
+`GlobalExport.Run` (Application) writes one file per profile and kind, named `<installation>_<profile folder>_<kind>.<ext>`; two chosen profiles with the same name get `_2`, `_3`.
+Profiles are only read, the folder must be outside every chosen installation's data folder, an existing file is never replaced (it is listed as skipped), and one failing item (for example
+Tab Manager Plus while Brave runs) is listed as failed without stopping the others. The page shows one line per item and a saved/skipped/failed count.
+**Password CSV is deliberately not here**: each plaintext file needs its own warning for its exact destination, so it stays on each installation's Export tab. The unpacked extensions ZIP also stays per profile.
+
+Tests: Application `GlobalExportTests`, UI `GlobalExportViewModelTests` and the shell navigation test.
+
+## Global Backup page (F3)
+
+The global Backup page is the existing Backup form over every installation (F1a). It already lets the user pick profiles, categories, destination, encryption and consents across installations, so F3
+adds nothing to it beyond the navigation; no separate code path exists.

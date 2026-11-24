@@ -211,6 +211,7 @@
                 <TextBlock Text="{Binding WorkspaceTitle}" Classes="section" Margin="0,8,0,0" />
                 <views:BackupView DataContext="{Binding Backup}" />
             </StackPanel>
+            <Panel IsVisible="{Binding IsGlobalExportPage}"><views:GlobalExportView DataContext="{Binding GlobalExport}" /></Panel>
             <Border Classes="card" Margin="0,18,0,0" VerticalAlignment="Top" IsVisible="{Binding IsGlobalPlaceholderPage}">
                 <StackPanel Spacing="8">
                     <TextBlock Text="{Binding GlobalPlaceholderTitle}" Classes="section" />

@@ -170,10 +170,10 @@ public sealed class ShellViewModelTests : IDisposable
         using var shell = CreateShell();
         await shell.RefreshAsync();
         shell.ShowGlobalExportCommand.Execute(null);
-        Assert.True(shell.IsGlobalPlaceholderPage); Assert.False(shell.IsGlobalBackupPage); Assert.False(shell.IsBulkMode);
-        Assert.Contains("F3", shell.GlobalPlaceholderText);
+        Assert.True(shell.IsGlobalExportPage); Assert.False(shell.IsGlobalBackupPage); Assert.False(shell.IsBulkMode); Assert.False(shell.IsGlobalPlaceholderPage);
+        Assert.Equal(4, shell.GlobalExport.Rows.Count);                                   // every profile of every installation
         shell.ShowGlobalSyncMergeCommand.Execute(null);
-        Assert.Equal("Sync & Merge", shell.GlobalPlaceholderTitle); Assert.False(shell.ShowInstallationTabs);
+        Assert.True(shell.IsGlobalPlaceholderPage); Assert.Equal("Sync & Merge", shell.GlobalPlaceholderTitle); Assert.False(shell.ShowInstallationTabs);
         shell.Installations[1].ActivateCommand.Execute(null);
         Assert.Equal(GlobalPage.None, shell.GlobalPage); Assert.True(shell.ShowInstallationTabs); Assert.False(shell.IsGlobalPlaceholderPage);
     }
