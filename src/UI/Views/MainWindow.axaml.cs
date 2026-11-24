@@ -293,25 +293,23 @@ public partial class MainWindow : Window
     /// <summary>Releases shell-owned avatars and clears password text when closing.</summary>
     private void OnClosed(object? sender, EventArgs args) => (DataContext as ShellViewModel)?.Dispose();
 
-    /// <summary>Routes a header double-click to its independent bulk selection.</summary>
-    private void OnInstallationDoubleTapped(object? sender, TappedEventArgs args)
+    /// <summary>Shows the small About dialog: version, what data the application touches and the licences folder.</summary>
+    private async void OnAboutClick(object? sender, Avalonia.Interactivity.RoutedEventArgs args)
     {
-        if (sender is Control { DataContext: InstallationViewModel installation })
+        var version = typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "dev";
+        var close = new Button { Content = "Close", HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right };
+        var dialog = new Window { Title = "About", Width = 520, SizeToContent = SizeToContent.Height, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        close.Click += (_, _) => dialog.Close();
+        dialog.Content = new StackPanel { Margin = new Avalonia.Thickness(24), Spacing = 12, Children =
         {
-            installation.ToggleBulkSelectionCommand.Execute(null);
-            args.Handled = true;
-        }
-    }
-
-    /// <summary>Provides Shift+Space as a keyboard equivalent for double-click bulk selection.</summary>
-    private void OnInstallationKeyDown(object? sender, KeyEventArgs args)
-    {
-        if (args.Key != Key.Space || !args.KeyModifiers.HasFlag(KeyModifiers.Shift)) return;
-        if (sender is Control { DataContext: InstallationViewModel installation })
-        {
-            installation.ToggleBulkSelectionCommand.Execute(null);
-            args.Handled = true;
-        }
+            new TextBlock { Text = "Brave browsers Backup & Restore custom data", FontWeight = Avalonia.Media.FontWeight.SemiBold, TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+            new TextBlock { Text = "Version " + version },
+            new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap, Text =
+                "Reads your Brave profiles to create local backups and exports. It writes into a Brave profile only during a restore you confirm, with a safety backup first, and never while Brave is running. " +
+                "Passwords stay protected unless you explicitly choose a plaintext CSV. BraveBackup has no tie to Brave's Sync and sends nothing over the network. Third-party licences are in docs/licenses." },
+            close
+        } };
+        await dialog.ShowDialog(this);
     }
 
     /// <summary>Chooses an HTML or JSON file matching the selected bookmark format, without creating a backup archive.</summary>

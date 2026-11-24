@@ -80,8 +80,20 @@ public partial class ShellViewModel : ViewModelBase, IDisposable
     /// <summary>Gets whether the backup form covers checked installations rather than only the active one.</summary>
     [ObservableProperty] private bool _isBulkMode;
 
-    /// <summary>Gets whether at least one installation is checked for Export All.</summary>
-    public bool HasBulkSelection => Installations.Any(item => item.IsChecked);
+    /// <summary>The app-wide page shown instead of the active installation's tabs, or None.</summary>
+    [ObservableProperty] private GlobalPage _globalPage;
+    public bool ShowInstallationTabs => HasActiveInstallation && GlobalPage == GlobalPage.None;
+    public bool IsGlobalBackupPage => GlobalPage == GlobalPage.Backup;
+    public bool IsGlobalPlaceholderPage => GlobalPage is GlobalPage.Export or GlobalPage.SyncMerge;
+    public string GlobalPlaceholderTitle => GlobalPage == GlobalPage.Export ? "Export all installations" : "Sync & Merge";
+    public string GlobalPlaceholderText => GlobalPage == GlobalPage.Export
+        ? "Exporting from several installations at once arrives with the global Export page (F3). Per-installation exports are on each installation's Export tab."
+        : "Sync & Merge (Compare, then Apply) arrives in F4, following docs/diff-merge-future.md.";
+    partial void OnGlobalPageChanged(GlobalPage value)
+    {
+        OnPropertyChanged(nameof(ShowInstallationTabs)); OnPropertyChanged(nameof(IsGlobalBackupPage)); OnPropertyChanged(nameof(IsGlobalPlaceholderPage));
+        OnPropertyChanged(nameof(GlobalPlaceholderTitle)); OnPropertyChanged(nameof(GlobalPlaceholderText)); OnPropertyChanged(nameof(WorkspaceTitle));
+    }
 
     /// <summary>Gets whether an installation can provide a workspace.</summary>
     /// <summary>
@@ -106,20 +118,20 @@ public partial class ShellViewModel : ViewModelBase, IDisposable
                                                                     Enumerable.Empty<ProfileSelectionViewModel>();
 
     /// <summary>Gets whether the backup form has an individual or bulk installation scope.</summary>
-    public bool HasBackupScope => IsBulkMode ? HasBulkSelection : HasActiveInstallation;
+    public bool HasBackupScope => IsBulkMode ? Installations.Count > 0 : HasActiveInstallation;
 
     /// <summary>Gets whether the currently scoped installations have any discovered profiles.</summary>
     public bool HasBackupProfiles => BackupInstallations.Any(item => item.Profiles.Count > 0);
 
     /// <summary>Gets a title showing the active installation or bulk scope.</summary>
-    public string WorkspaceTitle => IsBulkMode && SelectedTabIndex == BackupTabIndex
-        ? "Custom backup · checked installations"
+    public string WorkspaceTitle => IsBulkMode && GlobalPage == GlobalPage.Backup
+        ? "Backup · all installations"
         : ActiveInstallation?.DisplayName ?? "Choose a Brave installation";
 
     /// <summary>Gets an explicit explanation of the selection scope.</summary>
     public string ScopeDescription => IsBulkMode
-        ? "Choose profiles from the checked installations below."
-        : "Choose profiles from the active installation. Double-click sidebar headers to prepare Export All.";
+        ? "Choose profiles from any installation below."
+        : "Choose profiles from the active installation.";
 
     /// <summary>Gets or sets the combined checkbox for all profiles currently in scope.</summary>
     public bool? AllProfilesSelected
@@ -290,7 +302,7 @@ public partial class ShellViewModel : ViewModelBase, IDisposable
             var previousActiveKey = ActiveInstallation == null ? null : InstallationKey(ActiveInstallation.AppInfo);
             var previousProfilePath = FocusedProfile?.ProfileInfo.ProfileDirectory;
             var previous = Installations.ToDictionary(item => InstallationKey(item.AppInfo), item =>
-                (item.IsChecked, item.IsExpanded, Selected: item.Profiles.Where(profile => profile.IsSelected)
+                (item.IsExpanded, Selected: item.Profiles.Where(profile => profile.IsSelected)
                     .Select(profile => profile.ProfileInfo.ProfileDirectory).ToHashSet(PathComparer)), PathComparer);
             // Build the replacement before touching the currently displayed snapshot.
             var replacements = new List<InstallationViewModel>();
@@ -301,10 +313,9 @@ public partial class ShellViewModel : ViewModelBase, IDisposable
                 foreach (var snapshot in snapshots)
                 {
                     var installation =
-                        new InstallationViewModel(snapshot.App, snapshot.Message, Activate, ToggleBulkSelection);
+                        new InstallationViewModel(snapshot.App, snapshot.Message, Activate);
                     replacements.Add(installation);
                     previous.TryGetValue(InstallationKey(snapshot.App), out var state);
-                    installation.IsChecked = state.IsChecked;
                     installation.IsExpanded = state.IsExpanded;
                     foreach (var profile in snapshot.Profiles)
                     {
@@ -334,7 +345,6 @@ public partial class ShellViewModel : ViewModelBase, IDisposable
             Installations.Clear();
             foreach (var installation in replacements)
             {
-                installation.PropertyChanged += OnInstallationChanged;
                 foreach (var profile in installation.Profiles) profile.PropertyChanged += OnProfileChanged;
                 Installations.Add(installation);
             }
@@ -343,11 +353,10 @@ public partial class ShellViewModel : ViewModelBase, IDisposable
             UpdateRestoreTargets();
             FocusedProfile = replacementFocus;
             SynchronizeExportContext();
-            if (!HasBulkSelection) IsBulkMode = false;
+            if (Installations.Count == 0) { IsBulkMode = false; GlobalPage = GlobalPage.None; }
             UpdateBackupScope();
             foreach (var old in oldInstallations) old.Dispose();
             DiscoveryMessage = Installations.Count == 0 ? "No supported Brave installations found." : string.Empty;
-            OnPropertyChanged(nameof(HasBulkSelection));
         }
         catch (Exception)
         {
@@ -370,16 +379,8 @@ public partial class ShellViewModel : ViewModelBase, IDisposable
         ActiveInstallation = installation;
         UpdateRestoreTargets();
         if (changed) SynchronizeExportContext();
-        IsBulkMode = false;
+        IsBulkMode = false; GlobalPage = GlobalPage.None;
         UpdateBackupScope();
-    }
-
-    /// <summary>Activates the double-clicked installation and toggles only its bulk-export checkmark.</summary>
-    public void ToggleBulkSelection(InstallationViewModel installation)
-    {
-        if (IsBackupRunning || PasswordCsvExport.IsBusy || ExportViewModel.IsBusy) return;
-        Activate(installation);
-        installation.IsChecked = !installation.IsChecked;
     }
 
     /// <summary>Opens a profile in the Profiles tab without checking it for backup.</summary>
@@ -390,18 +391,25 @@ public partial class ShellViewModel : ViewModelBase, IDisposable
         SelectedTabIndex = ProfilesTabIndex;
     }
 
-    /// <summary>Shows the approved bulk profile/category choices in the main workspace, without creating files.</summary>
+    private bool IsBusyForNavigation => IsBackupRunning || PasswordCsvExport.IsBusy || ExportViewModel.IsBusy;
+
+    /// <summary>Sidebar action: the backup form over every installation; the page picks installations' profiles itself.</summary>
     [RelayCommand]
-    public void ExportAll()
+    public void ShowGlobalBackup()
     {
-        if (IsBackupRunning || PasswordCsvExport.IsBusy || ExportViewModel.IsBusy || !HasBulkSelection) return;
-        if (ActiveInstallation == null) Activate(Installations.First(item => item.IsChecked));
-        IsBulkMode = true;
-        SelectedTabIndex = BackupTabIndex;
+        if (IsBusyForNavigation || Installations.Count == 0) return;
+        if (ActiveInstallation == null) Activate(Installations.First());
+        IsBulkMode = true; GlobalPage = GlobalPage.Backup;
         UpdateBackupScope();
     }
 
-    /// <summary>Restores form defaults and clears profile checkboxes, preserving activation, bulk checkmarks and scope.</summary>
+    /// <summary>Sidebar action: the app-wide Export page (placeholder until F3).</summary>
+    [RelayCommand] public void ShowGlobalExport() { if (!IsBusyForNavigation) { IsBulkMode = false; GlobalPage = GlobalPage.Export; UpdateBackupScope(); } }
+
+    /// <summary>Sidebar action: Sync &amp; Merge (placeholder until F4).</summary>
+    [RelayCommand] public void ShowGlobalSyncMerge() { if (!IsBusyForNavigation) { IsBulkMode = false; GlobalPage = GlobalPage.SyncMerge; UpdateBackupScope(); } }
+
+    /// <summary>Restores form defaults and clears profile checkboxes, preserving activation and scope.</summary>
     [RelayCommand]
     public void ResetBackupForm()
     {
@@ -496,12 +504,12 @@ public partial class ShellViewModel : ViewModelBase, IDisposable
         BackupInstallations.Clear();
         if (IsBulkMode)
         {
-            foreach (var item in Installations.Where(item => item.IsChecked)) BackupInstallations.Add(item);
+            foreach (var item in Installations) BackupInstallations.Add(item);
         }
         else if (ActiveInstallation != null) BackupInstallations.Add(ActiveInstallation);
         if (!previousScope.SequenceEqual(BackupInstallations)) Options.SelectedPasswordSource = null;
 
-        OnPropertyChanged(nameof(HasActiveInstallation));
+        OnPropertyChanged(nameof(HasActiveInstallation)); OnPropertyChanged(nameof(ShowInstallationTabs));
         OnPropertyChanged(nameof(ActiveDataDirectory));
         OnPropertyChanged(nameof(ActiveProfiles));
         OnPropertyChanged(nameof(HasBackupScope));
@@ -526,14 +534,6 @@ public partial class ShellViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(StatusText));
     }
 
-    private void OnInstallationChanged(object? sender, PropertyChangedEventArgs args)
-    {
-        if (args.PropertyName != nameof(InstallationViewModel.IsChecked)) return;
-        OnPropertyChanged(nameof(HasBulkSelection));
-        if (!HasBulkSelection) IsBulkMode = false;
-        UpdateBackupScope();
-    }
-
     private void OnProfileChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (args.PropertyName == nameof(ProfileSelectionViewModel.IsSelected))
@@ -545,7 +545,6 @@ public partial class ShellViewModel : ViewModelBase, IDisposable
 
     private void Unsubscribe(InstallationViewModel installation)
     {
-        installation.PropertyChanged -= OnInstallationChanged;
         foreach (var profile in installation.Profiles) profile.PropertyChanged -= OnProfileChanged;
     }
 
@@ -559,3 +558,5 @@ public partial class ShellViewModel : ViewModelBase, IDisposable
         IReadOnlyList<ProfileSnapshot> Profiles,
         string Message);
 }
+/// <summary>App-wide pages shown instead of the active installation's tabs.</summary>
+public enum GlobalPage { None, Backup, Export, SyncMerge }

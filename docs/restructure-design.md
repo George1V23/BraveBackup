@@ -201,7 +201,7 @@ against synthetic archives with the real engine; `UI.Tests` keep covering the vi
 | R6 | one view per page (done); one view model per page, scope-aware, moves to the start of F1 with the shell rework | UI tests, native smoke, tab screenshots |
 | R7 | archive writer and validator split per category | R1 characterization tests |
 | R8 | architecture.md and feature docs updated | — |
-| F1 | new shell: global sidebar actions, tab set, sidebar checkmarks removed, Restore destinations limited to the active installation | review checkpoint |
+| F1 | new shell: global sidebar actions, tab set, sidebar checkmarks removed, Restore destinations limited to the active installation | **F1a done 2026-11-24** (sidebar actions, tabs, About dialog; per-page view models = F1b); review checkpoint pending |
 | F2 | native exports: TabManagerPlus, then extensions (list + unpacked ZIP) | research notes, fixtures |
 | F3 | global Backup and Export pages | review checkpoint |
 | F4 | Sync & Merge: read-only Compare, then Apply through the write pipeline | review checkpoint |
@@ -217,3 +217,15 @@ against synthetic archives with the real engine; `UI.Tests` keep covering the vi
 - Open for F1: Settings and About. Proposal: About becomes a small dialog (app version, third-party licences,
   what data the app touches); the Settings tab is removed until a real default (backup folder, safety folder,
   compression) is wanted; Backups management becomes app-wide and stays unreviewed.
+
+## F1a outcome (2026-11-24)
+
+- Sidebar: the bulk-export checkmark, double-click/Shift+Space toggle and **Export All** are gone. An **ALL INSTALLATIONS** block holds **Backup**, **Export** and
+  **Sync & Merge**, and **About** sits below it. Choosing an installation returns to its tabs.
+- Global **Backup** is the existing backup form over every installation (`ShowGlobalBackup`, `GlobalPage.Backup`); the page picks profiles itself. Global **Export**
+  (F3) and **Sync & Merge** (F4) are placeholders that say so.
+- Installation tabs: Backup, Restore, Export, Import, Profiles. The **Settings** tab is removed until a real default is wanted; the **Backups** tab is removed (app-wide
+  backup management stays unreviewed); **About** is a small dialog (version, what the app touches, no tie to Brave Sync, licences location). These three follow the
+  proposal recorded above; the user has not objected, and they can be reversed at the F1 checkpoint.
+- Not yet (F1b): one view model per page (`ShellViewModel` still carries Backup, Profiles and Export state; ~100 tests bind to it) and a profile/installation catalog
+  with `OperationScope` for F3/F4.
