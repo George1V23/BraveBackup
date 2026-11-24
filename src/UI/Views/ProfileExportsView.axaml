@@ -1,0 +1,26 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:BraveBackup.UI.ViewModels"
+             x:Class="BraveBackup.UI.Views.ProfileExportsView"
+             x:DataType="vm:ProfileExportsViewModel">
+    <Border Classes="card" Margin="0,8,0,18">
+        <StackPanel Spacing="12">
+            <TextBlock Text="Tab Manager Plus and extensions" FontWeight="SemiBold" />
+            <TextBlock Text="Uses the profile selected above. Nothing in the profile is changed; each export goes to a new file you choose."
+                       Classes="muted" FontSize="11" TextWrapping="Wrap" />
+            <TextBlock Text="Tab Manager Plus saved windows" FontSize="11" />
+            <TextBlock Text="The file Tab Manager Plus imports (Options → Import). Brave must be closed. It lists tab addresses and titles in readable text."
+                       Classes="muted" FontSize="11" TextWrapping="Wrap" />
+            <Button Content="Export saved windows…" Command="{Binding ExportTabManagerPlusCommand}" HorizontalAlignment="Left" />
+            <TextBlock Text="Installed extensions" FontSize="11" Margin="0,8,0,0" />
+            <TextBlock Text="A list with Chrome Web Store links, or an unpacked ZIP you can load with Load unpacked (it gets a new ID and none of the extension's data)."
+                       Classes="muted" FontSize="11" TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal" Spacing="10">
+                <Button Content="Export extensions list…" Command="{Binding ExportExtensionsListCommand}" />
+                <Button Content="Export unpacked ZIP…" Command="{Binding ExportExtensionsZipCommand}" />
+            </StackPanel>
+            <ProgressBar IsVisible="{Binding IsBusy}" IsIndeterminate="True" />
+            <SelectableTextBlock Text="{Binding Status}" TextWrapping="Wrap" IsVisible="{Binding HasStatus}" />
+        </StackPanel>
+    </Border>
+</UserControl>
