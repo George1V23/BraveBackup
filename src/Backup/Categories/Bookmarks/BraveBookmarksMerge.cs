@@ -1,0 +1,122 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace BraveBackup.Backup.Categories.Bookmarks;
+
+/// <summary>What to do with one comparison item. Defaults: add source-only items, keep the target on a difference.</summary>
+public enum BookmarkResolution
+{
+    /// <summary>Do nothing for this item.</summary>
+    Skip,
+    /// <summary>Source-only: add it to the target at its source folder.</summary>
+    Add,
+    /// <summary>Differs: leave the target exactly as it is.</summary>
+    KeepTarget,
+    /// <summary>Differs: give the target's bookmark the source's title and move it to the source's folder.</summary>
+    TakeSource,
+    /// <summary>Differs: keep the target's bookmark and also add the source's one at its folder.</summary>
+    KeepBoth
+}
+
+/// <summary>The merged Bookmarks file bytes and what changed; contains no bookmark contents.</summary>
+public sealed record BookmarkMergeResult(byte[] Json, int Added, int Retitled, int Moved, int FoldersCreated);
+
+/// <summary>
+/// Additive merge into a target's own Bookmarks JSON. Nothing is ever removed from the target and unknown fields stay (the target tree is edited in place). New nodes get unique
+/// ids above the current maximum, fresh GUIDs and the merge time. The <c>checksum</c> field is dropped because it no longer matches; Chromium recomputes it when it saves.
+/// </summary>
+public static class BraveBookmarksMerge
+{
+    private static readonly JsonSerializerOptions Options = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    public static BookmarkResolution DefaultFor(BookmarkDifference kind) => kind switch
+    {
+        BookmarkDifference.OnlyInSource => BookmarkResolution.Add,
+        BookmarkDifference.Differs => BookmarkResolution.KeepTarget,
+        _ => BookmarkResolution.Skip
+    };
+
+    /// <param name="targetJson">The target's current Bookmarks file (a leading BOM is tolerated).</param>
+    /// <param name="comparison">The comparison made from the same file contents.</param>
+    /// <param name="choose">The resolution for an item; null or an invalid one for its kind falls back to <see cref="DefaultFor"/>.</param>
+    public static BookmarkMergeResult Merge(ReadOnlySpan<byte> targetJson, BookmarkComparison comparison, Func<BookmarkComparisonItem, BookmarkResolution?>? choose, DateTimeOffset now)
+    {
+        if (targetJson.StartsWith(new byte[] { 0xEF, 0xBB, 0xBF })) targetJson = targetJson[3..];
+        var document = JsonNode.Parse(targetJson, documentOptions: new JsonDocumentOptions { AllowTrailingCommas = true }) as JsonObject
+                       ?? throw new InvalidDataException("The target Bookmarks file is not an object.");
+        var roots = document["roots"] as JsonObject ?? throw new InvalidDataException("The target Bookmarks file has no roots.");
+        var nextId = MaxId(roots) + 1; var stamp = ((now.ToUnixTimeMilliseconds() * 1000L) + 11_644_473_600_000_000L).ToString(CultureInfo.InvariantCulture);
+        int added = 0, retitled = 0, moved = 0, folders = 0; var used = new HashSet<JsonNode>(ReferenceEqualityComparer.Instance);
+
+        JsonObject Folder(JsonObject root, IReadOnlyList<string> path)
+        {
+            var current = root;
+            foreach (var name in path)
+            {
+                var children = current["children"] as JsonArray ?? (JsonArray)(current["children"] = new JsonArray());
+                var next = children.OfType<JsonObject>().FirstOrDefault(c => (string?)c["type"] == "folder" && (string?)c["name"] == name);
+                if (next is null)
+                {
+                    next = new JsonObject { ["children"] = new JsonArray(), ["date_added"] = stamp, ["date_modified"] = stamp, ["guid"] = Guid.NewGuid().ToString(), ["id"] = (nextId++).ToString(CultureInfo.InvariantCulture), ["name"] = name, ["type"] = "folder" };
+                    children.Add(next); folders++;
+                }
+                current = next;
+            }
+            return current;
+        }
+        JsonObject RootFor(string key) => roots[key] as JsonObject ?? roots["other"] as JsonObject ?? roots.Select(p => p.Value).OfType<JsonObject>().First();
+        void AddUrl(BookmarkEntry entry)
+        {
+            var folder = Folder(RootFor(entry.Root), entry.Folders);
+            ((JsonArray)(folder["children"] ??= new JsonArray())).Add(new JsonObject { ["date_added"] = stamp, ["guid"] = Guid.NewGuid().ToString(), ["id"] = (nextId++).ToString(CultureInfo.InvariantCulture), ["name"] = entry.Title, ["type"] = "url", ["url"] = entry.Url });
+            added++;
+        }
+        (JsonObject Node, JsonArray Parent)? Find(BookmarkEntry entry)
+        {
+            var root = RootFor(entry.Root); var current = root;
+            foreach (var name in entry.Folders)
+                current = (current["children"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(c => (string?)c["type"] == "folder" && (string?)c["name"] == name)!;
+            if (current?["children"] is not JsonArray list) return null;
+            var node = list.OfType<JsonObject>().FirstOrDefault(c => (string?)c["type"] == "url" && (string?)c["url"] == entry.Url && (string?)c["name"] == entry.Title && !used.Contains(c));
+            return node is null ? null : (node, list);
+        }
+
+        foreach (var item in comparison.Items)
+        {
+            var wanted = choose?.Invoke(item) ?? DefaultFor(item.Kind); var kind = item.Kind;
+            if (kind == BookmarkDifference.OnlyInSource && wanted == BookmarkResolution.Add) AddUrl(item.Source!);
+            else if (kind == BookmarkDifference.Differs)
+            {
+                if (wanted == BookmarkResolution.KeepBoth) AddUrl(item.Source!);
+                else if (wanted == BookmarkResolution.TakeSource && Find(item.Target!) is { } found)
+                {
+                    used.Add(found.Node);
+                    if ((string?)found.Node["name"] != item.Source!.Title) { found.Node["name"] = item.Source.Title; retitled++; }
+                    if (item.Source.LocationKey != item.Target!.LocationKey)
+                    {
+                        found.Parent.Remove(found.Node);                                              // a move: the same node, new parent
+                        ((JsonArray)(Folder(RootFor(item.Source.Root), item.Source.Folders)["children"] ??= new JsonArray())).Add(found.Node); moved++;
+                    }
+                }
+            }
+        }
+        document.Remove("checksum");
+        return new(Encoding.UTF8.GetBytes(document.ToJsonString(Options)), added, retitled, moved, folders);
+    }
+
+    private static long MaxId(JsonNode? node)
+    {
+        long max = 0;
+        switch (node)
+        {
+            case JsonObject o:
+                if (o["id"] is JsonValue v && long.TryParse((string?)v.GetValue<object>().ToString(), NumberStyles.None, CultureInfo.InvariantCulture, out var id)) max = id;
+                foreach (var child in o) max = Math.Max(max, MaxId(child.Value)); break;
+            case JsonArray a: foreach (var child in a) max = Math.Max(max, MaxId(child)); break;
+        }
+        return max;
+    }
+}
