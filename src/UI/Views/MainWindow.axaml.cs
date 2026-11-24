@@ -24,6 +24,7 @@ public partial class MainWindow : Window
         DataContext = shell;
         shell.ProfileExports.PickDestination = PickExportDestinationAsync;
         shell.GlobalExport.PickFolder = PickExportFolderAsync;
+        shell.SyncMerge.PickBackupFile = PickRestoreSourceAsync;
         shell.Backup.ConfirmBackupOverwrite = ConfirmBackupOverwriteAsync;
         shell.Backup.ConfirmUnencryptedExtensionData = ConfirmUnencryptedExtensionDataAsync;
         shell.Backup.ConfirmUnencryptedNativeSessions = ConfirmUnencryptedNativeSessionsAsync;

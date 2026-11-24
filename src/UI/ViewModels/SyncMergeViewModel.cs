@@ -6,6 +6,8 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text.Json;
 using BraveBackup.Application.Restore;
+using BraveBackup.Backup.Archive;
+using BraveBackup.Core.Archive;
 using BraveBackup.Backup.Restore;
 using BraveBackup.Platform.Files;
 using System.Threading.Tasks;
@@ -39,6 +41,9 @@ public partial class MergeRow : ObservableObject
     }
 }
 
+/// <summary>A profile stored in a backup file, offered as a source when the backup holds its bookmarks.</summary>
+public sealed record BackupProfileChoice(Guid ProfileId, string Label) { public override string ToString() => Label; }
+
 /// <summary>A profile that can be a source or a target, labelled with its installation.</summary>
 public sealed record SyncProfileChoice(BraveAppInfo Installation, BraveProfileInfo Profile, string Label, string InstallationName = "", string ProfileName = "")
 {
@@ -68,6 +73,18 @@ public partial class SyncMergeViewModel : ViewModelBase, IDisposable
     /// <summary>Test/host process observation for the merge; null uses the actual host.</summary>
     public Func<BraveBackup.Platform.Processes.ProcessPresence>? ObserveBrowserState { get; set; }
 
+    /// <summary>Chooses an existing backup file; set by the window.</summary>
+    public Func<Task<string?>>? PickBackupFile { get; set; }
+    public ObservableCollection<BackupProfileChoice> BackupProfiles { get; } = [];
+    private string? _unlockedPassword;
+    [ObservableProperty] private bool _sourceIsBackup;
+    [ObservableProperty] private string _backupPath = string.Empty;
+    [ObservableProperty] private string _backupPassword = string.Empty;
+    [ObservableProperty] private bool _needsUnlock;
+    [ObservableProperty] private string _backupStatus = string.Empty;
+    [ObservableProperty] private BackupProfileChoice? _selectedBackupProfile;
+    public bool HasBackupStatus => BackupStatus.Length != 0;
+    public bool SourceIsProfile => !SourceIsBackup;
     [ObservableProperty] private SyncProfileChoice? _source;
     [ObservableProperty] private SyncProfileChoice? _target;
     [ObservableProperty] private bool _isBusy;
@@ -78,6 +95,7 @@ public partial class SyncMergeViewModel : ViewModelBase, IDisposable
     [ObservableProperty] private bool _rollbackPromptVisible;
     [ObservableProperty] private string _report = string.Empty;
 
+    private string SourceLabel => SourceIsBackup ? $"{Path.GetFileName(BackupPath)} › {SelectedBackupProfile?.Label}" : Source?.Label ?? string.Empty;
     public bool HasSummary => Summary.Length != 0;
     public bool HasRows => Rows.Count > 0;
     public bool HasMessage => Message.Length != 0;
@@ -93,15 +111,21 @@ public partial class SyncMergeViewModel : ViewModelBase, IDisposable
         RestorePhase.Preparing => "Preparing safety backup", RestorePhase.Running => "Merging", RestorePhase.Completed => "Merged", RestorePhase.RollingBack => "Rolling back",
         RestorePhase.RolledBack => "Rolled back", RestorePhase.Failed => "Merge failed", RestorePhase.RecoveryIncomplete => "Recovery incomplete", RestorePhase.Pausing => "Pausing…", RestorePhase.Paused => "Paused", _ => string.Empty
     };
-    public string Availability => IsBusy ? "Working…" : Source is null || Target is null ? "Choose a source and a target profile." :
-        SameProfile ? "Choose two different profiles." : "Ready. Comparing only reads the two Bookmarks files.";
-    private bool SameProfile => Source is not null && Target is not null && Source.Profile.ProfileDirectory == Target.Profile.ProfileDirectory;
-    private bool CanCompare() => CanChangeScope && Source is not null && Target is not null && !SameProfile;
+    private bool HasSource => SourceIsBackup ? SelectedBackupProfile is not null : Source is not null;
+    public string Availability => IsBusy ? "Working…" : !HasSource || Target is null ? (SourceIsBackup ? "Open a backup, choose its profile and a target profile." : "Choose a source and a target profile.") :
+        SameProfile ? "Choose two different profiles." : "Ready. Comparing only reads the source and the target's Bookmarks files.";
+    private bool SameProfile => !SourceIsBackup && Source is not null && Target is not null && Source.Profile.ProfileDirectory == Target.Profile.ProfileDirectory;
+    private bool CanCompare() => CanChangeScope && HasSource && Target is not null && !SameProfile;
     private bool CanMerge() => CanChangeScope && _comparison is not null && _comparedTarget is not null && ReferenceEquals(_comparedTarget, Target) && Rows.Any(r => r.Item.Kind != BookmarkDifference.Same && r.Item.Kind != BookmarkDifference.OnlyInTarget);
 
     partial void OnSummaryChanged(string value) => OnPropertyChanged(nameof(HasSummary));
     partial void OnMessageChanged(string value) => OnPropertyChanged(nameof(HasMessage));
     partial void OnSourceChanged(SyncProfileChoice? value) => ScopeChanged();
+    partial void OnSourceIsBackupChanged(bool value) { OnPropertyChanged(nameof(SourceIsProfile)); ClearComparison(); ScopeChanged(); }
+    partial void OnSelectedBackupProfileChanged(BackupProfileChoice? value) { if (CanChangeScope) ClearComparison(); ScopeChanged(); }
+    partial void OnBackupStatusChanged(string value) => OnPropertyChanged(nameof(HasBackupStatus));
+    partial void OnBackupPathChanged(string value) { ForgetBackup(); OpenBackupCommand.NotifyCanExecuteChanged(); }
+    partial void OnBackupPasswordChanged(string value) => OpenBackupCommand.NotifyCanExecuteChanged();
     partial void OnTargetChanged(SyncProfileChoice? value) => ScopeChanged();
     partial void OnIsBusyChanged(bool value) => ScopeChanged();
     partial void OnPhaseChanged(RestorePhase value) { foreach (var n in new[] { nameof(IsOperationOpen), nameof(IsFinished), nameof(Title), nameof(CanOfferRollback), nameof(CanDeleteSafetyBackup), nameof(IsCloseBlocked), nameof(CanChangeScope) }) OnPropertyChanged(n); ScopeChanged(); }
@@ -126,11 +150,12 @@ public partial class SyncMergeViewModel : ViewModelBase, IDisposable
     [RelayCommand(CanExecute = nameof(CanCompare))]
     private async Task CompareAsync()
     {
-        var source = Source!; var target = Target!;
+        var source = Source; var target = Target!;
         IsBusy = true; ClearComparison(); Message = string.Empty;
         try
         {
-            var (comparison, hash) = await Task.Run(() => { var bytes = ReadBytes(target); return (BraveBookmarksCompare.Compare(Read(source), Parse(bytes)), Hash(bytes)); });
+            var backupProfile = SelectedBackupProfile; var fromBackup = SourceIsBackup; var path = BackupPath; var secret = _unlockedPassword;
+            var (comparison, hash) = await Task.Run(() => { var bytes = ReadBytes(target); var sourceFile = fromBackup ? Parse(ReadFromBackup(path, secret, backupProfile!.ProfileId)) : Read(source!); return (BraveBookmarksCompare.Compare(sourceFile, Parse(bytes)), Hash(bytes)); });
             _comparison = comparison; _comparedTargetHash = hash; _comparedTarget = target;
             var names = comparison.RootNames; var actionable = comparison.Items.Where(i => i.Kind is BookmarkDifference.OnlyInSource or BookmarkDifference.Differs).ToList();
             foreach (var item in actionable.Take(MaximumRows)) Rows.Add(new(item, item.Kind == BookmarkDifference.OnlyInSource
@@ -175,8 +200,58 @@ public partial class SyncMergeViewModel : ViewModelBase, IDisposable
         }, action => Post(action), () => { }, "Merging into");
         _operation.Changed += Sync;
         var item = new RestorePlannedItem(Guid.NewGuid(), "Sync & Merge source", target.InstallationName, target.ProfileName, target.Installation, target.Profile, [RestoreCategories.MergeBookmarks]);
-        await _operation.ReviewAsync($"{target.Label} (from {Source?.Label})", null, [item], _safety.EffectiveFolder, null);
+        await _operation.ReviewAsync($"{target.Label} (from {SourceLabel})", null, [item], _safety.EffectiveFolder, null);
         if (_operation.Phase == RestorePhase.Reviewing) await _operation.ConfirmAsync();
+    }
+
+    private bool CanOpenBackup() => CanChangeScope && !string.IsNullOrWhiteSpace(BackupPath) && (!NeedsUnlock || BackupPassword.Length != 0);
+
+    /// <summary>Chooses a backup file with the host's picker and opens it.</summary>
+    [RelayCommand]
+    private async Task BrowseBackupAsync()
+    {
+        if (!CanChangeScope || PickBackupFile is null) return;
+        var path = await PickBackupFile(); if (string.IsNullOrWhiteSpace(path)) return;
+        BackupPath = path; await OpenBackupAsync();
+    }
+
+    /// <summary>Validates the backup (asking for its password when encrypted) and lists the profiles whose bookmarks it holds.</summary>
+    [RelayCommand(CanExecute = nameof(CanOpenBackup))]
+    private async Task OpenBackupAsync()
+    {
+        var path = BackupPath; var secret = NeedsUnlock ? BackupPassword : null;
+        IsBusy = true; BackupProfiles.Clear(); SelectedBackupProfile = null;
+        try
+        {
+            var result = await Task.Run(() => BraveArchiveInspection.Read(path, secret));
+            NeedsUnlock = result.Encrypted;
+            if (result.Manifest is not { } manifest) { BackupStatus = "Encrypted backup. Enter its password and choose Open backup."; return; }
+            foreach (var installation in manifest.Installations)
+                foreach (var profile in installation.Profiles.Where(HoldsBookmarks))
+                    BackupProfiles.Add(new(profile.Id, $"{installation.Product} {installation.Channel} › {profile.DisplayName}"));
+            _unlockedPassword = secret; BackupPassword = string.Empty; NeedsUnlock = false;
+            BackupStatus = BackupProfiles.Count == 0 ? "This backup holds no bookmarks to compare." : "Backup validated. Choose the profile to bring bookmarks from.";
+            SelectedBackupProfile = BackupProfiles.FirstOrDefault();
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+        { BackupStatus = "Unable to open the backup. Check the file, the format and the password. Nothing was changed."; }
+        finally { IsBusy = false; OpenBackupCommand.NotifyCanExecuteChanged(); }
+    }
+
+    private static bool HoldsBookmarks(ArchiveProfile profile) => profile.Categories.Any(c => c.Id == "bookmarks" && c.Version == 1 && c.Files.Any(f => f.Role == "native-source"));
+
+    private void ForgetBackup()
+    {
+        _unlockedPassword = null; BackupProfiles.Clear(); SelectedBackupProfile = null; NeedsUnlock = false; BackupPassword = string.Empty; BackupStatus = string.Empty;
+        if (CanChangeScope) ClearComparison();
+    }
+
+    private static byte[] ReadFromBackup(string path, string? password, Guid profileId)
+    {
+        var inspection = BraveArchiveInspection.Read(path, password);
+        var manifest = inspection.Manifest ?? throw new InvalidDataException("Unlock the backup first.");
+        using var stream = SnapshotFileAccess.OpenRead(inspection.SourcePath);
+        return BraveBookmarksRestore.ReadSource(stream, password, manifest, profileId);
     }
 
     private void Sync()
@@ -194,9 +269,9 @@ public partial class SyncMergeViewModel : ViewModelBase, IDisposable
     [RelayCommand] private void Done() { _operation?.Done(); Finish(); }
     /// <summary>Dismisses the result and deletes the automatic safety backup (ends the ability to undo).</summary>
     [RelayCommand] private void DoneAndDelete() { _operation?.Done(deleteSafetyBackup: true); Finish(); }
-    private void Finish() { _operation?.Dispose(); _operation = null; Checklist.Clear(); Report = string.Empty; Message = string.Empty; Phase = RestorePhase.Idle; ClearComparison(); }
+    private void Finish() { _operation?.Dispose(); _operation = null; _unlockedPassword = null; Checklist.Clear(); Report = string.Empty; Message = string.Empty; Phase = RestorePhase.Idle; ClearComparison(); }
 
-    public void Dispose() { if (_disposed) return; _disposed = true; _operation?.Dispose(); _operation = null; _safety.Dispose(); }
+    public void Dispose() { if (_disposed) return; _disposed = true; _unlockedPassword = null; BackupPassword = string.Empty; _operation?.Dispose(); _operation = null; _safety.Dispose(); }
 
     private static byte[] ReadBytes(SyncProfileChoice choice)
     {
