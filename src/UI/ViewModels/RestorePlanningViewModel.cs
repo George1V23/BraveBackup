@@ -42,6 +42,8 @@ public partial class RestoreCategoryChoice : ViewModelBase
     public string Name { get; }
     public bool IsSupported { get; }
     public string SupportReason { get; }
+    /// <summary>True for a Tab Manager Plus category that holds saved windows (exported through the extension's own import, not restored by the engine).</summary>
+    public bool HasPayload { get; }
     /// <summary>Selecting an unsupported category is ignored; selection never touches browser files.</summary>
     public bool IsSelected
     {
@@ -52,6 +54,7 @@ public partial class RestoreCategoryChoice : ViewModelBase
     {
         Id = category.Id; Name = category.Id + " (v" + category.Version + ")"; _changed = changed;
         (IsSupported, SupportReason) = Evaluate(category);
+        HasPayload = category.Version == 1 && category.Files.Any(f => f.Role == "portable-extension-windows");
     }
     /// <summary>How the backup stores passwords and what that means for restoring; never includes credential values.</summary>
     internal static string PasswordRepresentation(ArchiveCategory category) => category.Files.Any(file => file.Role == "plaintext-password-csv")
@@ -78,6 +81,7 @@ public partial class RestoreCategoryChoice : ViewModelBase
     {
         if (category.Id == BraveSettingsRestore.CategoryId) return EvaluateSettings(category);
         if (category.Id == BraveExtensionsRestore.CategoryId) return EvaluateExtensions(category);
+        if (category.Id == "tabmanagerplus") return (false, "Saved windows are restored through Tab Manager Plus itself: use \"Export saved windows file\" and import the file in the extension (Options → Import).");
         if (category.Id != "bookmarks")
             return (false, (category.Id == "passwords" ? PasswordRepresentation(category) + " " : string.Empty) +
                            "Restore writer and compatibility checks are not enabled yet. Included data can be inspected only.");
@@ -199,6 +203,8 @@ public partial class RestorePlanningViewModel : ViewModelBase, IDisposable
         Groups.SelectMany(group => group.Profiles.Where(p => p.IsSelected && p.Categories.Any(c => c.IsSelected && c.IsSupported))
             .Select(p => new RestorePlannedItem(p.SourceId, p.Name, p.SelectedInstallation!.Name, p.SelectedProfile!.Name,
                 p.SelectedInstallation.Info, p.SelectedProfile.Info, p.Categories.Where(c => c.IsSelected && c.IsSupported).Select(c => c.Id).ToArray()))).ToArray();
+    /// <summary>The selected archived profiles whose backup holds Tab Manager Plus saved windows (they are exported, not restored by the engine).</summary>
+    public IReadOnlyList<RestoreProfileChoice> SavedWindowSources => Profiles.Where(p => p.IsSelected && p.Categories.Any(c => c.Id == "tabmanagerplus" && c.HasPayload)).ToArray();
     private IEnumerable<RestoreProfileChoice> Profiles => Groups.SelectMany(g => g.Profiles);
     private static StringComparer PathComparer => HostEnvironment.IsWindows ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
     [ObservableProperty] private bool _isChecking;

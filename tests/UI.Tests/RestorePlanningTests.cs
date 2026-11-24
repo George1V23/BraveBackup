@@ -73,6 +73,19 @@ public sealed class RestorePlanningTests : IDisposable
     }
 
     [Fact]
+    public void SavedWindowsAreOfferedForExportNotSelectableForTheEngine()
+    {
+        ArchiveManifest Manifest(bool payload) => new("BraveBackupArchive", 5, Guid.NewGuid(), DateTimeOffset.UtcNow, "synthetic", ["bookmarks-v1", "tabmanagerplus-v1"], "balanced",
+            [new(Guid.NewGuid(), "Brave", "Stable", "1.102.13", [new ArchiveProfile(Guid.NewGuid(), "Work", "Default",
+            [new("tabmanagerplus", 1, payload ? [new ArchiveFile("t/saved-windows-v1.json", "portable-extension-windows", 10, new string('d', 64))] : [])])])]);
+        using var with = CreateWith(Manifest(true), Target("a")); var profile = with.Groups[0].Profiles[0];
+        var row = profile.Categories.Single(c => c.Id == "tabmanagerplus");
+        Assert.False(row.IsSupported); Assert.True(row.HasPayload); Assert.Contains("Export saved windows file", row.SupportReason);
+        Assert.Empty(with.SavedWindowSources); profile.IsSelected = true; Assert.Same(profile, Assert.Single(with.SavedWindowSources));
+        using var without = CreateWith(Manifest(false), Target("b")); without.Groups[0].Profiles[0].IsSelected = true; Assert.Empty(without.SavedWindowSources);
+    }
+
+    [Fact]
     public async Task TheFrozenSelectionCarriesTheTickedCategoriesInArchiveOrder()
     {
         if (!OperatingSystem.IsLinux()) return;

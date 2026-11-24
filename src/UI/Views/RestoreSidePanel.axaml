@@ -33,6 +33,13 @@
                     </StackPanel>
                     <SelectableTextBlock Text="{Binding Execution.StoreInstallText}" TextWrapping="Wrap" IsVisible="{Binding Execution.HasStoreInstallText}" />
                 </StackPanel>
+                <!-- Tab Manager Plus saved windows: exported in the extension's own file format and imported by the extension itself. -->
+                <StackPanel Spacing="6" IsVisible="{Binding Execution.CanExportSavedWindows}">
+                    <TextBlock Text="Tab Manager Plus saved windows" Classes="muted" FontSize="11" />
+                    <TextBlock Text="The extension restores saved windows through its own import. This creates the file it expects; nothing in Brave is changed, and Brave must be open for the import." TextWrapping="Wrap" Classes="muted" FontSize="12" />
+                    <Button Content="Export saved windows file…" Command="{Binding Execution.ExportSavedWindowsCommand}" HorizontalAlignment="Left" />
+                    <SelectableTextBlock Text="{Binding Execution.SavedWindowsText}" TextWrapping="Wrap" IsVisible="{Binding Execution.HasSavedWindowsText}" />
+                </StackPanel>
             </StackPanel>
         </Border>
         <!-- From the first write on: checklist, progress, pause/rollback/resume and the report replace the summary. -->
