@@ -12,6 +12,7 @@ dated checkpoint notes: they record what was true at that checkpoint, and later 
 - [ui-decisions.md](ui-decisions.md), [ui-phase3.md](ui-phase3.md): approved shell and UI decisions
 - [backup-completion-plan.md](backup-completion-plan.md), [backup-interface-completion.md](backup-interface-completion.md): Backup checkpoints
 - [restore-completion-plan.md](restore-completion-plan.md): Restore phases and their status
+- [native-exports.md](native-exports.md): F2 exports from a live profile (Tab Manager Plus file, extensions list and unpacked ZIP)
 - [diff-merge-future.md](diff-merge-future.md): Sync & Merge scope
 
 ## Archive format

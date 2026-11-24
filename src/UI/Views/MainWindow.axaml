@@ -193,6 +193,7 @@
                             <Border IsEnabled="{Binding CanUsePasswordCsv}">
                                 <views:PasswordCsvExportView DataContext="{Binding PasswordCsvExport}" />
                             </Border>
+                            <views:ProfileExportsView DataContext="{Binding ProfileExports}" />
                         </StackPanel>
                     </ScrollViewer>
                 </TabItem>

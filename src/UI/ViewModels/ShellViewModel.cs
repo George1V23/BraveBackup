@@ -44,6 +44,8 @@ public partial class ShellViewModel : ViewModelBase, IDisposable, IBackupHost
     public MainViewModel ExportViewModel { get; }
     /// <summary>Standalone CSV workflow, sharing the profile selected in the existing bookmark export section.</summary>
     public PasswordCsvExportViewModel PasswordCsvExport { get; } = new();
+    /// <summary>Tab Manager Plus and extensions exports for the profile selected in the Export tab.</summary>
+    public ProfileExportsViewModel ProfileExports { get; } = new();
     public bool CanUseBookmarkExport => !IsRefreshing && !Backup.IsBackupRunning && !PasswordCsvExport.IsBusy;
     public bool CanUsePasswordCsv => !IsRefreshing && !Backup.IsBackupRunning && !ExportViewModel.IsBusy;
 
@@ -171,6 +173,7 @@ public partial class ShellViewModel : ViewModelBase, IDisposable, IBackupHost
     {
         if (!PasswordCsvExport.IsBusy)
             PasswordCsvExport.SetContext(ExportViewModel.SelectedApp?.AppInfo, ExportViewModel.SelectedProfile?.ProfileInfo);
+        ProfileExports.SetContext(ExportViewModel.SelectedApp?.AppInfo, ExportViewModel.SelectedProfile?.ProfileInfo);
     }
     private void NotifyExportAvailability()
     {

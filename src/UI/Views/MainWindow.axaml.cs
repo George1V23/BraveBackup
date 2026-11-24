@@ -22,6 +22,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         var shell = new ShellViewModel(pickBackupPath: PickBackupPathAsync) { ExportFilePicker = PickExportFileAsync };
         DataContext = shell;
+        shell.ProfileExports.PickDestination = PickExportDestinationAsync;
         shell.Backup.ConfirmBackupOverwrite = ConfirmBackupOverwriteAsync;
         shell.Backup.ConfirmUnencryptedExtensionData = ConfirmUnencryptedExtensionDataAsync;
         shell.Backup.ConfirmUnencryptedNativeSessions = ConfirmUnencryptedNativeSessionsAsync;
@@ -46,6 +47,15 @@ public partial class MainWindow : Window
     {
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         { Title = "Save restore report", SuggestedFileName = "restore-report.txt", DefaultExtension = "txt" });
+        return file?.TryGetLocalPath();
+    }
+
+    /// <summary>Chooses a new file for a profile export (suggested name, extension without dot); the export itself refuses existing files.</summary>
+    private async Task<string?> PickExportDestinationAsync(string suggestedName, string extension)
+    {
+        if (!StorageProvider.CanSave) return null;
+        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        { Title = "Choose export destination", SuggestedFileName = suggestedName, DefaultExtension = extension });
         return file?.TryGetLocalPath();
     }
 
