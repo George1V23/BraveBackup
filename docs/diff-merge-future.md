@@ -1,5 +1,7 @@
 # Future offline diff/merge tool
 
+> Status 2026-11-24: F4 started, see [sync-merge.md](sync-merge.md) (read-only bookmark Compare done; Apply designed).
+
 Requested after the Restore control review. This remains later work within **Profiles → Merge/Sync**, separate from the
 approved replacement-restore behavior.
 

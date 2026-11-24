@@ -1,0 +1,33 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:BraveBackup.UI.ViewModels"
+             x:Class="BraveBackup.UI.Views.SyncMergeView"
+             x:DataType="vm:SyncMergeViewModel">
+    <ScrollViewer>
+        <StackPanel Spacing="14" Margin="0,8,0,18">
+            <TextBlock Text="Sync &amp; Merge · Bookmarks" Classes="section" />
+            <Border Classes="card">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="Compare two profiles' bookmarks by address. Nothing is changed by comparing." Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                    <TextBlock Text="Source (what you want to bring over)" FontSize="11" />
+                    <ComboBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding Source}" PlaceholderText="Choose a profile" HorizontalAlignment="Stretch" />
+                    <TextBlock Text="Target (the profile that would receive it)" FontSize="11" />
+                    <ComboBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding Target}" PlaceholderText="Choose a profile" HorizontalAlignment="Stretch" />
+                    <TextBlock Text="{Binding Availability}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                    <ProgressBar IsVisible="{Binding IsBusy}" IsIndeterminate="True" />
+                    <Button Content="Compare" Command="{Binding CompareCommand}" Classes="accent" HorizontalAlignment="Left" />
+                </StackPanel>
+            </Border>
+            <Border Classes="card" IsVisible="{Binding HasSummary}">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" />
+                    <ItemsControl ItemsSource="{Binding Differences}" IsVisible="{Binding HasDifferences}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="x:String"><SelectableTextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="11" Margin="0,2" /></DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>
