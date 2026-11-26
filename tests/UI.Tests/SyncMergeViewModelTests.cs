@@ -66,6 +66,20 @@ public sealed class SyncMergeViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task IdenticalDuplicateSourceBookmarksDoNotBreakMerge()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var a = Installation("Stable", ("Default", Marks(("Dup", "https://d.test/"), ("Dup", "https://d.test/"))));
+        var b = Installation("Beta", ("Default", Marks(("Home", "https://a.test/"))));
+        File.SetUnixFileMode(b.Profiles[0].ProfileInfo.BookmarksPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        var vm = new SyncMergeViewModel(Path.Combine(_root, "safety")) { Post = action => action(), ObserveBrowserState = () => ProcessPresence.Stopped };
+        vm.Load([a, b]); vm.Source = vm.Profiles[0]; vm.Target = vm.Profiles[1];
+        await vm.CompareCommand.ExecuteAsync(null);
+        await vm.MergeCommand.ExecuteAsync(null);
+        Assert.Equal(RestorePhase.Completed, vm.Phase);
+    }
+
+    [Fact]
     public async Task MergesWithTheChosenResolutionsKeepsASafetyBackupAndCanBeRolledBackExactly()
     {
         if (!OperatingSystem.IsLinux()) return;

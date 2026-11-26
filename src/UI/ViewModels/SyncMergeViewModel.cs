@@ -165,7 +165,7 @@ public partial class SyncMergeViewModel : ViewModelBase, IDisposable
                       $"{comparison.Count(BookmarkDifference.OnlyInSource)} only in the source (a merge adds them) · {comparison.Count(BookmarkDifference.OnlyInTarget)} only in the target (kept)." +
                       (actionable.Count > MaximumRows ? $" The first {MaximumRows} differences are listed; the others keep their defaults (add source-only items, keep the target)." : string.Empty);
         }
-        catch (Exception error) when (error is IOException or JsonException or InvalidDataException or UnauthorizedAccessException)
+        catch (Exception error) when (error is IOException or JsonException or InvalidDataException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
         { Summary = error is IOException or UnauthorizedAccessException ? "A Bookmarks file could not be read." : "A Bookmarks file is not valid."; }
         finally { IsBusy = false; OnPropertyChanged(nameof(HasRows)); MergeCommand.NotifyCanExecuteChanged(); }
     }
@@ -174,7 +174,7 @@ public partial class SyncMergeViewModel : ViewModelBase, IDisposable
     [RelayCommand(CanExecute = nameof(CanMerge))]
     private async Task MergeAsync()
     {
-        var comparison = _comparison!; var target = _comparedTarget!; var choices = Rows.ToDictionary(r => r.Item, r => r.Selected.Value);
+        var comparison = _comparison!; var target = _comparedTarget!; var choices = Rows.ToDictionary<MergeRow, object, BookmarkResolution>(r => r.Item, r => r.Selected.Value, ReferenceEqualityComparer.Instance);
         Message = string.Empty; IsBusy = true; byte[] merged;
         try
         {
