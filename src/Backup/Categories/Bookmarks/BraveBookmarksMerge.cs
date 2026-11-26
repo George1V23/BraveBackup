@@ -67,7 +67,7 @@ public static class BraveBookmarksMerge
             }
             return current;
         }
-        JsonObject RootFor(string key) => roots[key] as JsonObject ?? roots["other"] as JsonObject ?? roots.Select(p => p.Value).OfType<JsonObject>().First();
+        JsonObject RootFor(string key) => roots[key] as JsonObject ?? roots["other"] as JsonObject ?? roots.Select(p => p.Value).OfType<JsonObject>().FirstOrDefault() ?? throw new InvalidDataException("The target has no bookmark roots.");
         void AddUrl(BookmarkEntry entry)
         {
             var folder = Folder(RootFor(entry.Root), entry.Folders);

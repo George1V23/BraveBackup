@@ -303,7 +303,7 @@ public partial class ShellViewModel : ViewModelBase, IDisposable, IBackupHost
     /// <summary>Activates an installation and returns from bulk to its individual workspace.</summary>
     public void Activate(InstallationViewModel installation)
     {
-        if (SyncMerge.IsOperationOpen || Backup.IsBackupRunning || PasswordCsvExport.IsBusy || ExportViewModel.IsBusy || !Installations.Contains(installation)) return;
+        if (RestorePreview.Execution.IsOperationOpen || SyncMerge.IsOperationOpen || Backup.IsBackupRunning || PasswordCsvExport.IsBusy || ExportViewModel.IsBusy || !Installations.Contains(installation)) return;
         foreach (var item in Installations) item.IsActive = ReferenceEquals(item, installation);
         var changed = !ReferenceEquals(ActiveInstallation, installation);
         if (changed) FocusedProfile = installation.Profiles.FirstOrDefault();
@@ -322,7 +322,7 @@ public partial class ShellViewModel : ViewModelBase, IDisposable, IBackupHost
         SelectedTabIndex = ProfilesTabIndex;
     }
 
-    private bool IsBusyForNavigation => SyncMerge.IsOperationOpen || SyncMerge.IsBusy || Backup.IsBackupRunning || PasswordCsvExport.IsBusy || ExportViewModel.IsBusy;
+    private bool IsBusyForNavigation => RestorePreview.Execution.IsOperationOpen || SyncMerge.IsOperationOpen || SyncMerge.IsBusy || Backup.IsBackupRunning || PasswordCsvExport.IsBusy || ExportViewModel.IsBusy;
 
     /// <summary>Sidebar action: the backup form over every installation; the page picks installations' profiles itself.</summary>
     [RelayCommand]
