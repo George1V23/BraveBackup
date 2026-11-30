@@ -24,7 +24,8 @@ public sealed record BraveProfileRestoreItem(Guid SourceProfileId, BraveAppInfo 
 }
 
 /// <summary>
-/// Owns everything for one explicit restore of the supported categories (today Bookmarks and Settings): frozen context, recovery artifacts, retained
+/// Owns everything for one explicit restore. On Linux it hands every operation with reviewed selections to the guarded engine; this class's own
+/// path (Bookmarks and Settings only, any Brave version) remains for hosts the guarded engine does not cover yet. It also owns: frozen context, recovery artifacts, retained
 /// targets and the transaction. Creating it writes nothing; the host must call <see cref="Transaction"/> Prepare/Run only after the user presses Restore.
 /// </summary>
 /// <remarks>Each profile and category becomes one mutation in the order given; the file written is <c>Bookmarks</c> or <c>Preferences</c>.</remarks>
@@ -40,7 +41,7 @@ public sealed class BraveProfileRestoreSession : IDisposable
     /// <summary>For every mutation, the index of the (item, category) step it belongs to; a step is one checklist row.</summary>
     public IReadOnlyList<int> MutationSteps { get; }
     /// <summary>Full path of the authenticated restart record that allows rollback after an app restart; null when this restore cannot offer it (plain safety backup, folder targets or a non-Linux host).</summary>
-    public string? RestartRecordPath { get; private init; }
+    public string? RestartRecordPath { get; internal init; }
     /// <summary>Plain-language lines about what the plan skips (for example extensions that are not installed in the destination).</summary>
     public IReadOnlyList<string> Notes { get; }
 
@@ -54,7 +55,6 @@ public sealed class BraveProfileRestoreSession : IDisposable
     {
         "bookmarks" => BraveBookmarksRestore.FileName,
         BraveSettingsRestore.CategoryId => BraveSettingsRestore.FileName,
-        BraveExtensionsRestore.CategoryId => string.Empty,   // folders, not one file; see the mutation list
         _ => null
     };
 
@@ -71,8 +71,8 @@ public sealed class BraveProfileRestoreSession : IDisposable
             throw new InvalidDataException("Select at least one supported data category for every mapping.");
         var inspection = BraveArchiveInspection.Read(archivePath, archivePassword, token);
         var manifest = inspection.Manifest ?? throw new InvalidDataException("Unlock the archive first.");
-        // One planned write: a file in the profile directory, or a whole folder (extension storage) below it.
-        var writes = new List<(int Step, string Category, string Directory, string Name, bool Folder, RestoreFileImage Image)>();
+        // One planned write: a file in the profile directory.
+        var writes = new List<(int Step, string Category, string Directory, string Name, RestoreFileImage Image)>();
         var notes = new List<string>();
         try
         {
@@ -80,25 +80,16 @@ public sealed class BraveProfileRestoreSession : IDisposable
                 for (var index = 0; index < steps.Length; index++)
                 {
                     var (item, category) = steps[index]; var directory = item.Profile.ProfileDirectory;
-                    if (category == BraveExtensionsRestore.CategoryId)
-                    {
-                        if (!BraveExtensionsRestore.IsSupportedHost) throw new InvalidDataException("Extension data restore is not available on this platform yet.");
-                        using var plan = BraveExtensionsRestore.ReadPlan(source, archivePassword, manifest, item.SourceProfileId, directory, token);
-                        foreach (var target in plan.Targets)
-                            writes.Add((index, category, target.ParentDirectory, target.ExtensionId, true, target.Image.Clone()));
-                        notes.AddRange(plan.Skipped.Select(skip => $"{Path.GetFileName(Path.TrimEndingDirectorySeparator(directory))}: {skip.Label} skipped. {skip.Reason}"));
-                        notes.Add($"{Path.GetFileName(Path.TrimEndingDirectorySeparator(directory))}: restoring data of {plan.Targets.Select(t => t.ExtensionId).Distinct().Count()} installed extension(s); package files are not restored.");
-                    }
-                    else if (category == "bookmarks")
+                    if (category == "bookmarks")
                     {
                         var bytes = BraveBookmarksRestore.ReadSource(source, archivePassword, manifest, item.SourceProfileId, token);
-                        try { writes.Add((index, category, directory, TargetFileName(category)!, false, BraveBookmarksRestore.BuildImage(bytes, directory))); }
+                        try { writes.Add((index, category, directory, TargetFileName(category)!, BraveBookmarksRestore.BuildImage(bytes, directory))); }
                         finally { CryptographicOperations.ZeroMemory(bytes); }
                     }
                     else
                     {
                         var bytes = BraveSettingsRestore.ReadSource(source, archivePassword, manifest, item.SourceProfileId, token);
-                        try { writes.Add((index, category, directory, TargetFileName(category)!, false, BraveSettingsRestore.BuildImage(bytes, directory))); }
+                        try { writes.Add((index, category, directory, TargetFileName(category)!, BraveSettingsRestore.BuildImage(bytes, directory))); }
                         finally { CryptographicOperations.ZeroMemory(bytes); }
                     }
                 }
@@ -111,12 +102,10 @@ public sealed class BraveProfileRestoreSession : IDisposable
             try
             {
                 var ids = writes.Select(_ => Guid.NewGuid()).ToArray();
-                var folders = writes.Where(w => w.Folder).Select(w => (Path.GetFullPath(w.Directory), w.Name)).ToHashSet();
                 var map = writes.Select((w, index) => (ids[index], (Path.GetFullPath(w.Directory), w.Name))).ToDictionary(pair => pair.Item1, pair => pair.Item2);
-                Func<string, string, CancellationToken, IRestoreTargetState> open = (directory, name, cancel) =>
-                    folders.Contains((Path.GetFullPath(directory), name)) ? new DirectoryRestoreTarget(directory, name, cancel) : RecoveryPlatform.OpenTarget(directory, name, cancel);
-                // Restart rollback needs an authenticated (encrypted) safety backup and file targets that can describe their directory chain.
-                if (safetyPassword is not null && artifacts is RestoreArtifactLease lease && folders.Count == 0)
+                Func<string, string, CancellationToken, IRestoreTargetState> open = RecoveryPlatform.OpenTarget;
+                // Restart rollback needs an authenticated (encrypted) safety backup, so only the encrypted Linux restore publishes the record.
+                if (safetyPassword is not null && artifacts is RestoreArtifactLease lease)
                 {
                     var owners = writes.Select((w, index) => (ids[index], (Path.GetFullPath(steps[w.Step].Item.Installation.UserDataDirectory), Path.TrimEndingDirectorySeparator(Path.GetFullPath(w.Directory))))).ToDictionary(pair => pair.Item1, pair => pair.Item2);
                     store = new RestartRestoreStore(context, lease, map, owners, open, token);
