@@ -20,7 +20,14 @@ using BraveBackup.Backup.Export;
 namespace BraveBackup.Backup.Archive;
 
 /// <summary>A frozen browser installation/profile scope. Contains no password.</summary>
-public sealed record BraveBackupSelection(BraveAppInfo Installation, IReadOnlyList<BraveProfileInfo> Profiles);
+public sealed record BraveBackupSelection(BraveAppInfo Installation, IReadOnlyList<BraveProfileInfo> Profiles)
+{
+    /// <summary>
+    /// When true (whole-installation backups across several installations), a selected category is captured only for the profiles that actually have it;
+    /// profiles with none of the selected categories are left out. When false, every selected category is required in every profile.
+    /// </summary>
+    public bool SkipMissingCategories { get; init; }
+}
 
 /// <summary>Progress measured from actual backup stages, without browser data or secrets.</summary>
 public sealed record BackupProgress(string Stage, int CompletedProfiles, int TotalProfiles);
@@ -111,7 +118,7 @@ public static class BraveArchiveBackup
         PasswordBackupOptions? passwordOptions)
     {
         // Freeze caller-owned collections before any await or worker-thread access.
-        var scope = selections.Select(item => new BraveBackupSelection(item.Installation, item.Profiles.ToArray()))
+        var scope = selections.Select(item => new BraveBackupSelection(item.Installation, item.Profiles.ToArray()) { SkipMissingCategories = item.SkipMissingCategories })
             .ToArray();
         var selectedCategories = categories.ToArray();
         var roots = protectedDirectories.Concat(scope.Select(item => item.Installation.UserDataDirectory))
@@ -257,17 +264,19 @@ public static class BraveArchiveBackup
                             progress?.Report(new BackupProgress("Reading", done, total));
                             var profileId = Guid.NewGuid();
                             var profileCategories = new List<ArchiveCategory>();
+                            var present = selection.SkipMissingCategories ? BraveProfileCategoryAvailability.Detect(profile.ProfileDirectory, profile.BookmarksPath) : null;
+                            bool Wants(string category) => present is null || present.Contains(category);
                             try
                             {
                                 var categoryRoot = $"installations/{installationId:D}/profiles/{profileId:D}/";
-                                if (hasBookmarks)
+                                if (hasBookmarks && Wants("bookmarks"))
                                     profileCategories.Add(BraveBookmarksArchive.Capture(profile, categoryRoot + "bookmarks/", zip,
                                         compression, totals, progress, done, total, token));
-                                if (hasSettings)
+                                if (hasSettings && Wants("settings"))
                                     profileCategories.Add(BraveSettingsBackup.CaptureCategory(profile, categoryRoot + "settings/", zip,
                                         compression, totals, progress, done, total, token));
 
-                                if (extensions != null)
+                                if (extensions != null && Wants("extensions"))
                                 {
                                     progress?.Report(new BackupProgress("Reading/writing extensions", done, total));
                                     extensions.EnsureStopped(true);
@@ -279,7 +288,7 @@ public static class BraveArchiveBackup
                                     profileCategories.Add(category);
                                 }
 
-                                if (sessions is not null)
+                                if (sessions is not null && Wants("sessions"))
                                 {
                                     progress?.Report(new BackupProgress("Reading/writing persisted sessions", done,
                                         total));
@@ -292,7 +301,7 @@ public static class BraveArchiveBackup
                                     extensions?.EnsureStopped(true);
                                 }
 
-                                if (tabManagerPlus is not null)
+                                if (tabManagerPlus is not null && Wants("tabmanagerplus"))
                                 {
                                     progress?.Report(new BackupProgress("Reading/writing saved windows", done, total));
                                     profileCategories.Add(tabManagerPlus.Capture(profile.ProfileDirectory,
@@ -300,7 +309,7 @@ public static class BraveArchiveBackup
                                         compression, ArchiveLimits.MaxEntries - entryCount -
                                                      profileCategories.Sum(item => item.Files.Length)));
                                 }
-                                if (passwords is not null)
+                                if (passwords is not null && Wants("passwords"))
                                 {
                                     progress?.Report(new BackupProgress(passwords.IsCsv ? "Reading/writing password CSV" : "Reading/writing protected passwords", done, total));
                                     profileCategories.Add(passwords.Capture(selection.Installation, profile,
@@ -313,6 +322,7 @@ public static class BraveArchiveBackup
                                     $"Profile {done + 1} of {total}: {error.Message}");
                             }
 
+                            if (present is not null && profileCategories.Count == 0) { done++; continue; }   // nothing of the selected data in this profile
                             entryCount += profileCategories.Sum(item => item.Files.Length);
                             if (entryCount > ArchiveLimits.MaxEntries ||
                                 totals.Expanded + (extensions?.RawBytes ?? 0) + (sessions?.Bytes ?? 0) +
@@ -326,12 +336,15 @@ public static class BraveArchiveBackup
                             done++;
                         }
 
+                        if (selection.SkipMissingCategories && profiles.Count == 0) continue;
                         installations.Add(new ArchiveInstallation(installationId,
                             selection.Installation.Product.ToString(),
                             selection.Installation.Channel.ToString(), selection.Installation.Version,
                             profiles.ToArray()));
                     }
 
+                    if (installations.Count == 0)
+                        throw new BackupOperationException("nothing-to-back-up", "None of the selected installations contains the selected data.");
                     if (passwords?.IsCsv == true)
                         capabilities[Array.IndexOf(capabilities, "passwords-v1")] = "passwords-v3";
                     if (passwords?.RawProfiles > 0)

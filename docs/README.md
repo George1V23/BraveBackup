@@ -18,7 +18,7 @@ dated checkpoint notes: they record what was true at that checkpoint, and later 
 ## Archive format
 
 - [archive-format-proposal.md](archive-format-proposal.md): `.bravebackup` contract
-- [archive-format-v1.md](archive-format-v1.md), [v6](archive-format-v6.md), [v7](archive-format-v7.md), [v8](archive-format-v8.md);
+- [archive-format-v1.md](archive-format-v1.md), [v6](archive-format-v6.md), [v7](archive-format-v7.md), [v8](archive-format-v8.md), [profiles may omit categories](archive-profile-categories.md);
   v2–v5 are described in the category notes ([settings](settings-backup.md), [extensions](extensions-backup.md),
   [sessions](sessions-backup.md), [TabManagerPlus](tabmanagerplus-backup.md))
 - [backup-format-v1.md](backup-format-v1.md): legacy bookmark JSON (schema 1)
