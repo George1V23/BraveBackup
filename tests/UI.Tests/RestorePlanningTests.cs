@@ -60,6 +60,28 @@ public sealed class RestorePlanningTests : IDisposable
         missing.IsSelected = true; Assert.False(missing.IsSelected);
     }
 
+    private RestoreTargetInstallation TargetOf(BraveAppChannel channel, string version)
+    {
+        var data = Path.Combine(_root, channel + version); var directory = Path.Combine(data, "Default"); Directory.CreateDirectory(directory);
+        return new(new(channel, version, "synthetic", data), [new(new("Default", directory, Path.Combine(directory, "Bookmarks")))]);
+    }
+
+    [Fact]
+    public void TheInstalledBraveOfTheSameTypeIsPreselectedAndVersionOrTypeDifferencesAreOnlyInformation()
+    {
+        using var planning = CreateWith(new("BraveBackupArchive", 2, Guid.NewGuid(), DateTimeOffset.UtcNow, "synthetic", ["bookmarks-v1"], "balanced",
+            [new(Guid.NewGuid(), BraveAppProduct.Browser.ToString(), "Beta", "1.100.0", [new ArchiveProfile(Guid.NewGuid(), "Work", "Default", [new("bookmarks", 1, [])])])]),
+            TargetOf(BraveAppChannel.Stable, "1.102.13"), TargetOf(BraveAppChannel.Beta, "1.101.1"));
+        var row = planning.Groups[0].Profiles[0];
+        Assert.Equal(BraveAppChannel.Beta, row.SelectedInstallation!.Info.Channel);                    // matched by type, not by version
+        Assert.Contains("Different version", row.InstallationNote); Assert.Contains("1.100.0", row.InstallationNote); Assert.Contains("1.101.1", row.InstallationNote);
+
+        row.SelectedInstallation = row.TargetInstallations.Single(t => t.Info.Channel == BraveAppChannel.Stable);   // any installed Brave may be chosen
+        Assert.Contains("Different Brave type", row.InstallationNote);
+        row.SelectedProfile = row.TargetProfiles[0]; row.IsSelected = true; row.Categories.Single().IsSelected = true;
+        Assert.Contains("Stable", planning.DestinationInstallationName);
+    }
+
     [Fact]
     public void DirectRestoreCategoriesCannotBeSelectedUntilRecheckVerifiesTheDestination()
     {

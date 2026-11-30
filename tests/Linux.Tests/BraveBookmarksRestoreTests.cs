@@ -169,6 +169,21 @@ public sealed class BraveBookmarksRestoreTests : IDisposable
     }
 
     [Fact]
+    public async Task ADestinationWithAnotherBraveVersionIsAccepted()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        _version = "154.1.2"; _sourceJson = FullRoots;
+        await CreateArchive(null);
+        _version = "155.0.9";                                       // the destination Brave was updated since the backup
+        var destination = Browser("destination", FullRoots.Replace("Synthetic", "Original"), true);
+        File.SetUnixFileMode(destination.Profile.BookmarksPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        using var session = BraveProfileRestoreSession.Create(_archive, null,
+            [new(_sourceProfile, destination.App, destination.Profile, ["bookmarks"], new BraveRestoreSelections())], _recovery, safetyPassword: null, () => ProcessPresence.Stopped);
+        session.Transaction.Prepare(); session.Transaction.Run();
+        Assert.Equal(_sourceBytes, File.ReadAllBytes(destination.Profile.BookmarksPath));
+    }
+
+    [Fact]
     public async Task OnlyAnEncryptedSafetyBackupPublishesARestartRecord()
     {
         if (!OperatingSystem.IsLinux()) return;

@@ -49,7 +49,7 @@ public sealed class BraveBookmarksRestorePlanTests : IDisposable
     }
 
     [Fact]
-    public async Task RejectsWrongArchiveReviewVersionAndRunningBrowserBeforeWrites()
+    public async Task RejectsWrongArchiveReviewAndRunningBrowserBeforeWrites()
     {
         if (!OperatingSystem.IsLinux()) return;
         var (archive, manifest) = await CreateArchiveAsync(_snapshot);
@@ -57,7 +57,6 @@ public sealed class BraveBookmarksRestorePlanTests : IDisposable
         var recovery = Directory.CreateDirectory(Path.Combine(_root, "recovery")).FullName;
 
         Assert.Throws<InvalidDataException>(() => Open(archive, manifest with { ArchiveId = Guid.NewGuid() }, null, app, profile, recovery));
-        Assert.Throws<InvalidDataException>(() => Open(archive, manifest, null, app with { Version = "2.0" }, profile, recovery));
         Assert.Throws<IOException>(() => Open(archive, manifest, null, app, profile, recovery, ProcessPresence.Running));
         Assert.Empty(Directory.GetFiles(recovery));
         Assert.Empty(Directory.GetFiles(profile.ProfileDirectory));

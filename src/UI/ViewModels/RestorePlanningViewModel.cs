@@ -134,17 +134,42 @@ public partial class RestoreProfileChoice : ViewModelBase
     [ObservableProperty] private string _passwordVerificationInstructions = string.Empty;
     [ObservableProperty] private string _passwordCheckResult = string.Empty;
     private ArchiveInstallation? _sourceInstallation;
+    internal bool _inspectedSource;
     internal PasswordRestoreChallenge? PasswordChallenge { get; private set; }
     internal PasswordRestoreSelection? PasswordTarget { get; private set; }
     internal bool HasPortableProfilePasswords { get; set; }
     internal IReadOnlyList<ExtensionLocalRestoreSelection> ExtensionTargets { get; private set; } = [];
     internal NativeSessionRestoreSelection? SessionTarget { get; private set; }
     internal TabManagerPlusRestoreSelection? TabManagerPlusTarget { get; private set; }
-    /// <summary>Whether the chosen destination has the same Brave product and version as the backup (required for the direct restores).</summary>
-    internal bool IsCompatibleDestination => _sourceInstallation is { } source && SelectedInstallation?.Info is { } target && BraveProfileRestorePlan.IsCompatible(source, target);
+    /// <summary>Whether the direct restores can be checked for the chosen destination: an inspected backup on a host that supports them. Brave type and version are shown, not required.</summary>
+    internal bool IsCompatibleDestination => _inspectedSource && _sourceInstallation is { } source && SelectedInstallation?.Info is { } target && BraveProfileRestorePlan.IsCompatible(source, target);
     public bool CanVerifyPasswords => HasPortableProfilePasswords && IsCompatibleDestination && SelectedProfile is not null;
     public string PasswordVerificationButton => PasswordChallenge is null ? "Generate temporary login" : "Generate a new temporary login";
-    internal void SetSourceCompatibility(ArchiveInstallation installation) => _sourceInstallation = installation;
+    /// <summary>Remembers which backed-up installation this profile came from and preselects the installed Brave of the same type, when there is exactly one.</summary>
+    internal void SetSourceCompatibility(ArchiveInstallation installation)
+    {
+        _sourceInstallation = installation;
+        if (SelectedInstallation is null)
+        {
+            var same = TargetInstallations.Where(t => t.Info.Product.ToString() == installation.Product && t.Info.Channel.ToString() == installation.Channel).ToArray();
+            if (same.Length == 1) SelectedInstallation = same[0];
+        }
+        OnPropertyChanged(nameof(InstallationNote));
+    }
+    /// <summary>
+    /// Information (never a block) when the chosen installed Brave differs from the one the backup came from: another type (Brave / Brave Origin,
+    /// Stable / Beta / Nightly) or another version. The user may restore into any installed Brave; each category verifies the files it writes.
+    /// </summary>
+    public string InstallationNote
+    {
+        get
+        {
+            if (_sourceInstallation is not { } source || SelectedInstallation?.Info is not { } target) return string.Empty;
+            var sameType = target.Product.ToString() == source.Product && target.Channel.ToString() == source.Channel;
+            if (!sameType) return $"Different Brave type: the backup is from {source.Product} {source.Channel} {source.BrowserVersion}; the destination is {target.Product} {target.Channel} {target.Version}.";
+            return target.Version == source.BrowserVersion ? string.Empty : $"Different version: the backup is from {source.BrowserVersion}, the destination is {target.Version}.";
+        }
+    }
 
     /// <summary>Applies the evidence of the latest Recheck; a category without a verified destination cannot be selected.</summary>
     internal void ApplyExtensionCheck(string description, IReadOnlyList<ExtensionLocalRestoreSelection> targets)
@@ -215,7 +240,7 @@ public partial class RestoreProfileChoice : ViewModelBase
     partial void OnIsSelectedChanged(bool value) => _changed();
     partial void OnSelectedInstallationChanged(RestoreTargetInstallation? value)
     {
-        SelectedProfile = null; OnPropertyChanged(nameof(TargetProfiles)); OnPropertyChanged(nameof(CanVerifyPasswords)); _changed();
+        SelectedProfile = null; OnPropertyChanged(nameof(TargetProfiles)); OnPropertyChanged(nameof(CanVerifyPasswords)); OnPropertyChanged(nameof(InstallationNote)); _changed();
     }
     partial void OnSelectedProfileChanged(RestoreTargetProfile? value)
     {
@@ -258,7 +283,8 @@ public partial class RestorePlanningViewModel : ViewModelBase, IDisposable
     }
     public bool HasSource => _manifest is not null;
     /// <summary>Name of the destination installation (the one selected in the sidebar), or empty when none is available.</summary>
-    public string DestinationInstallationName => _targets.Length == 1 ? _targets[0].Name : string.Empty;
+    public string DestinationInstallationName => _targets.Length == 1 ? _targets[0].Name
+        : string.Join(", ", Profiles.Where(p => p.IsSelected && p.SelectedInstallation is not null).Select(p => p.SelectedInstallation!.Name).Distinct());
     /// <summary>True when the backup holds several installations and the user must choose which one to restore from.</summary>
     public bool HasMultipleGroups => Groups.Count > 1;
     /// <summary>The backed-up installation whose profiles are shown; deselects profiles of the others when it changes.</summary>
@@ -359,7 +385,8 @@ public partial class RestorePlanningViewModel : ViewModelBase, IDisposable
                 {
                     var choice = new RestoreProfileChoice(p, _targets, Changed, Notify)
                     { HasPortableProfilePasswords = _passwords.GetValueOrDefault(p.Id) is ArchivedPasswordInventory.Portable { Stores: [{ Kind: PortablePasswordStoreKind.Profile }] } };
-                    if (inspected) choice.SetSourceCompatibility(installation);
+                    choice._inspectedSource = inspected;
+                    choice.SetSourceCompatibility(installation);
                     choice.ApplyPasswordCheck(string.Empty, null);
                     return choice;
                 }).ToArray()));
@@ -380,7 +407,7 @@ public partial class RestorePlanningViewModel : ViewModelBase, IDisposable
     }
     private void Notify()
     {
-        OnPropertyChanged(nameof(HasSource)); OnPropertyChanged(nameof(Availability)); OnPropertyChanged(nameof(IsReadyForReview)); OnPropertyChanged(nameof(PlanSummary)); OnPropertyChanged(nameof(Overview));
+        OnPropertyChanged(nameof(DestinationInstallationName)); OnPropertyChanged(nameof(HasSource)); OnPropertyChanged(nameof(Availability)); OnPropertyChanged(nameof(IsReadyForReview)); OnPropertyChanged(nameof(PlanSummary)); OnPropertyChanged(nameof(Overview));
         RecheckCommand.NotifyCanExecuteChanged();
     }
     partial void OnIsCheckingChanged(bool value) => RecheckCommand.NotifyCanExecuteChanged();

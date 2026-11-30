@@ -112,9 +112,9 @@ public partial class ShellViewModel : ViewModelBase, IDisposable, IBackupHost
     private void UpdateRestoreTargets()
     {
         if (RestorePreview.Execution.IsOperationOpen) return;
-        var active = ActiveInstallation;
-        RestorePreview.Planning.SetTargets(active is null ? [] : [new RestoreTargetInstallation(active.AppInfo,
-            active.Profiles.Select(profile => new RestoreTargetProfile(profile.ProfileInfo)).ToArray())]);
+        // Any detected Brave can be the destination; the planning model preselects the one matching the backup's type.
+        RestorePreview.Planning.SetTargets(Installations.Select(item => new RestoreTargetInstallation(item.AppInfo,
+            item.Profiles.Select(profile => new RestoreTargetProfile(profile.ProfileInfo)).ToArray())));
     }
 
     public bool HasActiveInstallation => ActiveInstallation != null;

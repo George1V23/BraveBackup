@@ -51,7 +51,7 @@ internal static class RestoreCategoryChecks
     {
         if (!included) return TabManagerPlusCheck.Empty;
         if (!compatible)
-            return new("Tab Manager Plus restore requires a Linux destination with the same recorded Brave product and version.", null);
+            return new("Tab Manager Plus restore is available on Linux only.", null);
         try
         {
             var selection = BraveTabManagerPlusLocalRestore.Review(profilePath, token);
@@ -78,7 +78,7 @@ internal static class RestoreCategoryChecks
         if (!sessions.CanRestore)
             return new("The archived native Session file exceeds the restore size limit.", null);
         if (!compatible)
-            return new("Session restore requires a Linux destination with the same recorded Brave product and version.", null);
+            return new("Session restore is available on Linux only.", null);
         try
         {
             var selection = BraveNativeSessionRestore.Review(profilePath, sessions.NativeSource, token);
@@ -104,7 +104,7 @@ internal static class RestoreCategoryChecks
     {
         if (archived is null) return ExtensionCheck.Empty;
         if (archived.Count == 0) return new("The archive contains no extension identities for this profile.", []);
-        if (!compatible) return new("Extension comparison requires a Linux destination with the same recorded Brave product and version.", []);
+        if (!compatible) return new("Extension comparison is available on Linux only.", []);
         if (archived.Entries is null) return new("This archive exceeds the limit for extension comparison details.", []);
         try
         {
