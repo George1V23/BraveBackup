@@ -100,7 +100,8 @@ public sealed class BraveProfileRestoreSession : IDisposable
                     }
                 }
             var context = BraveRestoreContext.Capture(inspection.SourcePath, items.Select(i => (i.Installation, i.Profile)).ToArray(), observe, token);
-            var scope = new RestoreArtifactScope(Guid.NewGuid(), recoveryDirectory, inspection.SourcePath,
+            var operation = Guid.NewGuid();   // names the artifacts and identifies the transaction, so a restart record can find its own operation
+            var scope = new RestoreArtifactScope(operation, recoveryDirectory, inspection.SourcePath,
                 items.Select(i => Path.GetFullPath(i.Installation.UserDataDirectory)).Distinct(), unprotected: safetyPassword is null);
             var artifacts = RecoveryPlatform.AcquireArtifacts(scope);
             RestoreTransactionStore? store = null;
@@ -121,7 +122,7 @@ public sealed class BraveProfileRestoreSession : IDisposable
                 var mutations = writes.Select((w, index) => new RestoreMutation(ids[index],
                     manifest.Installations.First(i => i.Profiles.Any(p => p.Id == steps[w.Step].Item.SourceProfileId)).Id, steps[w.Step].Item.SourceProfileId,
                     w.Category, w.Image)).ToArray();
-                var transaction = safetyPassword is null ? RestoreTransaction.Unprotected(mutations, store) : new RestoreTransaction(mutations, store, safetyPassword);
+                var transaction = safetyPassword is null ? RestoreTransaction.Unprotected(mutations, store, operation) : new RestoreTransaction(mutations, store, safetyPassword, operation);
                 return new(transaction, store, (IDisposable)artifacts, scope, writes.Select(w => w.Step).ToArray(), notes) { RestartRecordPath = store is RestartRestoreStore ? scope.RestartRecordPath : null };
             }
             catch { store?.Dispose(); (artifacts as IDisposable)?.Dispose(); throw; }

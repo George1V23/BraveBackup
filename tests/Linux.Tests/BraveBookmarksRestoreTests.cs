@@ -116,6 +116,34 @@ public sealed class BraveBookmarksRestoreTests : IDisposable
     }
 
     [Fact]
+    public async Task RestartRecordRollsBackAfterTheSessionIsGoneWithoutTheArchive()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        await CreateArchive(null);
+        var destination = Browser("destination", """{"roots":{},"version":1,"original":true}""", true);
+        var originalBytes = File.ReadAllBytes(destination.Profile.BookmarksPath);
+        File.SetUnixFileMode(destination.Profile.BookmarksPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        string record;
+        using (var session = Session(null, destination))
+        {
+            record = session.RestartRecordPath!;
+            session.Transaction.Prepare(); session.Transaction.Run();
+        }                                                           // the app "closes": nothing in memory survives
+        File.Delete(_archive);
+        Assert.Equal(_sourceBytes, File.ReadAllBytes(destination.Profile.BookmarksPath));
+        (BraveAppInfo, BraveProfileInfo)[] known = [(destination.App, destination.Profile)];
+        Func<ProcessPresence> stopped = () => ProcessPresence.Stopped;
+
+        Assert.ThrowsAny<Exception>(() => BraveRestartRollback.Review(record, "wrong-password", known, stopped));
+        var plan = BraveRestartRollback.Review(record, "synthetic-safety", known, stopped);
+        Assert.True(plan.CanRollBack); Assert.Equal("Recover original", Assert.Single(plan.Lines).Action);
+        Assert.Equal(_sourceBytes, File.ReadAllBytes(destination.Profile.BookmarksPath));   // review wrote nothing
+        var result = BraveRestartRollback.Roll(record, "synthetic-safety", known, plan, stopped);
+        Assert.True(result.Complete);
+        Assert.Equal(originalBytes, File.ReadAllBytes(destination.Profile.BookmarksPath));
+    }
+
+    [Fact]
     public async Task OnlyAnEncryptedSafetyBackupPublishesARestartRecord()
     {
         if (!OperatingSystem.IsLinux()) return;

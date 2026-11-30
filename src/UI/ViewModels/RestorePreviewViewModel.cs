@@ -35,6 +35,8 @@ public partial class RestorePreviewViewModel : ViewModelBase, IDisposable
     public RestoreExecutionViewModel Execution { get; }
     /// <summary>Independent safety password, never reused from archive unlock.</summary>
     public RestoreSafetyOptionsViewModel Safety { get; } = new();
+    /// <summary>Rolls back an earlier restore from its saved restart record, after the app was closed.</summary>
+    public RestartRollbackViewModel RestartRollback { get; }
     public ObservableCollection<RestoreInstallationPreview> Installations { get; } = [];
     [ObservableProperty] private string _sourcePath = string.Empty;
     [ObservableProperty] private string _password = string.Empty;
@@ -47,6 +49,7 @@ public partial class RestorePreviewViewModel : ViewModelBase, IDisposable
     public RestorePreviewViewModel(Func<string, string?, CancellationToken, BraveArchiveInspectionResult>? inspect = null)
     {
         _inspect = inspect ?? BraveArchiveInspection.Read;
+        RestartRollback = new(() => Planning.DetectedProfiles, () => Planning.CombinedObserver());
         Execution = new(Planning, Safety, () => _unlockedPassword, () => _unlockedPassword = null);
         Planning.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(Planning.HasSource)) OnPropertyChanged(nameof(IsBackupValid)); };
     }
@@ -151,5 +154,5 @@ public partial class RestorePreviewViewModel : ViewModelBase, IDisposable
         Status = "Choose a backup to inspect. No browser files will be changed.";
     }
     /// <summary>Releases callbacks and invalidates pending results; each request disposes its own cancellation source.</summary>
-    public void Dispose() { if (_disposed) return; Execution.Dispose(); Leave(); _disposed = true; Planning.Dispose(); Safety.Dispose(); PickSource = null; UnlockCommand.NotifyCanExecuteChanged(); }
+    public void Dispose() { if (_disposed) return; Execution.Dispose(); RestartRollback.Dispose(); Leave(); _disposed = true; Planning.Dispose(); Safety.Dispose(); PickSource = null; UnlockCommand.NotifyCanExecuteChanged(); }
 }
