@@ -1,3 +1,7 @@
+using BraveBackup.Core.Restore;
+using BraveBackup.Platform.Host;
+using BraveBackup.Backup.Categories.Extensions;
+using BraveBackup.Backup.Categories.Sessions;
 using System.Security.Cryptography;
 using BraveBackup.Platform;
 using BraveBackup.Core.Archive;
@@ -7,7 +11,23 @@ using BraveBackup.Backup.Categories.Settings;
 namespace BraveBackup.Backup.Archive;
 
 /// <summary>Read-only inspection metadata. A null manifest means an encrypted source still needs unlocking.</summary>
-public sealed record BraveArchiveInspectionResult(string SourcePath, bool Encrypted, ArchiveManifest? Manifest);
+public sealed record BraveArchiveInspectionResult(string SourcePath, bool Encrypted, ArchiveManifest? Manifest)
+{
+    /// <summary>Digest of validated source bytes, used to bind later restore review to the inspected archive.</summary>
+    public string? SourceSha256 { get; init; }
+
+    /// <summary>Verified package fingerprints and storage presence from the inspected archive.</summary>
+    internal IReadOnlyDictionary<Guid, ArchivedExtensionInventory> ExtensionInventories { get; init; } =
+        new Dictionary<Guid, ArchivedExtensionInventory>();
+
+    /// <summary>Persisted session counts and verified provenance without archived URLs or titles.</summary>
+    internal IReadOnlyDictionary<Guid, ArchivedSessionInventory> Sessions { get; init; } =
+        new Dictionary<Guid, ArchivedSessionInventory>();
+
+    /// <summary>Validated password representation and counts, with no credential data.</summary>
+    internal IReadOnlyDictionary<Guid, ArchivedPasswordInventory> Passwords { get; init; } =
+        new Dictionary<Guid, ArchivedPasswordInventory>();
+}
 
 /// <summary>Inspects existing archive contracts without extracting payloads or accessing destination profiles.</summary>
 public static class BraveArchiveInspection
@@ -26,13 +46,27 @@ public static class BraveArchiveInspection
         if (encrypted && password is null) return new(sourcePath, true, null);
         var before = Hash(source, token);
         source.Position = 0;
-        var manifest = BraveSettingsBackup.ValidateArchive(source, password, token);
+        var extensionInventories = new Dictionary<Guid, ArchivedExtensionInventory>();
+        var sessions = new Dictionary<Guid, ArchivedSessionInventory>();
+        var passwords = new Dictionary<Guid, ArchivedPasswordInventory>();
+        var remainingExtensionEntries = ArchiveLimits.MaxEntries;
+        long remainingLocalBytes = RestoreSafetyFormat.MaximumBytes;
+        var manifest = BraveSettingsBackup.ValidateArchive(source, password, token, (profileId, inventory, zip) =>
+        {
+            extensionInventories.Add(profileId,
+                ArchivedExtensionInventory.Describe(inventory, ref remainingExtensionEntries, token,
+                    extension => HostEnvironment.IsLinux &&
+                        BraveExtensionLocalRestore.CanReadArchivedStore(zip, extension, ref remainingLocalBytes, token)));
+        }, (profileId, session) => sessions.Add(profileId, ArchivedSessionInventory.FromValidated(session)), passwords.Add);
         if (Hash(source, token) != before)
             throw new IOException("The source archive changed during inspection.");
         using (var current = SnapshotFileAccess.OpenRead(sourcePath))
             if (Hash(current, token) != before) throw new IOException("The source archive changed during inspection.");
         token.ThrowIfCancellationRequested();
-        return new(sourcePath, encrypted, manifest);
+        return new(sourcePath, encrypted, manifest)
+        {
+            SourceSha256 = before, ExtensionInventories = extensionInventories, Sessions = sessions, Passwords = passwords
+        };
     }
 
     private static string Hash(Stream source, CancellationToken token)

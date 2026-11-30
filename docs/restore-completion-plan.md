@@ -1,18 +1,37 @@
 # Restore phased completion plan
 
-Status (2026-11-21): sequence approved by the user.
+Status: sequence approved by the user. Phase 1 is implemented for review; see
+[read-only inspection and validation](restore-phase1-preview.md). Phase 2 is now implemented
+for review: [source selection, mapping and preflight](restore-phase2-planning.md).
+Phase 3 is in progress: [safety/journal contracts and synthetic transaction tests](restore-safety-v1.md).
+The internal Linux session now supports a [bookmarks restore backend](restore-bookmarks-backend.md)
+tested on synthetic profiles, and a [write-free review](restore-bookmarks-review.md) shows the exact proposed paths.
+Phase 4 connects [Linux Bookmarks restore execution](restore-bookmarks-execution.md) to the app.
+Phase 5 now supports [Linux Settings restore](restore-settings.md), including mixed
+Bookmarks and Settings selections. [Extensions restore on Linux](restore-extensions.md)
+supports existing Local stores for matching registered packages through
+[whole-directory exchange and rollback](restore-directory-exchange.md). Extension
+installation and Sync storage restoration are pending. [Sessions restore on Linux](restore-sessions.md)
+supports the verified native plaintext snapshot on compatible destinations. Portable
+reconstruction and encrypted native restore remain pending.
+[Tab Manager Plus restore on Linux](tabmanagerplus-restore.md) supports explicit
+saved-window replacement in an eligible registered 7.0.0 destination store, with
+final review and encrypted rollback.
+[Password restore source inspection](passwords-restore.md) shows validated
+portable, raw and CSV inventory. A disposable Linux probe verified staged password
+replacement under an explicitly selected Secret Service provider. The managed
+writer stages and verifies the replacement in memory, and the native probe
+reopens its output. Restore now connects that writer to final review and
+encrypted rollback for a verified Linux Secret Service v11 profile store.
+Same-boot Linux rollback after an app restart is available for bound
+artifacts with complete directory evidence. Windows recovery validation and
+forward resume after restart remain pending.
 
-| Phase | State |
-|---|---|
-| 1. Read-only inspection | implemented: [read-only inspection and validation](restore-phase1-preview.md) |
-| 2. Source selection and mapping | implemented: [source selection, mapping and preflight](restore-phase2-planning.md) |
-| 3. Safety engine | implemented and tested on Linux: [safety snapshot, journal and transaction](restore-safety-v1.md); Windows parity compiled, not natively validated |
-| 4. Bookmarks restore | implemented end to end on Linux with its UI: [bookmarks restore](restore-bookmarks.md), [execution controls](restore-execution-controls-draft.md); awaiting your review |
-| 5–6 | not started |
-
-Restore destinations are limited to the active installation (approved change to control 6; see
-[restructure design](restructure-design.md)). The Restore tab was redesigned after the 2026-11-23 walkthrough; see
-[the decisions](restore-ui-review.md#changes-decided-in-the-2026-11-23-walkthrough). Phase 5: Settings restore is implemented ([restore-settings.md](restore-settings.md)), awaiting your checkpoint; Extensions is next.
+Added on `Claude_BraveBackup` and merged here (see [merge reconciliation](merge-reconciliation.md)): the Application layer,
+the global Backup/Export/Sync & Merge pages, native exports for Sessions, Passwords and Tab Manager Plus
+([native exports](native-exports.md)), bookmark merge ([sync and merge](sync-merge.md)), and Web Store reinstall for extensions
+([store install](restore-extensions-store-install.md)). Restore destinations are limited to the active installation
+(approved change to control 6; see [restructure design](restructure-design.md)).
 The [fifteen reviewed decisions](restore-ui-review.md) define the required behavior.
 Each phase ends with working evidence, tests, documentation and a user review before
 starting the next phase. Existing backup/export functionality must remain operational.
@@ -25,9 +44,11 @@ starting the next phase. Existing backup/export functionality must remain operat
   profiles and category representations. These are reusable read-side components.
 - Platform code supplies process observation, private-file creation and folder opening.
   Discovery supplies existing destination installation/profile metadata.
-- The original Restore placeholder has been replaced with read-only inspection and
-  source/target planning. There is still no destination writer, safety snapshot contract,
-  modification journal or rollback engine.
+- The Restore tab supports inspection, source/target planning and confirmed Linux
+  restoration for Bookmarks, Settings, eligible Extensions Local stores, persisted
+  native Sessions and Tab Manager Plus. Writes require a verified encrypted safety
+  snapshot and journal.
+  A retained session supports pause, resume and rollback within the app.
 - Backup support does not establish restore compatibility. Portable password payloads,
   raw password files and CSV are different representations; extension/session captures
   also require their own destination compatibility checks and writer research.
@@ -117,8 +138,14 @@ and an individual user checkpoint for each:
    tested destination formats and explain persisted-state limitations.
 4. **TabManagerPlus:** implement tested restoration of supported saved windows within its
    extension project, preserving unrelated extension data.
-5. **Passwords:** separately evaluate protected portable payloads, explicitly preserved raw
-   files and CSV. Research destination encryption/key access and supported schema writes.
+5. **Passwords:** [source inspection and write-path research](passwords-restore.md)
+   distinguish protected portable payloads, explicitly preserved raw files and CSV.
+   The disposable Linux probe verified schema-43 profile-store replacement with
+   explicit Secret Service v11. Provider probes demonstrated that a launcher
+   override or unavailable service can change the tag used for new writes.
+   The selected profile proves its provider with a temporary login saved
+   through Brave. Final review and encrypted recovery cover the exact local
+   profile database.
    Never assume raw files work across machines/providers, install OS keys from a backup,
    silently omit unsupported records or stage plaintext without the required explicit choice
    and fresh confirmation. Keep unsupported forms disabled with a truthful reason.
@@ -139,6 +166,44 @@ and recovery failures. Keep unsupported states actionable and prevent misleading
 Review evidence: full regression suite plus native UI smoke checks and a concise compatibility
 matrix with remaining limitations. No real credential/profile modifications are needed for
 automated validation.
+
+The Linux integration suite exercises one protected archive with Passwords and
+Settings on one profile and Settings alone on a second profile. A nonempty
+SQLite sidecar causes password rollback to remain incomplete while both
+Preferences files recover to their original bytes. A retry after the sidecar
+is gone recovers the original password database from the same encrypted
+safety backup.
+
+### Restore compatibility
+
+The current writers require a closed Linux Brave installation, an existing
+destination profile, and matching recorded Brave product and version. Review
+lists the exact targets. The app verifies the encrypted safety backup before
+publishing any target.
+
+| Category | Supported replacement | Remaining limitation |
+| --- | --- | --- |
+| [Bookmarks](restore-bookmarks-execution.md) | Supported native bookmark snapshot | Profile selection and replacement are explicit. |
+| [Settings](restore-settings.md) | Allowlisted bookmark bar, Home and startup values in existing Preferences | Protected preferences and other settings are outside the writer's scope. |
+| [Extensions](restore-extensions.md) | Existing Local store for a matching registered package | Extension installation, Sync and other storage areas remain unavailable. |
+| [Sessions](restore-sessions.md) | Verified plaintext native SNSS v3, on supported 64-bit little-endian hosts | Portable reconstruction and encrypted native sessions remain unavailable. |
+| [Tab Manager Plus](tabmanagerplus-restore.md) | Saved-window collection in an eligible registered 7.0.0 Local store | A simultaneous raw Local replacement of the same store is blocked. |
+| [Passwords](passwords-restore.md) | A single protected portable profile store into the tested v43 database with verified Secret Service v11 | Account stores, Sync, raw and CSV restoration and other providers remain unavailable. |
+
+The Windows app supports archive inspection. A
+[read-only native file capture](restore-safety-v1.md#read-only-windows-target-file-capture)
+now joins the Windows directory and metadata primitives. Windows profile
+writes and recovery still need native validation and a publication adapter. Linux pause,
+resume and rollback use the retained operation in the app. The v1 artifact
+reader supports [read-only inspection after restart](restore-safety-v1.md#inspecting-persisted-artifacts-after-restart).
+The [restart rollback evidence contract](restore-safety-v1.md#evidence-for-restart-rollback)
+defines exact image fingerprints and conflict decisions. The
+[restart record and bound journal codecs](restore-safety-v1.md#restart-record-and-bound-journal-codecs)
+authenticate destination evidence and bind it to the exact safety snapshot.
+Linux Restore publishes and verifies those artifacts before its first profile
+write and captures same-boot directory evidence. The Restore tab provides
+[explicit rollback after restart](restore-safety-v1.md#roll-back-after-restarting-bravebackup).
+Forward resume after restart and recovery across system reboots remain pending.
 
 ## Later scope
 

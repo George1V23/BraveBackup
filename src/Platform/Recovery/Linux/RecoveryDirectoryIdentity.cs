@@ -1,4 +1,6 @@
+using System.Buffers.Binary;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using Microsoft.Win32.SafeHandles;
 using BraveBackup.Platform.Files;
 
@@ -52,6 +54,67 @@ public sealed class RecoveryDirectoryIdentity : IDisposable
     {
         ArgumentNullException.ThrowIfNull(other); Verify(); other.Verify();
         return _identity == other._identity;
+    }
+
+    /// <summary>Fingerprints the retained directory's same-boot, no-link ancestor chain for restart recovery.</summary>
+    public string CaptureRestartEvidence()
+    {
+        Verify();
+        Guid bootId;
+        try { Guid.TryParse(File.ReadAllText("/proc/sys/kernel/random/boot_id"), out bootId); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { bootId = Guid.Empty; }
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        hash.AppendData("linux-directory-chain-v1"u8);
+        hash.AppendData(bootId.ToByteArray());
+
+        var complete = bootId != Guid.Empty;
+        var current = OpenDirectory("/");
+        try
+        {
+            complete &= AppendRestartIdentity(hash, current);
+            foreach (var component in _path.Split('/', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var descriptor = OpenAt(current, component, 0x10000 | 0x20000 | 0x80000, 0);
+                if (descriptor < 0) throw new IOException("Cannot securely reopen a restart directory component.");
+                var next = new SafeFileHandle((IntPtr)descriptor, ownsHandle: true);
+                current.Dispose();
+                current = next;
+                complete &= AppendRestartIdentity(hash, current);
+            }
+            if (Identity(current) != _identity) throw new IOException("Restart directory changed during capture.");
+        }
+        finally { current.Dispose(); }
+
+        Verify();
+        return $"linux-chain-v1:{(complete ? "complete" : "partial")}:{Convert.ToHexStringLower(hash.GetHashAndReset())}";
+    }
+
+    /// <summary>Rejects a different chain, reboot, or insufficient native identity evidence.</summary>
+    public void VerifyRestartEvidence(string expected)
+    {
+        if (expected is null || !expected.StartsWith("linux-chain-v1:complete:", StringComparison.Ordinal) ||
+            CaptureRestartEvidence() != expected)
+            throw new IOException("The destination directory chain cannot be verified after restart.");
+    }
+
+    private static bool AppendRestartIdentity(IncrementalHash hash, SafeFileHandle handle)
+    {
+        const uint basic = 0x101; // STATX_TYPE | STATX_INO
+        const uint additional = 0x4800; // STATX_BTIME | STATX_MNT_ID_UNIQUE
+        if (Statx(handle, "", 0x1000, basic | additional, out var status) != 0 ||
+            (status.Mask & basic) != basic || (status.Mode & 0xF000) != 0x4000)
+            throw new IOException("Restart directory identity is unavailable.");
+
+        Span<byte> frame = stackalloc byte[40];
+        BinaryPrimitives.WriteUInt32LittleEndian(frame, status.Mask & additional);
+        BinaryPrimitives.WriteUInt32LittleEndian(frame[4..], status.DeviceMajor);
+        BinaryPrimitives.WriteUInt32LittleEndian(frame[8..], status.DeviceMinor);
+        BinaryPrimitives.WriteUInt64LittleEndian(frame[12..], status.Inode);
+        BinaryPrimitives.WriteInt64LittleEndian(frame[20..], status.BirthSeconds);
+        BinaryPrimitives.WriteUInt32LittleEndian(frame[28..], status.BirthNanoseconds);
+        BinaryPrimitives.WriteUInt64LittleEndian(frame[32..], status.MountId);
+        hash.AppendData(frame);
+        return (status.Mask & additional) == additional;
     }
 
     /// <summary>Acquires a nonblocking Linux advisory lock for this retained directory until disposal.</summary>
@@ -116,76 +179,76 @@ public sealed class RecoveryDirectoryIdentity : IDisposable
         }
     }
     /// <summary>Publishes a new recovery file with verified metadata; never replaces an existing child.</summary>
-    /// <remarks>Callers must authorize the target and enforce closed-browser state. Use <see cref="ReplaceChildWithRecoveryFile"/> for existing targets.</remarks>
-    public void PublishNewRecoveryFile(string name, ReadOnlyMemory<byte> content, ReadOnlyMemory<byte> metadata)
+    /// <remarks>Callers must authorize the target and enforce closed-browser state. Existing-target recovery is not implemented here.</remarks>
+    public void PublishNewRecoveryFile(string name, ReadOnlyMemory<byte> content, ReadOnlyMemory<byte> metadata) =>
+        PublishRecoveryFile(name, content, metadata, expectedTarget: null, verifyTarget: null);
+
+    /// <summary>Publishes a new child without clobbering an existing entry and verifies context after staging.</summary>
+    public void PublishNewRecoveryFile(string name, ReadOnlyMemory<byte> content, ReadOnlyMemory<byte> metadata, Action verifyTarget)
     {
-        Verify(); CheckName(name);
-        using var output = StageRecoveryFile(content, metadata, out var staging);
-        try
-        {
-            if (RenameAt(_handle, staging, _handle, name, 1) != 0) throw new IOException("Recovery destination already exists or cannot be published.");
-            if (!MatchesChild(name, output.SafeFileHandle)) throw new IOException("Published recovery identity changed.");
-            Verify();
-        }
-        finally { CleanupOwnedChild(staging, output.SafeFileHandle); }
+        ArgumentNullException.ThrowIfNull(verifyTarget);
+        RequireExclusive();
+        PublishRecoveryFile(name, content, metadata, expectedTarget: null, verifyTarget);
     }
 
-    /// <summary>Replaces a named child only if it is still the retained original file, applying verified content and metadata.</summary>
-    /// <remarks>
-    /// Uses an atomic exchange, then checks that the displaced file is the retained one; a mismatch is swapped back and rejected.
-    /// A concurrent writer may briefly observe the new file. Callers must authorize the target and enforce closed-browser state.
-    /// </remarks>
-    public void ReplaceChildWithRecoveryFile(string name, ReadOnlyMemory<byte> content, ReadOnlyMemory<byte> metadata, SafeFileHandle retainedExisting)
+    /// <summary>Stages a replacement, then checks the retained target and caller's precondition before renaming.</summary>
+    /// <remarks>Requires the directory lock. Callers must prevent concurrent writers that ignore the advisory lock.</remarks>
+    public void ReplaceRecoveryFile(string name, SafeFileHandle expectedTarget, ReadOnlyMemory<byte> content,
+        ReadOnlyMemory<byte> metadata, Action verifyTarget)
     {
-        Verify(); CheckName(name);
-        using var output = StageRecoveryFile(content, metadata, out var staging);
-        try
-        {
-            if (RenameAt(_handle, staging, _handle, name, 2) != 0) throw new IOException("Recovery target is missing or cannot be exchanged.");
-            if (!MatchesChild(staging, retainedExisting))
-            {
-                // The displaced child was not the retained original; put it back and keep the staged file for cleanup.
-                if (RenameAt(_handle, staging, _handle, name, 2) != 0)
-                    throw new IOException("Recovery target changed and could not be restored; recovery artifacts require attention.");
-                throw new IOException("Recovery target identity changed before replacement.");
-            }
-            if (!MatchesChild(name, output.SafeFileHandle)) throw new IOException("Published recovery identity changed.");
-            Verify();
-        }
-        finally
-        {
-            // After a successful exchange the staging name holds the retained original, which is intentionally discarded.
-            if (MatchesChild(staging, retainedExisting) && UnlinkAt(_handle, staging, 0) != 0)
-                throw new IOException("Recovery staging cleanup failed; recovery artifacts require attention.");
-            CleanupOwnedChild(staging, output.SafeFileHandle);
-        }
+        ArgumentNullException.ThrowIfNull(expectedTarget);
+        ArgumentNullException.ThrowIfNull(verifyTarget);
+        RequireExclusive();
+        PublishRecoveryFile(name, content, metadata, expectedTarget, verifyTarget);
     }
 
-    /// <summary>Removes a named child only if it is still the retained original file.</summary>
-    /// <remarks>The child is first renamed aside without replacement, verified, then unlinked; a mismatch is renamed back.</remarks>
-    public void DeleteChild(string name, SafeFileHandle retainedExisting)
+    /// <summary>Removes the expected single-link file after rechecking the caller's precondition and retained identity.</summary>
+    /// <remarks>Requires the directory lock. A writer that ignores the lock can still race the final unlink.</remarks>
+    public void DeleteRecoveryFile(string name, SafeFileHandle expectedTarget, Action verifyTarget)
     {
-        Verify(); CheckName(name);
-        var aside = ".restore-" + Guid.NewGuid().ToString("N") + ".del";
-        if (RenameAt(_handle, name, _handle, aside, 1) != 0) throw new IOException("Recovery target is missing or cannot be removed.");
-        if (!MatchesChild(aside, retainedExisting))
-        {
-            if (RenameAt(_handle, aside, _handle, name, 1) != 0)
-                throw new IOException("Recovery target changed and could not be restored; recovery artifacts require attention.");
-            throw new IOException("Recovery target identity changed before deletion.");
-        }
-        if (UnlinkAt(_handle, aside, 0) != 0) throw new IOException("Recovery target removal failed; recovery artifacts require attention.");
+        ArgumentNullException.ThrowIfNull(expectedTarget);
+        ArgumentNullException.ThrowIfNull(verifyTarget);
+        RequireExclusive();
+        VerifyChildIdentity(name, expectedTarget);
+        verifyTarget();
+        VerifyChildIdentity(name, expectedTarget);
+        if (UnlinkAt(_handle, name, 0) != 0) throw new IOException("Cannot remove the restore target.");
         Verify();
     }
 
-    /// <summary>Creates a private staging file with exact content and verified metadata; the caller owns the returned stream.</summary>
-    private FileStream StageRecoveryFile(ReadOnlyMemory<byte> content, ReadOnlyMemory<byte> metadata, out string staging)
+    /// <summary>Replaces an existing child without requiring the exclusive directory lock (single-writer callers); verifies the retained identity first.</summary>
+    public void ReplaceChildWithRecoveryFile(string name, ReadOnlyMemory<byte> content, ReadOnlyMemory<byte> metadata, SafeFileHandle retainedExisting)
     {
-        staging = ".restore-" + Guid.NewGuid().ToString("N") + ".tmp";
+        ArgumentNullException.ThrowIfNull(retainedExisting);
+        PublishRecoveryFile(name, content, metadata, retainedExisting, verifyTarget: null);
+    }
+
+    /// <summary>Removes the retained single-link child without requiring the exclusive directory lock.</summary>
+    public void DeleteChild(string name, SafeFileHandle retainedExisting)
+    {
+        ArgumentNullException.ThrowIfNull(retainedExisting);
+        Verify(); CheckName(name);
+        VerifyChildIdentity(name, retainedExisting);
+        if (UnlinkAt(_handle, name, 0) != 0) throw new IOException("Cannot remove the restore target.");
+        Verify();
+    }
+
+    private void RequireExclusive()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!_exclusive) throw new InvalidOperationException("Recovery replacement or deletion requires exclusive directory ownership.");
+    }
+
+    private void PublishRecoveryFile(string name, ReadOnlyMemory<byte> content, ReadOnlyMemory<byte> metadata,
+        SafeFileHandle? expectedTarget, Action? verifyTarget)
+    {
+        Verify(); CheckName(name);
+        if (content.Length > 64 * 1024 * 1024) throw new IOException("Recovery file exceeds the supported size.");
+        if (expectedTarget is not null) VerifyChildIdentity(name, expectedTarget);
+        var staging = ".restore-" + Guid.NewGuid().ToString("N") + ".tmp";
         var descriptor = OpenAt(_handle, staging, 2 | 0x40 | 0x80 | 0x20000 | 0x80000, 0x180);
         if (descriptor < 0) throw new IOException("Cannot create private recovery staging.");
-        var output = new FileStream(new SafeFileHandle((IntPtr)descriptor, true), FileAccess.ReadWrite);
-        var name = staging;
+        using var output = new FileStream(new SafeFileHandle((IntPtr)descriptor, true), FileAccess.ReadWrite);
         try
         {
             output.Write(content.Span); output.Flush(true);
@@ -205,11 +268,17 @@ public sealed class RecoveryDirectoryIdentity : IDisposable
                 }
             }
             finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(buffer); }
+            verifyTarget?.Invoke();
             Verify();
-            if (!MatchesChild(name, output.SafeFileHandle)) throw new IOException("Recovery staging identity changed.");
-            return output;
+            if (!MatchesChild(staging, output.SafeFileHandle)) throw new IOException("Recovery staging identity changed.");
+            if (expectedTarget is not null && !MatchesChild(name, expectedTarget))
+                throw new IOException("Recovery target identity changed before publication.");
+            if (RenameAt(_handle, staging, _handle, name, expectedTarget is null ? 1u : 0u) != 0)
+                throw new IOException("Recovery destination cannot be published.");
+            if (!MatchesChild(name, output.SafeFileHandle)) throw new IOException("Published recovery identity changed.");
+            Verify();
         }
-        catch { try { CleanupOwnedChild(name, output.SafeFileHandle); } finally { output.Dispose(); } throw; }
+        finally { CleanupOwnedChild(staging, output.SafeFileHandle); }
     }
 
     /// <summary>Removes an observed owned staging child; cleanup failure must remain visible to the recovery caller.</summary>
@@ -227,6 +296,107 @@ public sealed class RecoveryDirectoryIdentity : IDisposable
             first.LinkCount == 1 && second.LinkCount == 1 && (second.Mode & 0xF000) == 0x8000 &&
             first.Inode == second.Inode && first.DeviceMajor == second.DeviceMajor && first.DeviceMinor == second.DeviceMinor;
     }
+
+    /// <summary>Enumerates names beneath the retained directory. Callers must recheck identity and changes after reading.</summary>
+    internal IEnumerable<string> EnumerateChildNames()
+    {
+        Verify();
+        return Directory.EnumerateFileSystemEntries(_path).Select(path => Path.GetFileName(path)!);
+    }
+
+    /// <summary>Opens a single directory child without following a link.</summary>
+    internal RecoveryDirectoryIdentity OpenDirectoryChild(string name)
+    {
+        Verify();
+        CheckName(name);
+        var descriptor = OpenAt(_handle, name, 0x10000 | 0x20000 | 0x80000, 0);
+        if (descriptor < 0) throw new IOException("Cannot open recovery directory child.");
+        var handle = new SafeFileHandle((IntPtr)descriptor, true);
+        try
+        {
+            var child = new RecoveryDirectoryIdentity(Path.Combine(_path, name), handle);
+            VerifyDirectoryChild(name, child);
+            return child;
+        }
+        catch { handle.Dispose(); throw; }
+    }
+
+    /// <summary>Creates a new mode-0700 child relative to this retained directory.</summary>
+    internal RecoveryDirectoryIdentity CreatePrivateDirectory(string name)
+    {
+        Verify();
+        CheckName(name);
+        if (MkdirAt(_handle, name, 0x1c0) != 0)
+            throw new IOException("Cannot create private recovery staging directory.");
+        return OpenDirectoryChild(name);
+    }
+
+    /// <summary>Checks the directory entry against a retained handle, even after that handle's original path moved.</summary>
+    internal void VerifyDirectoryChild(string name, RecoveryDirectoryIdentity child)
+    {
+        Verify();
+        CheckName(name);
+        if (Statx(_handle, name, 0x100, 0x101, out var status) != 0 ||
+            (status.Mask & 0x101) != 0x101 || (status.Mode & 0xf000) != 0x4000 ||
+            (status.DeviceMajor, status.DeviceMinor, status.Inode) != child._identity)
+            throw new IOException("Recovery directory child changed identity.");
+    }
+
+    /// <summary>Compares identities of two retained handles without reopening either stored pathname.</summary>
+    internal bool MatchesRetainedIdentity(RecoveryDirectoryIdentity other)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(other._disposed, other);
+        return _identity == other._identity;
+    }
+
+    /// <summary>Exchanges two observed directory entries atomically while the target parent remains locked.</summary>
+    internal void ExchangeDirectoryChild(string name, RecoveryDirectoryIdentity expected,
+        RecoveryDirectoryIdentity stagingParent, string stagingName, RecoveryDirectoryIdentity staged)
+    {
+        RequireExclusive();
+        VerifyDirectoryChild(name, expected);
+        stagingParent.VerifyDirectoryChild(stagingName, staged);
+        const uint exchange = 2;
+        if (RenameAt(_handle, name, stagingParent._handle, stagingName, exchange) != 0)
+            throw new IOException("The filesystem could not atomically exchange the recovery directory.");
+    }
+
+    /// <summary>Removes an observed directory if it is still the same empty child.</summary>
+    internal void RemoveEmptyDirectory(string name, RecoveryDirectoryIdentity directory)
+    {
+        VerifyDirectoryChild(name, directory);
+        const int removeDirectory = 0x200;
+        if (UnlinkAt(_handle, name, removeDirectory) != 0)
+            throw new IOException("Could not remove the private recovery staging directory.");
+    }
+
+    /// <summary>Captures the supported metadata for the retained directory itself.</summary>
+    internal byte[] CaptureMetadata()
+    {
+        Verify();
+        return LinuxRecoveryMetadata.CaptureDirectory(_handle);
+    }
+
+    /// <summary>Applies and verifies metadata on an unpublished staging directory.</summary>
+    internal void ApplyMetadata(ReadOnlySpan<byte> metadata)
+    {
+        Verify();
+        LinuxRecoveryMetadata.ApplyDirectory(_handle, metadata);
+    }
+
+    /// <summary>Flushes directory entries after publication or removal.</summary>
+    internal void Flush()
+    {
+        Verify();
+        if (Fsync(_handle) != 0) throw new IOException("Could not flush the recovery directory.");
+    }
+
+    [DllImport("libc", EntryPoint = "mkdirat", SetLastError = true)]
+    private static extern int MkdirAt(SafeFileHandle directory, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, uint mode);
+
+    [DllImport("libc", EntryPoint = "fsync", SetLastError = true)]
+    private static extern int Fsync(SafeFileHandle directory);
 
     private static void CheckName(string name)
     {
@@ -267,8 +437,11 @@ public sealed class RecoveryDirectoryIdentity : IDisposable
         [FieldOffset(16)] public uint LinkCount;
         [FieldOffset(28)] public ushort Mode;
         [FieldOffset(32)] public ulong Inode;
+        [FieldOffset(80)] public long BirthSeconds;
+        [FieldOffset(88)] public uint BirthNanoseconds;
         [FieldOffset(136)] public uint DeviceMajor;
         [FieldOffset(140)] public uint DeviceMinor;
+        [FieldOffset(144)] public ulong MountId;
     }
     [DllImport("libc", EntryPoint = "open", SetLastError = true)]
     private static extern int NativeOpen([MarshalAs(UnmanagedType.LPUTF8Str)] string path, int flags);

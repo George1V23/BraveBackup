@@ -1,14 +1,18 @@
 # Restore safety snapshot and journal v1
 
 This is an application-owned recovery contract, separate from `.bravebackup` versions 1–8.
-It does not change those versions or define a Brave/Chromium format. When first written the phase-3 engine
-was not connected to profile writers or the UI; it now drives [bookmarks restore](restore-bookmarks.md) on Linux.
+It does not change those versions or define a Brave/Chromium format. The
+[Linux Bookmarks workflow](restore-bookmarks-execution.md) uses this contract.
+The Linux session also supports [an opaque directory image](restore-directory-exchange.md)
+for an existing extension Local store. The implementation checkpoints below record
+earlier engine and native adapter testing. The automatic [plain safety backup](#plain-artifacts-automatic-safety-backup) is described below; restart rollback applies to encrypted artifacts only.
 
 Both artifacts use one of two framings (see [Plain artifacts](#plain-artifacts-automatic-safety-backup) below).
 Chosen explicitly, they use the existing authenticated BBKENC1 envelope with a nonempty safety
 password supplied independently from the source archive password. Each encoded plaintext buffer is owned and cleared after use.
 The storage adapter must privately create, flush, atomically publish and read back each
-artifact; its implementation is part of a later production integration checkpoint.
+artifact. The Linux restore adapter uses a retained recovery directory lease and flushes
+the directory after publishing each safety snapshot or journal revision.
 
 ## Snapshot plaintext
 
@@ -47,15 +51,196 @@ not overwritten. Persist recovery results, including partial failures, without s
 
 The engine owns frozen mutation bytes, originals and metadata, and clears them on disposal.
 The storage adapter owns path identity/access checks, source fingerprints, stopped-browser
-checks, per-file atomic publication and metadata fidelity. These must be rechecked on
+checks, atomic publication per target and metadata fidelity. These must be rechecked on
 prepare, every write, resume and rollback. Pause is requested between atomic operations;
 no cancellation token interrupts a destination publication once it has begun.
 
-There is no cross-file atomicity, power-loss/directory-fsync guarantee or automatic crash
-resume/recovery in this checkpoint. The journal records intent/results for diagnosis and
-future recovery integration; it is not a complete persisted executable plan. Destination
-mapping and restore payloads remain in memory. Do not enable real-profile writes until
-production adapters, recovery/lifetime handling and category writers are tested.
+Multi-target restoration progresses one atomic target at a time. Directory flushing
+supports persistence of Linux artifact publication. Power-loss recovery and automatic
+restart recovery remain outside the current workflow. The journal records intent and
+results for diagnosis. Destination mappings and replacement payloads remain in memory.
+
+## Inspecting persisted artifacts after restart
+
+`RestoreArtifactStorage.Inspect` reads the selected safety backup and journal
+through the bounded regular-file reader. It authenticates both files with the
+safety password and verifies their operation identity and complete ordered
+mutation list. The result contains logical installation, profile, category
+and mutation IDs, original presence, and recorded write state. The method
+clears decoded buffers and does not return original bytes, opaque metadata
+or destination paths. Inspection does not publish files or change either
+artifact.
+
+The journal state describes the last supplied authenticated revision. V1
+contains no persistent proof that it is the newest revision or that it
+binds to the exact safety contents. It also has no destination mapping or
+expected post-write image fingerprints. In-flight and applied entries cannot
+be reconciled against current profile files with those two artifacts alone.
+
+A future restart recovery format needs to bind the exact safety snapshot to
+the operation and its destination mapping, and carry expected original and
+replacement fingerprints for each target. The recovery workflow must verify
+the selected operation, stopped-browser state, target and ancestor identities,
+and current image before any write. If current state matches neither image,
+it must report a conflict. The v1 reader remains useful for inspection and
+neither changes the backup archive version nor grants write access.
+
+Tests cover authenticated matching files, wrong passwords, tampering, wrong
+operation IDs, reordered entries, cancellation and unchanged artifact bytes.
+
+## Evidence for restart rollback
+
+`RestoreRecoveryEvidence` computes SHA-256 over the following frame. The
+fingerprint representation is 64 lowercase hexadecimal characters.
+
+| Field | Encoding |
+| --- | --- |
+| Domain | Eight ASCII bytes `BBKIMG01` |
+| Existence | One byte, 0 for absent and 1 for present |
+| Content length | 32-bit little-endian integer |
+| Adapter metadata length | 32-bit little-endian integer |
+| Payload | Content bytes followed by metadata bytes |
+
+An absent target and an existing empty target have different fingerprints.
+The two lengths separate content from metadata. For an `Intent` or `Applied`
+entry, a current image matching the original needs no write. A current image
+matching only the expected replacement is eligible for rollback after the
+adapter verifies context and the user confirms. Any other image is a
+conflict. For restart recovery, an `Untouched` or `Recovered` entry can
+be skipped only if its image still matches the original. Otherwise the
+observation conflicts with the recorded state, which may come from an older
+authenticated journal revision. The existing in-memory rollback uses exact
+byte comparisons for touched entries and retains its authoritative state
+for entries it can skip.
+
+A persisted recovery record will need to authenticate these fields together
+before any destination write:
+
+- Operation ID and an exact safety-snapshot fingerprint, plus the journal's
+  ordered mutation IDs. Journal revisions must remain bound to the same
+  record through recovery and retry.
+- For each mutation, the independently reviewed destination installation and
+  profile, the exact target name, the adapter type, and original and
+  replacement image fingerprints. The safety snapshot remains the source of
+  original bytes.
+- Platform evidence sufficient to reopen the same destination and its parent
+  chain. The adapter must check path boundaries, retained directory identity,
+  stopped-browser state and category prerequisites before publishing. A path
+  or image fingerprint alone cannot establish directory identity.
+
+The first restart operation should support explicit rollback of verified
+targets. Forward resume additionally requires reproducible replacement
+bytes and source revalidation. Older v1 artifacts remain inspectable. The fingerprint format applies to active and reopened recovery
+without changing source archive versions.
+
+## Restart record and bound journal codecs
+
+The restart record is a separate application-owned artifact. It and the bound
+journal use the authenticated BBKENC1 envelope with the safety password. The
+safety snapshot remains BBKSF001. Source backup formats 1–8 and the v1 recovery
+inspection path remain compatible.
+
+The restart record plaintext starts with eight ASCII bytes `BBKRP001`, the
+operation GUID, the raw 32-byte SHA-256 of the exact safety plaintext, and a
+32-bit little-endian entry count from 1 through 10,000. Each entry contains
+the following fields in order.
+
+1. Mutation GUID and one-byte adapter kind, 1 for a file and 2 for a flat
+   directory.
+2. Installation data root, profile directory, profile-relative target and
+   opaque directory identity evidence. Each is strict UTF-8 with a 32-bit
+   little-endian length, between 1 and 4,096 bytes for paths and 1 and 8,192
+   bytes for directory evidence. Relative names use slash-separated
+   components. Empty, current-directory and parent-directory components are
+   rejected.
+3. Raw 32-byte original and replacement image fingerprints. GUIDs use the
+   same byte order as the v1 safety snapshot.
+
+The plaintext is limited to 16 MiB. Duplicate mutation IDs, duplicate
+profile/target strings, unsupported kinds and trailing bytes are rejected.
+Path syntax and identity must also be validated by the native adapter,
+including aliasing and the meaning of its opaque directory evidence.
+
+The bound journal plaintext is eight ASCII bytes `BBKJR002`, the raw
+32-byte SHA-256 of the exact restart record plaintext and the full v1
+journal body including its `BBKJR001` header. Each revision must name the
+same ordered targets. Inspection authenticates the three envelopes,
+validates both exact hash bindings, and rechecks the operation ID, target
+order and original image fingerprints. Authentication does not establish
+that the journal is the newest revision. The recovery adapter must still
+reconcile every reported target against the current original and replacement
+fingerprints.
+
+### Publication in Linux Restore
+
+Final review lists the safety backup, journal, and
+`<operation-id>.restart.encrypted` in the selected recovery folder. Preparing
+the transaction publishes and verifies the safety image first, publishes the
+restart record once under the same directory lease, authenticates its
+readback, then publishes the bound Prepared journal. Failure leaves any
+already-published artifacts available without changing the profile. The
+active transaction verifies the record before forward and rollback preflight.
+The Linux adapter compares its retained encrypted digest when saving journal
+revisions and again at profile publication boundaries. Stores without restart
+evidence still emit v1 journals.
+
+Linux evidence starts with `linux-chain-v1:complete:` or
+`linux-chain-v1:partial:` followed by a lowercase SHA-256 digest. The digest
+covers the ASCII domain `linux-directory-chain-v1`, the boot ID in .NET GUID
+byte order, then a 40-byte frame for each directory from the filesystem root
+through the target's parent. Each frame stores, in little-endian order, the
+32-bit availability mask for birth time and unique mount ID, 32-bit device major
+and minor numbers, 64-bit inode, 64-bit signed birth seconds, 32-bit birth
+nanoseconds and 64-bit mount ID. For a flat-directory target, the leaf is
+excluded because publication exchanges it. The no-link walk must end at the
+same retained parent. [Linux statx reference](https://man7.org/linux/man-pages/man2/statx.2.html).
+
+A reopened parent verifies only complete same-boot evidence. Profiles on
+filesystems without birth times or kernels without unique mount IDs can use
+in-process restore and rollback. Their records carry partial evidence, which cannot be used to
+verify an identity after restart. These identifiers detect observed
+directory replacement and do not replace retained handles or publication
+checks against concurrent mutation.
+
+`RestoreArtifactStorage.InspectRestart` authenticates the three selected
+files without accessing the profile. Tests cover blocked record publication,
+record changes before and during publication, reopening the same directory
+chain, and replacement of an ancestor while the leaf survives. The application
+uses the explicit restart rollback workflow below.
+
+## Roll back after restarting BraveBackup
+
+On Linux, open **Restore** and expand **Roll back a previous restore**. Close
+Brave and choose the operation's `.restart.encrypted` file. Keep its
+`.safety.encrypted` and `.journal.encrypted` files with the same operation ID
+in the same folder. Enter the safety-backup password and select **Review
+previous rollback**. The original backup archive is unnecessary.
+
+Review authenticates all three files and shows the exact target paths and
+their observed states. Destinations must match currently detected Brave
+profiles, the supported category paths, and the authenticated directory
+chain for the same system boot. A profile with incomplete directory evidence
+cannot be reopened. The review itself changes neither the profile nor the
+artifacts.
+
+**Confirm previous rollback** reopens the files and verifies that the review
+still matches. It locks the recovery directory, checks Brave's process state,
+and records rollback intent before publishing original images. Each target
+must match the expected image, and incompatible targets are preserved.
+A nonempty password SQLite sidecar blocks that target. Eligible targets can
+recover independently, and partial recovery is recorded in the bound journal.
+Reopen the review to retry an incomplete operation. The safety backup and
+restart record remain unchanged.
+
+This workflow supports app restart within the same Linux boot. Forward resume
+after restart, reboot recovery, and Windows profile recovery remain unavailable.
+V1 safety/journal pairs remain readable by the inspection backend.
+
+Synthetic tests exercise a fresh Restore view model, changed targets between
+review and confirmation, missing source archives, file and flat-directory
+rollback, older journal revisions and password sidecar conflicts. The native
+Avalonia smoke test exercises the review and confirm controls on disposable
+profiles.
 
 ## Implementation checkpoint
 
@@ -389,6 +574,30 @@ filesystem metadata, does not establish target file eligibility, and has no appl
 publication path. It is disconnected from restore execution pending native validation,
 metadata policy and production adapter integration.
 
+## Read-only Windows target file capture
+
+`WindowsRecoveryFileCapture.Read` retains the existing local drive directory
+chain and opens a single literal child through a native read-only handle.
+It rejects device aliases, reparse points, multiple hard links, pending
+deletion and unsupported file attributes. Windows share mode permits other
+readers. An open writer or delete-capable handle blocks this capture.
+The stream query must report only the unnamed data stream, including for an
+empty file. [CreateFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew),
+[FILE_STREAM_INFO](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_stream_info).
+
+The capture reads at most 64 MiB and verifies the file's volume ID, file ID,
+length and supported metadata. It reopens the path under the retained
+ancestor chain before returning. Only a verified missing child yields an
+absent image. The caller owns the returned buffers and disposes them when
+finished. The metadata still covers the documented owner, group, DACL and
+timestamps. SACLs and extended attributes need further eligibility and
+recovery work before publication can be enabled.
+
+Filename and stream-framing tests run on Linux. Windows-only tests cover
+native contents and metadata, absence, sharing violations, hard links and
+alternate streams. Native results need a Windows run. This capture is
+separate from the Restore UI, journal publication and profile writes.
+
 ## Windows opaque metadata framing validation
 
 Capture now requires the native security descriptor to advertise self-relative form before
@@ -665,3 +874,58 @@ category whose raw bytes are more sensitive than the profile's own files should 
 Keep or delete: after a completed or rolled-back restore the user may delete the automatic safety backup, which ends the ability to roll that restore
 back. Failed or incompletely recovered restores never offer deletion. A custom location is always kept. A crash leaves the files in place; no
 automatic recovery after a crash exists yet (see Limits).
+
+## Rollback when the source archive is unavailable
+
+The original source is required for prepare, apply and resume. Rollback uses the verified
+encrypted safety snapshot and rechecks target paths and browser state through a separate
+recovery context. The coordinator uses this check before rollback begins, before inspecting
+each affected file and after recording recovery intent. A store keeps its existing full
+context check by default. An adapter can opt into source-independent rollback by calling
+`BraveRestoreContext.VerifyRecovery` while retaining its target identity and artifact checks.
+
+Tests exercise resume blocked by an unavailable source, explicit rollback of changes made
+before the pause, and recovery checks with the source deleted, the browser running or
+unverifiable, and the target directory missing. Production restore remains disabled.
+
+## Guarded Linux target publication
+
+The Linux target checkpoint now exposes a guarded write path. It locks the retained
+destination directory for publication and readback. Before the final filesystem
+operation it rechecks the caller's restore context and the expected content, metadata,
+and file identity. Replacements are staged and verified before rename. Creation uses
+a no-clobber rename. A rollback to original absence unlinks only after checking the
+retained single-link file. Successful publication takes a new expected checkpoint and
+keeps the original safety image.
+
+The synthetic transaction test now exercises this path with the real encrypted artifact
+lease. It verifies replacement, creation, rollback of original contents and metadata, and
+deletion of a file created by the restore. Two tests inject external edits during the final
+context check and verify that replacement and deletion both preserve the conflicting file.
+
+Directory locking serializes cooperating callers. There is still a check-to-write window
+for a same-user process that ignores the lock. Recovery must report failures that occur
+after publication as unresolved when the new target cannot be verified. The test harness
+supplies the mapping and context callback. Application-level authorization, lifecycle and
+Windows target publication still need integration before this path is used on profiles.
+
+## Linux session integration
+
+The internal `LinuxRestoreSession` binds explicit profile/file mappings to the coordinator,
+retained target checkpoints and the encrypted artifact lease. It rejects duplicate file
+mappings, bounds retained target images and excludes the authorized browser roots from
+the artifact location. The same operation ID names both artifacts and identifies their
+contents. Opening the session captures baselines without publishing target or artifact
+files. Prepare verifies the safety snapshot before the coordinator authorizes target writes.
+
+Forward publication checks the original source before writing. Rollback publication uses
+the recovery context and still checks target paths, browser state, and encrypted artifact
+ownership. Native synthetic tests cover restored bytes and metadata, removal of originally
+absent files, source loss while paused, a running browser blocking rollback, and rejection
+of duplicate mappings or a recovery directory inside browser data.
+
+This session is an internal integration point for a later category writer. Its caller must
+authenticate the source archive, derive compatible file mutations, and obtain explicit
+restore approval. The existing cooperative Linux locking limit still applies. The Restore
+UI continues to offer planning while category execution and native Windows validation
+remain pending.

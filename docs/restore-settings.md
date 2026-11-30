@@ -1,54 +1,54 @@
-# Restore: Settings (Phase 5, increment 1)
+# Restore Settings on Linux
 
-`BraveSettingsRestore` restores the seven backed-up settings into the destination profile's `Preferences` file, through the same safety engine,
-journal and rollback as [bookmarks restore](restore-bookmarks.md). Research and the reasons behind each rule are in
-[settings-restore-research.md](settings-restore-research.md). Both categories can be restored in one operation, one checklist entry each.
+Select **Settings** in the Restore tab after mapping an archived profile to an existing
+Linux Brave profile with the same recorded product and browser version. Settings works
+alone or alongside Bookmarks. Review shows the exact destination `Preferences` file.
+Confirmation uses the same stopped-browser checks, verified encrypted safety backup,
+journal, pause, resume and rollback as [Bookmarks restore](restore-bookmarks-execution.md).
+The final report identifies each completed category for its installation and profile.
 
-## What it does
+## What transfers
 
-| Backup says | Destination `Preferences` |
-|---|---|
-| a key has a stored value | the key is set to it; a missing parent object is created |
-| a key was recorded as absent | the key is **removed** (decided by the user, 2026-11-23: the destination matches the backup) |
-| anything else, including `protection` | carried over unchanged and in order |
+The writer uses the existing Settings v1 payload. It applies the stored bookmark bar,
+Home and startup choices listed in the [Settings backup contract](settings-backup.md).
+It preserves explicitly stored false values, empty strings or lists, and startup address
+order. If the archive records a choice as absent, the destination keeps its existing
+value. Other preference values in the file are preserved. Saving can change JSON
+formatting. Rollback recovers the original file bytes and supported Linux metadata.
 
-The file is re-serialized compactly with number text preserved; whitespace and string escaping may differ from what Brave wrote, the data does not.
-The destination must already exist (a profile that never ran has none; open it in Brave once), be a JSON object of at most 32 MiB, and contain no
-duplicate member names. A destination value where a settings object must be (for example `"session": "text"`) blocks the restore. Brave must be
-closed, as for every restore; the safety backup is saved first and rollback restores the exact original bytes.
+The destination needs a readable, existing `Preferences` JSON object. The entire plan
+stops before writing if a selected Settings payload contains no stored choices, the
+existing file is missing or malformed, a selected path has an incompatible parent or
+value, or the same selected key is found in `Secure Preferences`. If a Settings
+selection blocks the plan, choose another destination or clear that category and review
+the remaining changes. The native preference file limit is 32 MiB. Confirmation displays
+sanitized errors. Settings addresses are kept out of review and completion reports.
 
-## Platform rules
+The operation changes only the selected values in the local `Preferences` file.
+`Secure Preferences`, integrity metadata, browser policy, and account or Sync data remain
+outside its scope. Browser policy and Sync can affect the effective choices. Startup
+configuration applies to the startup mode and addresses, while session windows and tabs
+have their own restore category. Windows execution remains pending.
 
-| Platform | Keys written | Why |
-|---|---|---|
-| Linux | all seven | Chromium tracks but does not enforce the five homepage/startup/home-button keys |
-| Windows (and macOS) | `bookmark_bar.show_on_all_tabs`, `bookmark_bar.visibility_state` only | Chromium enforces the other five and keeps them in `Secure Preferences`; they are never written or removed there, and the UI says so |
+## Research and verification
 
-The Windows path (user decision 2026-11-23: allow now) is compiled and covered by pure-function tests on Linux, but has **not been run on native
-Windows**, and nothing here has been checked against a real Brave beyond the synthetic fixtures.
+Chromium's preference factory identifies the Home and startup paths as tracked and
+selects telemetry-only tracking on Linux in the inspected source. Its protected store
+uses a separate file on platforms with enforcement. The Brave override inspected adds
+a tracked Shields preference outside this restore scope. The writer updates only the
+existing allowlisted paths in the plain dictionary and leaves the existing protection
+metadata intact. See the [Chromium preference factory, blob 4c737923](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/chrome/browser/prefs/chrome_pref_service_factory.cc#255),
+[Chromium's tracked preference documentation](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/services/preferences/tracked/README.md),
+and [Brave's preference factory patch, target blob 642a359e](https://raw.githubusercontent.com/brave/brave-core/master/patches/chrome-browser-prefs-chrome_pref_service_factory.cc.patch).
+The existing [source research](settings-preferences-research.md) records the preference
+names and types used by Settings v1.
 
-BraveBackup has **no tie to Brave's Sync**: it never reads, changes, enables, disables or detects it, and Sync data is not in the backup. Brave
-itself may apply changes from the user's own Sync chain on its next start; that is the browser's behavior, outside this application.
-
-## Code
-
-- `BraveSettingsRestore.Apply(preferences, payload, restrictedPlatform)`: the pure writer (all rules above).
-- `BraveSettingsRestore.BuildImage`: reads the destination, applies, keeps that file's permissions with the modified time set to the restore time.
-- `BraveProfileRestoreSession` (Backup/Restore): one mutation per profile and category (`Bookmarks` or `Preferences`); replaces the bookmarks-only session.
-- Application: `RestorePlannedItem.Categories`, one checklist/review/report entry per category (`RestoreCategories`).
-- UI: the Settings row on the Restore page is enabled when the backup holds its payload.
-
-## Tests
-
-`BraveSettingsRestoreTests` (writer rules, platform restriction, rejections, numbers/Unicode/BOM, idempotence); `BraveSettingsRestoreSessionTests`
-(Linux, real engine: restore both categories, exact rollback, blocked cases); Application and planning tests for the multi-category flow. Fixtures:
-`tests/Fixtures/Preferences.settings.json` (source) and `Preferences.restore-destination.json` (destination, synthetic).
-
-## Verification against a real Brave (2026-11-24)
-
-On a scratch directory (synthetic source and destination from `tests/Fixtures`; the live profile was never touched) the real engine
-restored Settings, then a headless Brave 154 (`--disable-sync`, background networking and component updates off) was started on the
-destination. Through the DevTools `chrome.settingsPrivate.getAllPrefs` call Brave reported exactly the restored values: homepage,
-`homepage_is_newtabpage` false, `restore_on_startup` 4, both startup URLs, `show_home_button` true and the bookmark-bar keys. Brave
-accepted the file without resetting anything, kept `protection`, and then rewrote `Preferences` itself (normal browser behavior).
-Not covered: Windows, and a destination Brave version different from the source. Scratch data was deleted afterwards.
+Linux integration tests use synthetic Preferences dictionaries in
+`tests/Linux.Tests/BraveSettingsRestoreTests.cs`. They exercise a plain Settings-only
+archive, an encrypted mixed archive, exact rollback, preserved neighbors and rejection
+of an unsafe Settings selection before any category publishes files. The Avalonia smoke
+runner uses `tests/Core.Tests/Fixtures/Preferences.settings.json` and confirms both
+categories through the Restore tab. A separate local check on Linux copied the restored
+synthetic Preferences file into a disposable Brave profile and verified all seven
+values through the settings service in Brave 1.96.61 (Chromium 154). That browser check
+used an isolated profile and establishes behavior for the tested build and values.

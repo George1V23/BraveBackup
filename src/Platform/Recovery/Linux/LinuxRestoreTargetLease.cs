@@ -5,7 +5,7 @@ using BraveBackup.Platform.Recovery.Linux;
 
 namespace BraveBackup.Platform.Recovery.Linux;
 
-/// <summary>Retains original Linux file/directory identity across a recovery operation. Target changes only happen through the explicit guarded <see cref="PublishFromRetained"/> call.</summary>
+/// <summary>Retains original Linux file/directory identity across a recovery operation. Mutation uses an exclusive directory lock and revalidates the retained state.</summary>
 public sealed class LinuxRestoreTargetLease : IDisposable
 {
     private readonly RecoveryDirectoryIdentity _directory;
@@ -35,6 +35,8 @@ public sealed class LinuxRestoreTargetLease : IDisposable
         }
         catch { original?.Dispose(); file?.Dispose(); directory.Dispose(); throw; }
     }
+    internal string CaptureRestartDirectoryEvidence() => _directory.CaptureRestartEvidence();
+
     /// <summary>Returns an independently owned copy of the original safety image.</summary>
     public RestoreFileImage CopyOriginal() { ObjectDisposedException.ThrowIf(_disposed, this); return _original.Clone(); }
     /// <summary>Rechecks retained identities and exact original bytes/metadata; never refreshes the original safety state.</summary>
@@ -49,21 +51,40 @@ public sealed class LinuxRestoreTargetLease : IDisposable
         if (_file is not null) _directory.VerifyChildIdentity(_name, _file.SafeFileHandle);
         _directory.Verify();
     }
-    /// <summary>Changes the target from this lease's retained state to <paramref name="image"/> (replace, create or delete).</summary>
-    /// <remarks>
-    /// Verifies retained state first and acts only on the retained file identity. The caller must authorize scope, enforce
-    /// closed-browser state and then adopt the result (see <see cref="LinuxRestoreExpectedState"/>). Existing files require valid metadata.
-    /// </remarks>
-    public void PublishFromRetained(RestoreFileImage image, CancellationToken token = default)
+    /// <summary>Publishes a new state under the directory lock with a final caller-owned context check.</summary>
+    internal void Publish(RestoreFileImage image, Action verifyContext, Action adoptPublication)
     {
-        VerifyOriginal(token);
-        if (_file is not null)
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        using var writer = RecoveryDirectoryIdentity.Open(_directoryPath);
+        writer.AcquireExclusive();
+        if (!writer.RefersToSameDirectory(_directory)) throw new IOException("Restore target directory changed.");
+
+        void VerifyBeforeWrite()
         {
-            if (image.Exists) _directory.ReplaceChildWithRecoveryFile(_name, image.Content.Bytes, image.Metadata.Bytes, _file.SafeFileHandle);
-            else _directory.DeleteChild(_name, _file.SafeFileHandle);
+            verifyContext();
+            VerifyOriginal();
         }
-        else if (image.Exists) _directory.PublishNewRecoveryFile(_name, image.Content.Bytes, image.Metadata.Bytes);
+
+        VerifyBeforeWrite();
+        if (_file is null)
+        {
+            if (image.Exists)
+                writer.PublishNewRecoveryFile(_name, image.Content.Bytes, image.Metadata.Bytes, VerifyBeforeWrite);
+        }
+        else if (image.Exists)
+        {
+            writer.ReplaceRecoveryFile(_name, _file.SafeFileHandle, image.Content.Bytes, image.Metadata.Bytes, VerifyBeforeWrite);
+        }
+        else
+        {
+            writer.DeleteRecoveryFile(_name, _file.SafeFileHandle, VerifyBeforeWrite);
+        }
+        adoptPublication();
     }
+
+    /// <summary>Ensures both checkpoints belong to the same retained destination directory.</summary>
+    internal bool SharesDirectoryWith(LinuxRestoreTargetLease other) => _directory.RefersToSameDirectory(other._directory);
+
     /// <summary>Releases native handles and original buffers without modifying targets or safety artifacts.</summary>
     public void Dispose()
     {

@@ -77,3 +77,41 @@ user's data folder, bound to the record) will be written separately and not impl
    backward compatible, docs and `HANDOFF.md` updated.
 
 Each step is its own commit on a temporary branch `merge/main-into-claude`, built and tested before the next.
+
+## Outcome of the merge (2026-11-30, branch `merge/main-into-claude`)
+
+Merged `origin/main` (`6441252`) into `Claude_BraveBackup`. Build and every test project pass
+(Core 146, Backup 876, Linux 114 + 4 skipped, Application 53, UI 196, Windows 26 + 10 skipped, Architecture 2);
+the manual UI smoke runner passes.
+
+**Taken from `main` and placed in the layer folders:** restart/recovery evidence, restart records, artifact
+inspection and the restart-rollback code (`src/Core/Restore`, `src/Backup/Restore`, `src/Platform/Recovery`),
+`LinuxRestoreSession` and `BraveProfileRestorePlan`, native Sessions, Tab Manager Plus saved-window, extension
+Local-store and Linux password restore (`src/Backup/Categories/*`), the Windows read-only file capture, and their tests.
+
+**Reconciled by hand**
+
+| Item | Resolution |
+|---|---|
+| `RestoreTransaction` | `main`'s version plus our plain-framing `Unprotected` constructors (both take an operation ID). |
+| `RestoreArtifactScope` | One class: restart record path added; `unprotected` selects `.backup` names, `.encrypted` otherwise. |
+| `BraveRestoreContext` | Three checks in one: `Verify` (full hash), `VerifyQuick` (stamp) and `VerifyRecovery` (no source). |
+| Linux target classes | `LinuxRestoreExpectedState` implements both our `IRestoreTargetState` and `main`'s `ILinuxRestoreTarget` (now a public interface in `Platform.Recovery.Linux`). `RecoveryDirectoryIdentity` uses `main`'s guarded publish; our two non-exclusive helpers stay as thin wrappers. |
+| `BraveSettingsRestore` | Ours stays. `ApplyReviewed` adds `main`'s checks (empty source, wrong value type, non-dictionary parent, key held in Secure Preferences). **Divergence:** a key recorded as absent in the backup is removed (user decision, 2026-11-23); `main`'s test was changed to expect that. |
+| `BraveTabManagerPlusRestore` | Ours keeps the export reader; `main`'s restore is `BraveTabManagerPlusLocalRestore`. |
+| `BackupArchive` | Our folder layout and per-category validators plus `main`'s password inventory callback. |
+| Docs | Add/add files kept under both names: `restore-settings-engine.md`, `restore-extensions-store-install.md`, `restore-sessions-export.md` are ours; `restore-settings.md`, `restore-extensions.md`, `restore-sessions.md` are `main`'s. |
+| Safety backup | Automatic plain backup stays the default (user decision, 2026-11-23); the encrypted choice and restart rollback use `main`'s path. |
+
+**Not yet integrated (the remaining work)**
+
+1. **Codex's Restore tab is parked, not deleted.** `src/UI/ViewModels/Pending/` holds its view models and
+   the `*.main.*` copies of the conflicting UI files; `tests/Backup.Tests/Pending/` holds the five test files that drive
+   it. Both are excluded from the build (`Compile Remove`). The Restore tab in use is still ours. Because of this,
+   restart rollback, direct Sessions / Tab Manager Plus / Passwords restore and the extension Local-store restore exist in the
+   engine and are tested at engine level, but the UI does not offer them yet.
+2. **One session.** `LinuxRestoreSession` (`main`) and `BraveProfileRestoreSession` (ours) both exist. The Application
+   `RestoreOperation`, bookmark merge and extension reinstall still use ours. Next step: move `RestoreOperation` onto
+   `LinuxRestoreSession`, port the multi-step mutations and the `bookmarks-merge` category, then remove ours.
+3. **Plain safety backups have no restart rollback** (see the open decision above).
+4. Gating of tabs while a restore runs (`main`'s `IsRestoreActive`) is covered for now by our `IsBusyForNavigation`.

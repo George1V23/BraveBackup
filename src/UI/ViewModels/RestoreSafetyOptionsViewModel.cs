@@ -60,6 +60,8 @@ public partial class RestoreSafetyOptionsViewModel : ViewModelBase, IDisposable
                 : ValidText;
         }
     }
+    /// <summary>The problem with a custom location, or null when the settings are usable (automatic mode is always usable).</summary>
+    internal string? ValidationError => IsValid ? null : Validation;
     private void NotifyValidity()
     {
         OnPropertyChanged(nameof(Validation)); OnPropertyChanged(nameof(IsValid)); OnPropertyChanged(nameof(EffectiveFolder)); OnPropertyChanged(nameof(EffectivePassword));

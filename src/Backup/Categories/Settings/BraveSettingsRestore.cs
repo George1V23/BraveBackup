@@ -1,3 +1,4 @@
+using BraveBackup.Backup.Archive;
 using BraveBackup.Core.Portable;
 using System.Security.Cryptography;
 using System.Text;
@@ -27,6 +28,8 @@ namespace BraveBackup.Backup.Categories.Settings;
 public static class BraveSettingsRestore
 {
     public const string FileName = "Preferences";
+    /// <summary>The destination file holding integrity-tracked preferences; a value stored there is never overwritten.</summary>
+    public const string SecureFileName = "Secure Preferences";
     /// <summary>Archive category identifier.</summary>
     public const string CategoryId = "settings";
 
@@ -45,6 +48,43 @@ public static class BraveSettingsRestore
             ArchiveLimits.MaxSettingsBytes, "settings", token);
         try { BraveSettingsBackup.ValidatePayload(bytes); return bytes; }
         catch { CryptographicOperations.ZeroMemory(bytes); throw; }
+    }
+
+    /// <summary>
+    /// The Linux restore entry point: refuses an empty source, a value of the wrong type, a conflicting parent, or a key already living in the destination's <c>Secure Preferences</c>
+    /// (it would be reverted or flagged by Chromium), then applies the values with this class's rules for absent keys.
+    /// </summary>
+    internal static byte[] ApplyReviewed(ReadOnlyMemory<byte> destination, ReadOnlyMemory<byte>? secure, ReadOnlyMemory<byte> payload, CancellationToken token)
+    {
+        var settings = BraveSettingsBackup.ParsePayload(payload, token);
+        if (settings.Values.Count == 0)
+            throw new BackupOperationException("restore-settings-empty", "The selected profile has no stored Settings values to restore.");
+        using var current = BraveSettingsBackup.ParsePreferences(destination, token);
+        using var protectedPrefs = secure is { } secureBytes ? BraveSettingsBackup.ParsePreferences(secureBytes, token) : null;
+        foreach (var (key, value) in settings.Values)
+        {
+            token.ThrowIfCancellationRequested();
+            if (protectedPrefs is not null && BraveSettingsBackup.Find(protectedPrefs.RootElement, key) is not null)
+                throw new BackupOperationException("restore-settings-protected", "A selected Settings value is stored in the destination's Secure Preferences.");
+            if (!IsWritable(key, RestrictedPlatform)) continue;
+            // Chromium stores dotted paths as nested dictionaries; an existing non-dictionary on the way is a conflict, not something to overwrite.
+            var parent = current.RootElement;
+            var parts = key.Split('.');
+            foreach (var part in parts.AsSpan(0, parts.Length - 1))
+            {
+                if (parent.ValueKind != System.Text.Json.JsonValueKind.Object || !parent.TryGetProperty(part, out var child)) { parent = default; break; }
+                if (child.ValueKind != System.Text.Json.JsonValueKind.Object)
+                    throw new BackupOperationException("restore-settings-parent", "A destination Settings path conflicts with an existing non-dictionary value.");
+                parent = child;
+            }
+            if (BraveSettingsBackup.Find(current.RootElement, key) is { } existingValue)
+            {
+                var kind = value.ValueKind == System.Text.Json.JsonValueKind.False ? System.Text.Json.JsonValueKind.True : value.ValueKind;
+                if (!BraveSettingsBackup.IsValidValue(kind, existingValue))
+                    throw new BackupOperationException("restore-settings-value", "A destination Settings value does not have the expected type or size.");
+            }
+        }
+        return Apply(destination.Span, payload.Span, RestrictedPlatform, token);
     }
 
     /// <summary>True when the key may be written on the platform: all seven on Linux, only the untracked pair elsewhere.</summary>
