@@ -104,7 +104,7 @@ public partial class GlobalExportViewModel : ViewModelBase
             Status = $"{lines.Count(l => l.Outcome == GlobalExportOutcome.Saved)} saved, {lines.Count(l => l.Outcome == GlobalExportOutcome.Skipped)} skipped, {lines.Count(l => l.Outcome == GlobalExportOutcome.Failed)} failed.";
         }
         catch (Exception error) when (error is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException)
-        { Status = error is InvalidOperationException ? "The folder must be outside Brave's data folders." : error is InvalidDataException ? error.Message : "The export folder could not be used."; }
+        { Status = error is InvalidOperationException ? "The folder must be outside Brave's data folders." : error is InvalidDataException or BraveBackup.Backup.Archive.BackupOperationException ? error.Message : "The export folder could not be used."; }
         finally { IsBusy = false; OnPropertyChanged(nameof(HasResults)); }
     }
 

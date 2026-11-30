@@ -29,7 +29,7 @@ public sealed class SessionsExportTests : IDisposable
     public async Task NeverOverwritesAndRejectsAProfileWithoutASession()
     {
         var exists = Path.Combine(_root, "exists.html"); File.WriteAllText(exists, "keep");
-        await Assert.ThrowsAsync<IOException>(() => SessionsExportOperation.ExportAsync(Fixture, null, Profile, exists));
+        await Assert.ThrowsAsync<BraveBackup.Backup.Archive.BackupOperationException>(() => SessionsExportOperation.ExportAsync(Fixture, null, Profile, exists));
         Assert.Equal("keep", File.ReadAllText(exists));
         var none = Path.Combine(_root, "none.html");
         await Assert.ThrowsAsync<InvalidDataException>(() => SessionsExportOperation.ExportAsync(Fixture, null, Guid.NewGuid(), none));

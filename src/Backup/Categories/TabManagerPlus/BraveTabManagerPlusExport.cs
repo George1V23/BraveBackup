@@ -1,3 +1,4 @@
+using BraveBackup.Backup.Archive;
 using BraveBackup.Backup.Export;
 using BraveBackup.Extensions.TabManagerPlus;
 using BraveBackup.Platform.Processes;
@@ -20,7 +21,7 @@ public static class BraveTabManagerPlusExport
         Func<ProcessPresence>? observeBrowserState = null, CancellationToken token = default)
     {
         var full = ExportDestinationGuard.Validate(destination, new[] { profileDirectory }.Concat(protectedDirectories ?? []).ToList());
-        if (File.Exists(full)) throw new IOException("The destination file already exists.");
+        if (File.Exists(full)) throw new BackupOperationException("export-destination-exists", "The destination file already exists.");
         using var capture = BraveTabManagerPlusCapture.Read(profileDirectory, observeBrowserState, token);
         var bytes = SavedWindowsExport.Build(capture.Data, out var windows, out var skipped);
         if (windows == 0) throw new InvalidDataException("The profile has no saved windows with tabs to export.");

@@ -96,7 +96,8 @@ public static class GlobalExport
         {
             // Own messages (Close Brave…, no saved windows…) are content-free; anything else is summarized.
             return Line(GlobalExportOutcome.Failed,
-                error is InvalidDataException or BraveBackup.Backup.Archive.BackupOperationException ? error.Message : "Could not be exported (is Brave closed for Tab Manager Plus?).");
+                error is InvalidDataException or BraveBackup.Backup.Archive.BackupOperationException ? error.Message
+                : error is InvalidOperationException ? "The destination must be outside Brave's data folders." : "Could not be exported.");
         }
     }
 

@@ -98,7 +98,11 @@ public partial class ShellViewModel : ViewModelBase, IDisposable, IBackupHost
     {
         OnPropertyChanged(nameof(ShowInstallationTabs)); OnPropertyChanged(nameof(IsGlobalBackupPage)); OnPropertyChanged(nameof(IsGlobalExportPage)); OnPropertyChanged(nameof(IsGlobalSyncMergePage));
         OnPropertyChanged(nameof(WorkspaceTitle));
+        SyncActiveHighlight();
     }
+
+    /// <summary>The sidebar highlights either the active installation or the open ALL INSTALLATIONS page, never both.</summary>
+    private void SyncActiveHighlight() { foreach (var item in Installations) item.IsActive = GlobalPage == GlobalPage.None && ReferenceEquals(item, ActiveInstallation); }
 
     /// <summary>Gets whether an installation can provide a workspace.</summary>
     /// <summary>
@@ -279,7 +283,7 @@ public partial class ShellViewModel : ViewModelBase, IDisposable, IBackupHost
                 Installations.Add(installation);
             }
 
-            ActiveInstallation = replacementActive;
+            ActiveInstallation = replacementActive; SyncActiveHighlight();
             UpdateRestoreTargets();
             FocusedProfile = replacementFocus;
             SynchronizeExportContext();
