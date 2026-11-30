@@ -39,13 +39,16 @@ public sealed class BraveRestoreContext : IRestoreSourceVerifier
         context.Verify(token); return context;
     }
     /// <summary>Full verification: rereads and hashes the entire source archive. Use before any write.</summary>
-    public void Verify(CancellationToken token = default) => Verify(token, full: true);
+    public void Verify(CancellationToken token = default) => VerifyCore(SourceCheck.Full, token);
     /// <summary>
     /// Routine verification: checks the source archive's length and modified time instead of hashing it. It catches ordinary edits and
     /// replacements but not a deliberate same-size rewrite that preserves the modified time; <see cref="Verify(CancellationToken)"/> does.
     /// </summary>
-    public void VerifyQuick(CancellationToken token = default) => Verify(token, full: false);
-    private void Verify(CancellationToken token, bool full)
+    public void VerifyQuick(CancellationToken token = default) => VerifyCore(SourceCheck.Quick, token);
+    /// <summary>Rechecks target paths and stopped-browser state for rollback using the operation's verified safety data; the source archive may be gone.</summary>
+    public void VerifyRecovery(CancellationToken token = default) => VerifyCore(SourceCheck.None, token);
+    private enum SourceCheck { None, Quick, Full }
+    private void VerifyCore(SourceCheck check, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         if (Observe(token) != ProcessPresence.Stopped) throw new IOException("Close Brave; restore browser state is running or cannot be verified.");
@@ -72,7 +75,7 @@ public sealed class BraveRestoreContext : IRestoreSourceVerifier
             foreach (var identity in directories) identity.Verify();
         }
         finally { foreach (var identity in directories) identity.Dispose(); }
-        if (full ? Fingerprint(_source, token) != _fingerprint : Stamp(_source) != _stamp)
+        if (check == SourceCheck.Full ? Fingerprint(_source, token) != _fingerprint : check == SourceCheck.Quick && Stamp(_source) != _stamp)
             throw new IOException("The restore source archive changed.");
         token.ThrowIfCancellationRequested();
         if (Observe(token) != ProcessPresence.Stopped) throw new IOException("Restore browser state changed or cannot be verified.");
@@ -82,6 +85,14 @@ public sealed class BraveRestoreContext : IRestoreSourceVerifier
         using var input = SnapshotFileAccess.OpenRead(source);
         return (input.Length, File.GetLastWriteTimeUtc(input.SafeFileHandle).Ticks);
     }
+    /// <summary>Checks Brave again after a target-specific validation step.</summary>
+    internal void VerifyBrowserStopped(CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (Observe(token) != ProcessPresence.Stopped)
+            throw new IOException("Restore browser state changed or cannot be verified.");
+    }
+
     /// <summary>Uses the current verification token for native process observation.</summary>
     private ProcessPresence Observe(CancellationToken token) =>
         _observe?.Invoke() ?? ProcessPresenceProbe.Observe(["brave"], token);
@@ -89,6 +100,34 @@ public sealed class BraveRestoreContext : IRestoreSourceVerifier
     private static string Fingerprint(string source, CancellationToken token)
     {
         using var input = SnapshotFileAccess.OpenRead(source);
+        return Fingerprint(input, token);
+    }
+
+    /// <summary>Checks that an opened archive is the source frozen for this restore.</summary>
+    internal void VerifyOpenedSource(Stream input, CancellationToken token)
+    {
+        if (Fingerprint(input, token) != _fingerprint)
+            throw new IOException("The opened restore source archive changed.");
+    }
+
+    /// <summary>Requires the current source to match the digest captured for review.</summary>
+    internal void VerifyReviewedDigest(string expected)
+    {
+        if (!string.Equals(_fingerprint, expected, StringComparison.Ordinal))
+            throw new IOException("The archive changed after inspection. Inspect and review it again.");
+    }
+
+    /// <summary>Checks that the category planner and transaction froze the same source bytes.</summary>
+    internal void VerifySameSource(BraveRestoreContext expected)
+    {
+        if (!string.Equals(_source, expected._source, HostEnvironment.PathComparison) || _fingerprint != expected._fingerprint)
+            throw new IOException("The restore source changed while preparing the transaction.");
+    }
+
+    private static string Fingerprint(Stream input, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        input.Position = 0;
         if (input.Length > ArchiveLimits.MaxBytes + 3L * 1024 * 1024) throw new InvalidDataException("Restore source exceeds its supported size.");
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256); var buffer = new byte[65536];
         try

@@ -16,13 +16,26 @@ public sealed record RestoreTransactionProgress(RestoreTransactionState State, G
 public interface IRestoreTransactionStore
 {
     void VerifyContext(CancellationToken token);
+    /// <summary>Verifies rollback prerequisites. Stores may omit source-archive checks while retaining target and browser safety checks.</summary>
+    void VerifyRecoveryContext(CancellationToken token) => VerifyContext(token);
     RestoreFileImage ReadTarget(Guid mutationId, CancellationToken token);
     void WriteTargetAtomic(Guid mutationId, RestoreFileImage image);
+    /// <summary>Publishes a rollback image, allowing a store to use rollback-specific checks at the write boundary.</summary>
+    void WriteRecoveryTargetAtomic(Guid mutationId, RestoreFileImage image) => WriteTargetAtomic(mutationId, image);
     void SaveSafety(ReadOnlyMemory<byte> encryptedBytes);
     byte[] ReadSafety();
     void SaveJournal(ReadOnlyMemory<byte> encryptedBytes);
     byte[] ReadJournal();
 }
+/// <summary>Optional store support for durable, bound restart evidence.</summary>
+public interface IRestoreRestartRecordStore
+{
+    RestoreRestartTarget DescribeRestartTarget(Guid mutationId, string originalFingerprint, string replacementFingerprint,
+        CancellationToken token);
+    void SaveRestartRecord(ReadOnlyMemory<byte> encryptedBytes);
+    byte[] ReadRestartRecord();
+}
+
 /// <summary>Exact journal codec used inside the authenticated envelope; contains only logical IDs and states.</summary>
 public static class RestoreJournalFormat
 {
@@ -62,7 +75,7 @@ public static class RestoreJournalFormat
     }
     private static InvalidDataException Invalid() => new("Invalid restore journal.");
 }
-/// <summary>Format-independent restore coordinator, not connected to browser writers. Only injected stores perform I/O.</summary>
+/// <summary>Format-independent restore coordinator. Only injected stores perform I/O.</summary>
 public sealed class RestoreTransaction : IDisposable
 {
     private readonly RestoreMutation[] _mutations;
@@ -73,19 +86,26 @@ public sealed class RestoreTransaction : IDisposable
     private string? _password;
     private readonly bool _unprotected;
     private string? _safetyHash;
+    private byte[]? _restartRecordHash;
     private long _revision;
     private int _pause;
     private bool _disposed;
-    public Guid OperationId { get; } = Guid.NewGuid();
+    public Guid OperationId { get; }
     public RestoreTransactionState State { get; private set; }
+    /// <summary>Indicates whether this transaction successfully published an encrypted safety artifact.</summary>
+    public bool HasPublishedSafety { get; private set; }
+
     public IReadOnlyList<RestoreEntryState> EntryStates => Array.AsReadOnly(_entries);
     public Action<RestoreTransactionProgress>? Progress { get; set; }
 
     /// <summary>Freezes identities/content in owned buffers. The safety password is separate from source archive handling.</summary>
     public RestoreTransaction(IReadOnlyList<RestoreMutation> mutations, IRestoreTransactionStore store, string safetyPassword)
-        : this(mutations, store, safetyPassword, unprotected: false)
-    {
-    }
+        : this(mutations, store, safetyPassword, Guid.NewGuid(), unprotected: false) { }
+
+    /// <summary>Freezes a transaction using the same operation ID as its recovery artifact paths.</summary>
+    public RestoreTransaction(IReadOnlyList<RestoreMutation> mutations, IRestoreTransactionStore store,
+        string safetyPassword, Guid operationId)
+        : this(mutations, store, safetyPassword, operationId, unprotected: false) { }
 
     /// <summary>
     /// Creates a transaction whose safety backup and journal use the plain framing (see <see cref="RestoreArtifactFraming"/>): no password,
@@ -93,11 +113,16 @@ public sealed class RestoreTransaction : IDisposable
     /// encrypted constructor. Everything else — verification before any write, rollback, pause and resume — is identical.
     /// </summary>
     public static RestoreTransaction Unprotected(IReadOnlyList<RestoreMutation> mutations, IRestoreTransactionStore store) =>
-        new(mutations, store, null, unprotected: true);
+        new(mutations, store, null, Guid.NewGuid(), unprotected: true);
 
-    private RestoreTransaction(IReadOnlyList<RestoreMutation> mutations, IRestoreTransactionStore store, string? safetyPassword, bool unprotected)
+    /// <summary>The plain-framing transaction with a caller-chosen operation ID, so it can name its artifact paths.</summary>
+    public static RestoreTransaction Unprotected(IReadOnlyList<RestoreMutation> mutations, IRestoreTransactionStore store, Guid operationId) =>
+        new(mutations, store, null, operationId, unprotected: true);
+
+    private RestoreTransaction(IReadOnlyList<RestoreMutation> mutations, IRestoreTransactionStore store, string? safetyPassword, Guid operationId, bool unprotected)
     {
         ArgumentNullException.ThrowIfNull(store);
+        OperationId = operationId;
         if (!unprotected && string.IsNullOrEmpty(safetyPassword)) throw new ArgumentException("A safety encryption password is required.");
         RestoreSafetyFormat.ValidateIdentity(OperationId, mutations.Select(m => m.Id));
         _store = store; _password = safetyPassword; _unprotected = unprotected; _entries = new RestoreEntryState[mutations.Count];
@@ -141,12 +166,18 @@ public sealed class RestoreTransaction : IDisposable
                 using var plain = RestoreSafetyFormat.Encode(_snapshot, token);
                 _safetyHash = Convert.ToHexStringLower(SHA256.HashData(plain.Bytes.Span));
                 var encrypted = Encrypt(plain.Bytes.Span, token);
-                try { _store.SaveSafety(encrypted); }
+                try
+                {
+                    _store.SaveSafety(encrypted);
+                    HasPublishedSafety = true;
+                }
                 finally { CryptographicOperations.ZeroMemory(encrypted); }
                 var readback = _store.ReadSafety();
                 try
                 {
                     using var decodedBytes = Decrypt(readback, token);
+                    if (!decodedBytes.Bytes.Span.SequenceEqual(plain.Bytes.Span))
+                        throw new InvalidDataException("Safety verification failed.");
                     using var verified = RestoreSafetyFormat.Decode(decodedBytes.Bytes.Span, token);
                     if (verified.OperationId != OperationId || verified.Entries.Count != originals.Count) throw new InvalidDataException("Safety verification failed.");
                     for (var index = 0; index < originals.Count; index++)
@@ -157,7 +188,14 @@ public sealed class RestoreTransaction : IDisposable
                     }
                 }
                 finally { CryptographicOperations.ZeroMemory(readback); }
-                _store.VerifyContext(token); State = RestoreTransactionState.Prepared; Journal();
+                _store.VerifyContext(token);
+                if (_store is IRestoreRestartRecordStore restartStore)
+                {
+                    PrepareRestartRecord(restartStore, token);
+                    _store.VerifyContext(token);
+                }
+                State = RestoreTransactionState.Prepared;
+                Journal();
             }
             catch
             {
@@ -171,13 +209,17 @@ public sealed class RestoreTransaction : IDisposable
     public void RequestPause() => Interlocked.Exchange(ref _pause, 1);
 
     /// <summary>Applies prepared work or explicitly resumes paused work; all originals are retained across pauses.</summary>
-    public void Run()
+    public void Run() => Run(CancellationToken.None);
+
+    /// <summary>Runs the transaction and treats cancellation as a pause request, including during resume preflight.</summary>
+    public void Run(CancellationToken pauseRequest)
     {
         lock (_execution)
         {
             if (_disposed || State is not (RestoreTransactionState.Prepared or RestoreTransactionState.Paused)) throw new InvalidOperationException("Restore cannot run in this state.");
             // A failed resume preflight keeps the operation paused and never refreshes originals.
             VerifySafety();
+            VerifyRestartRecord();
             _store.VerifyContext(CancellationToken.None);
             for (var index = 0; index < _mutations.Length; index++)
             {
@@ -189,6 +231,7 @@ public sealed class RestoreTransaction : IDisposable
             try
             {
                 if (State == RestoreTransactionState.Paused) Interlocked.Exchange(ref _pause, 0);
+                using var pauseRegistration = pauseRequest.Register(RequestPause);
                 State = RestoreTransactionState.Running; Journal();
                 for (var index = 0; index < _mutations.Length; index++)
                 {
@@ -225,7 +268,7 @@ public sealed class RestoreTransaction : IDisposable
             if (_disposed || _snapshot is null || State is not (RestoreTransactionState.Paused or RestoreTransactionState.Failed or RestoreTransactionState.Completed or RestoreTransactionState.RecoveryIncomplete))
                 throw new InvalidOperationException("Rollback cannot run in this state.");
             State = RestoreTransactionState.RollingBack;
-            try { VerifySafety(); _store.VerifyContext(CancellationToken.None); Journal(); }
+            try { VerifySafety(); VerifyRestartRecord(); _store.VerifyRecoveryContext(CancellationToken.None); Journal(); }
             catch { State = RestoreTransactionState.RecoveryIncomplete; TryJournal(); throw; }
             var failed = false;
             for (var index = _mutations.Length - 1; index >= 0; index--)
@@ -234,18 +277,21 @@ public sealed class RestoreTransaction : IDisposable
                 var mutation = _mutations[index]; var original = _snapshot.Entries[index].Original;
                 try
                 {
-                    _store.VerifyContext(CancellationToken.None);
+                    _store.VerifyRecoveryContext(CancellationToken.None);
                     using var current = _store.ReadTarget(mutation.Id, CancellationToken.None);
-                    if (!Same(current, original))
+                    var matchesOriginal = Same(current, original);
+                    var decision = RestoreRecoveryEvidence.AssessTouched(_entries[index], matchesOriginal,
+                        !matchesOriginal && Same(current, mutation.Replacement));
+                    if (decision == RestoreRollbackDecision.Conflict) throw new IOException("Rollback target conflict.");
+                    if (decision == RestoreRollbackDecision.RestoreOriginal)
                     {
-                        if (!Same(current, mutation.Replacement)) throw new IOException("Rollback target conflict.");
                         // Recovery intent is already represented by the persisted touched entry and RollingBack state.
                         Journal();
-                        _store.VerifyContext(CancellationToken.None);
+                        _store.VerifyRecoveryContext(CancellationToken.None);
                         using (var afterJournal = _store.ReadTarget(mutation.Id, CancellationToken.None))
                             if (!Same(afterJournal, current))
                                 throw new IOException("Rollback target changed while recording recovery intent.");
-                        _store.WriteTargetAtomic(mutation.Id, original);
+                        _store.WriteRecoveryTargetAtomic(mutation.Id, original);
                         using var restored = _store.ReadTarget(mutation.Id, CancellationToken.None);
                         if (!Same(restored, original)) throw new IOException("Rollback publication verification failed.");
                     }
@@ -280,28 +326,76 @@ public sealed class RestoreTransaction : IDisposable
             _entries.Count(e => e == wanted || recovered && e == RestoreEntryState.Untouched), _entries.Length,
             group.All(i => _entries[i] == wanted || recovered && _entries[i] == RestoreEntryState.Untouched)));
     }
-    private void Journal()
+    private void PrepareRestartRecord(IRestoreRestartRecordStore store, CancellationToken token)
     {
-        var plaintext = RestoreJournalFormat.Encode(OperationId, ++_revision, State,
-            _mutations.Select((m, index) => (m.Id, _entries[index])).ToArray());
+        var targets = new RestoreRestartTarget[_mutations.Length];
+        for (var index = 0; index < targets.Length; index++)
+        {
+            token.ThrowIfCancellationRequested();
+            var mutation = _mutations[index];
+            var original = RestoreRecoveryEvidence.Fingerprint(_snapshot!.Entries[index].Original);
+            var replacement = RestoreRecoveryEvidence.Fingerprint(mutation.Replacement);
+            var target = store.DescribeRestartTarget(mutation.Id, original, replacement, token);
+            if (target.MutationId != mutation.Id || target.OriginalFingerprint != original ||
+                target.ReplacementFingerprint != replacement)
+                throw new InvalidDataException("The restart destination does not match its reviewed mutation.");
+            targets[index] = target;
+        }
+
+        using var plaintext = RestoreRestartRecordFormat.Encode(new(OperationId, _safetyHash!, targets), token);
+        var encrypted = Encrypt(plaintext.Bytes.Span, token);
+        try { store.SaveRestartRecord(encrypted); }
+        finally { CryptographicOperations.ZeroMemory(encrypted); }
+
+        var recordHash = SHA256.HashData(plaintext.Bytes.Span);
+        VerifyRestartRecord(store, recordHash, token);
+        _restartRecordHash = recordHash;
+    }
+
+    private void VerifyRestartRecord()
+    {
+        if (_store is IRestoreRestartRecordStore store)
+        {
+            if (_restartRecordHash is null) throw new InvalidDataException("Verified restart evidence is missing.");
+            VerifyRestartRecord(store, _restartRecordHash, CancellationToken.None);
+        }
+    }
+
+    private void VerifyRestartRecord(IRestoreRestartRecordStore store, ReadOnlySpan<byte> expectedHash, CancellationToken token)
+    {
+        var readback = store.ReadRestartRecord();
         try
         {
-            var encrypted = Encrypt(plaintext, CancellationToken.None);
+            using var plaintext = Decrypt(readback, token);
+            if (!CryptographicOperations.FixedTimeEquals(SHA256.HashData(plaintext.Bytes.Span), expectedHash))
+                throw new InvalidDataException("The verified restart record changed.");
+        }
+        finally { CryptographicOperations.ZeroMemory(readback); }
+    }
+
+    private void Journal()
+    {
+        var entries = _mutations.Select((mutation, index) => (mutation.Id, _entries[index])).ToArray();
+        if (_store is IRestoreRestartRecordStore && _restartRecordHash is null)
+            throw new InvalidOperationException("The verified restart record must precede its journal.");
+        ++_revision;
+        using var plaintext = _restartRecordHash is { } hash
+            ? RestoreRestartRecordFormat.EncodeBoundJournal(hash, OperationId, _revision, State, entries)
+            : new SensitiveBytes(RestoreJournalFormat.Encode(OperationId, _revision, State, entries));
+        var encrypted = Encrypt(plaintext.Bytes.Span, CancellationToken.None);
+        try
+        {
+            _store.SaveJournal(encrypted);
+            var readback = _store.ReadJournal();
             try
             {
-                _store.SaveJournal(encrypted);
-                var readback = _store.ReadJournal();
-                try
-                {
-                    using var verified = Decrypt(readback, CancellationToken.None);
-                    if (!verified.Bytes.Span.SequenceEqual(plaintext)) throw new InvalidDataException("Journal verification failed.");
-                    RestoreJournalFormat.Decode(verified.Bytes.Span);
-                }
-                finally { CryptographicOperations.ZeroMemory(readback); }
+                using var verified = Decrypt(readback, CancellationToken.None);
+                if (!verified.Bytes.Span.SequenceEqual(plaintext.Bytes.Span))
+                    throw new InvalidDataException("Journal verification failed.");
             }
-            finally { CryptographicOperations.ZeroMemory(encrypted); }
+            finally { CryptographicOperations.ZeroMemory(readback); }
         }
-        finally { CryptographicOperations.ZeroMemory(plaintext); }
+        finally { CryptographicOperations.ZeroMemory(encrypted); }
     }
     private void TryJournal() { try { Journal(); } catch { } }
     private byte[] Encrypt(ReadOnlySpan<byte> bytes, CancellationToken token)
@@ -344,6 +438,7 @@ public sealed class RestoreTransaction : IDisposable
         {
             if (_disposed) return; _disposed = true; _password = null; Progress = null;
             _snapshot?.Dispose(); foreach (var mutation in _mutations) mutation.Replacement.Dispose();
+            if (_restartRecordHash is not null) CryptographicOperations.ZeroMemory(_restartRecordHash);
         }
     }
 }

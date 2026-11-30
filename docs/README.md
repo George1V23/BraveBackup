@@ -28,9 +28,9 @@ dated checkpoint notes: they record what was true at that checkpoint, and later 
 - [brave-installation-detection.md](brave-installation-detection.md), [brave-profile-appearance.md](brave-profile-appearance.md)
 - [backup-category-availability.md](backup-category-availability.md): which categories a profile offers
 - Bookmarks: [brave-bookmarks-html.md](brave-bookmarks-html.md), [export-destination-fix.md](export-destination-fix.md)
-- Settings: [proposal](settings-backup-proposal.md), [research](settings-preferences-research.md), [backup](settings-backup.md), [restore research](settings-restore-research.md), [restore](restore-settings.md)
-- Extensions: [proposal](extensions-backup-proposal.md), [research](extensions-research.md), [backup](extensions-backup.md), [restore research](extensions-restore-research.md), [restore](restore-extensions.md)
-- Sessions: [proposal](sessions-backup-proposal.md), [research](sessions-research.md), [backup](sessions-backup.md), [restore](restore-sessions.md)
+- Settings: [proposal](settings-backup-proposal.md), [research](settings-preferences-research.md), [backup](settings-backup.md), [restore research](settings-restore-research.md), [restore (engine, ours)](restore-settings-engine.md), [restore (Linux, main)](restore-settings.md)
+- Extensions: [proposal](extensions-backup-proposal.md), [research](extensions-research.md), [backup](extensions-backup.md), [restore research](extensions-restore-research.md), [Web Store install](restore-extensions-store-install.md), [Local stores](restore-extensions.md)
+- Sessions: [proposal](sessions-backup-proposal.md), [research](sessions-research.md), [backup](sessions-backup.md), [restore as export](restore-sessions-export.md), [native restore](restore-sessions.md)
 - TabManagerPlus: [proposal](tabmanagerplus-backup-proposal.md), [research](tabmanagerplus-research.md),
   [storage reader](tabmanagerplus-storage-reader.md), [capture](tabmanagerplus-capture.md), [backup](tabmanagerplus-backup.md), [restore](restore-tabmanagerplus.md)
 

@@ -307,6 +307,7 @@ public partial class MainWindow : Window
         if (DataContext is ShellViewModel viewModel) await viewModel.RefreshAsync();
     }
 
+
     /// <summary>Releases shell-owned avatars and clears password text when closing.</summary>
     private void OnClosed(object? sender, EventArgs args) => (DataContext as ShellViewModel)?.Dispose();
 

@@ -73,4 +73,4 @@ unavailable. A check against a headless Brave on a scratch copy (as was done for
 1. Keys recorded as absent are **removed** from the destination.
 2. Windows: **allowed now**, writing only the two `bookmark_bar.*` keys; the five protected keys are never touched there.
 
-Implemented; see [restore-settings.md](restore-settings.md). Still proposed for the checkpoint: a check against a headless Brave on a scratch copy.
+Implemented; see [restore-settings-engine.md](restore-settings-engine.md). Still proposed for the checkpoint: a check against a headless Brave on a scratch copy.

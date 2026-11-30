@@ -10,28 +10,39 @@ namespace BraveBackup.Backup.Restore;
 public sealed class RestoreArtifactScope : IRestoreArtifactScope
 {
     private readonly string[] _protectedRoots;
-    private readonly string _source;
+    private readonly string? _source;
     public string SafetyPath { get; }
     public string JournalPath { get; }
+    public string RestartRecordPath { get; }
     /// <param name="unprotected">
     /// True for the automatic safety backup, which uses plain framing and the file names <c>.safety.backup</c> / <c>.journal.backup</c>;
     /// encrypted artifacts keep <c>.safety.encrypted</c> / <c>.journal.encrypted</c> so a file's name always matches its framing.
+    /// Restart rollback (authenticated restart records) exists for the encrypted names only.
     /// </param>
     public RestoreArtifactScope(Guid operationId, string directory, string sourceArchive, IEnumerable<string> protectedDirectories, bool unprotected = false)
+        : this(operationId, directory, protectedDirectories, Path.GetFullPath(sourceArchive), unprotected)
+    {
+    }
+
+    internal static RestoreArtifactScope ForRestart(Guid operationId, string directory, IEnumerable<string> protectedDirectories) =>
+        new(operationId, directory, protectedDirectories, null, false);
+
+    private RestoreArtifactScope(Guid operationId, string directory, IEnumerable<string> protectedDirectories, string? source, bool unprotected)
     {
         if (operationId == Guid.Empty) throw new ArgumentException("A recovery operation identity is required.");
         _protectedRoots = protectedDirectories.Select(Path.GetFullPath).ToArray();
-        _source = Path.GetFullPath(sourceArchive);
+        _source = source;
         var folder = Path.GetFullPath(directory);
         if (!Directory.Exists(folder)) throw new DirectoryNotFoundException("Choose an existing recovery folder.");
         SafetyPath = Path.Combine(folder, operationId.ToString("N") + (unprotected ? ".safety.backup" : ".safety.encrypted"));
         JournalPath = Path.Combine(folder, operationId.ToString("N") + (unprotected ? ".journal.backup" : ".journal.encrypted"));
+        RestartRecordPath = Path.Combine(folder, operationId.ToString("N") + (unprotected ? ".restart.backup" : ".restart.encrypted"));
         Validate();
     }
     /// <summary>Rechecks fixed output paths against frozen browser roots, source collisions and filesystem links.</summary>
     public void Validate()
     {
-        foreach (var path in new[] { SafetyPath, JournalPath })
+        foreach (var path in new[] { SafetyPath, JournalPath, RestartRecordPath })
         {
             ExportDestinationGuard.Validate(path, _protectedRoots);
             if (string.Equals(path, _source, HostEnvironment.PathComparison))

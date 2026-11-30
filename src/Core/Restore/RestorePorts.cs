@@ -37,6 +37,8 @@ public interface IRestoreArtifactScope
     string SafetyPath { get; }
     /// <summary>Full path of the encrypted journal artifact.</summary>
     string JournalPath { get; }
+    /// <summary>Where the authenticated restart record is published (encrypted artifacts only).</summary>
+    string RestartRecordPath { get; }
     /// <summary>Rechecks the fixed paths against protected roots, source collisions and links; throws when unsafe.</summary>
     void Validate();
     /// <summary>Creates the safety artifact once; it is never refreshed on resume.</summary>

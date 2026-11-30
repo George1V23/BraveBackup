@@ -26,4 +26,9 @@
     </PackageReference>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
   </ItemGroup>
+    <ItemGroup>
+        <!-- Codex's Restore tab files kept for the port into the Application-layer restore flow (docs/merge-reconciliation.md); not compiled. -->
+        <Compile Remove="ViewModels/Pending/**" />
+        <None Include="ViewModels/Pending/**" />
+    </ItemGroup>
 </Project>
