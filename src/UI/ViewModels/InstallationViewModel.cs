@@ -80,8 +80,6 @@ public partial class InstallationViewModel : ViewModelBase, IDisposable
     /// <summary>Gets the single-click activation command.</summary>
     public IRelayCommand ActivateCommand { get; }
 
-    /// <summary>Gets the double-click/keyboard bulk selection command.</summary>
-
     /// <summary>Gets a discovery-specific empty or error message.</summary>
     public string DiscoveryMessage { get; }
 
@@ -91,7 +89,6 @@ public partial class InstallationViewModel : ViewModelBase, IDisposable
     /// <summary>Gets or sets whether the sidebar reveals installation details/profiles.</summary>
     [ObservableProperty] private bool _isExpanded;
 
-    /// <summary>Gets or sets whether this installation participates in Export All.</summary>
     /// <summary>Creates a sidebar entry with a shell-owned activation action.</summary>
     public InstallationViewModel(BraveAppInfo app, string discoveryMessage,
         Action<InstallationViewModel> activate)

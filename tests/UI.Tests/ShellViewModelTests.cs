@@ -197,6 +197,16 @@ public sealed class ShellViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task OpeningAGlobalPageMovesTheSidebarHighlightOffTheInstallationAndBack()
+    {
+        using var shell = CreateShell(); await shell.RefreshAsync();
+        var stable = shell.Installations[0]; stable.ActivateCommand.Execute(null); Assert.True(stable.IsActive);
+        shell.ShowGlobalExportCommand.Execute(null); Assert.False(stable.IsActive); Assert.True(shell.IsGlobalExportPage);
+        shell.ShowGlobalSyncMergeCommand.Execute(null); Assert.False(stable.IsActive); Assert.True(shell.IsGlobalSyncMergePage); Assert.False(shell.IsGlobalExportPage);
+        stable.ActivateCommand.Execute(null); Assert.True(stable.IsActive); Assert.False(shell.IsGlobalSyncMergePage);
+    }
+
+    [Fact]
     public async Task Refresh_PreservesMatchingStateAndFormChoicesWhileAddingUnselectedProfiles()
     {
         using var shell = CreateShell();
@@ -216,7 +226,7 @@ public sealed class ShellViewModelTests : IDisposable
         Assert.NotSame(stable, refreshed);
         Assert.Equal("1.1", refreshed.AppInfo.Version);
         Assert.Same(refreshed, shell.ActiveInstallation);
-        Assert.True(refreshed.IsActive);
+        Assert.False(refreshed.IsActive);                                                          // the open ALL INSTALLATIONS page owns the highlight
         Assert.True(refreshed.IsExpanded);
         Assert.True(refreshed.Profiles[1].IsSelected);
         Assert.False(refreshed.Profiles[2].IsSelected);

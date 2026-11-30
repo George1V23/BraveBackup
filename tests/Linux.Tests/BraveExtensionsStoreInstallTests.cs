@@ -70,7 +70,7 @@ public sealed class BraveExtensionsStoreInstallTests : IDisposable
     {
         if (!OperatingSystem.IsLinux()) return;
         var (archive, source) = await Archive(); var destination = Browser("destination");
-        Assert.Throws<IOException>(() => BraveExtensionsStoreInstall.Prepare(archive, null, source, destination.App, destination.Profile, () => ProcessPresence.Running));
+        Assert.Throws<BraveBackup.Backup.Archive.BackupOperationException>(() => BraveExtensionsStoreInstall.Prepare(archive, null, source, destination.App, destination.Profile, () => ProcessPresence.Running));
         Assert.False(Directory.Exists(BraveExtensionsStoreInstall.DropInFolder(destination.App.UserDataDirectory)));
     }
 

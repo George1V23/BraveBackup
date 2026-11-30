@@ -55,9 +55,10 @@ public partial class ProfileExportsViewModel : ViewModelBase
         }
         catch (Exception error) when (error is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException)
         {
-            // Our own messages are content-free; anything else gets a generic line.
-            Status = error is BraveBackup.Backup.Archive.BackupOperationException or InvalidDataException || error.Message.StartsWith("Close", StringComparison.Ordinal) || error.Message.Contains("already exists", StringComparison.Ordinal) || error.Message.Contains("outside browser", StringComparison.Ordinal)
-                ? error.Message : "The export could not be created. Close Brave if it is running, and choose a new file outside browser data.";
+            // Our own exception types carry content-free messages; anything else gets a generic line.
+            Status = error is BraveBackup.Backup.Archive.BackupOperationException or InvalidDataException ? error.Message
+                : error is InvalidOperationException ? "The destination must be outside Brave's data folders."
+                : "The export could not be created. Close Brave if it is running, and choose a new file outside browser data.";
         }
         finally { IsBusy = false; }
     }

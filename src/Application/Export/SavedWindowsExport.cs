@@ -43,7 +43,7 @@ public static class SessionsExportOperation
     public static async Task<SessionExportResult> ExportAsync(string archivePath, string? password, Guid sourceProfileId, string destination, CancellationToken token = default)
     {
         var full = ExportDestinationGuard.Validate(destination);
-        if (File.Exists(full)) throw new IOException("The destination file already exists.");
+        if (File.Exists(full)) throw new BackupOperationException("export-destination-exists", "The destination file already exists.");
         var inspection = BraveArchiveInspection.Read(archivePath, password, token);
         var manifest = inspection.Manifest ?? throw new InvalidDataException("Unlock the archive first.");
         BraveBackup.Core.Portable.PortableSession session;

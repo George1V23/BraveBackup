@@ -44,7 +44,7 @@ public static partial class BraveExtensionsStoreInstall
     {
         if (!IsSupportedHost) throw new InvalidDataException("Installing extensions from the Web Store is not available on this platform yet.");
         if ((observe ?? (() => ProcessPresenceProbe.Observe(["brave"], token)))() != ProcessPresence.Stopped)
-            throw new IOException("Close Brave before preparing the install.");
+            throw new BackupOperationException("extensions-close-brave", "Close Brave before preparing the install.");
         var inspection = BraveArchiveInspection.Read(archivePath, password, token);
         var manifest = inspection.Manifest ?? throw new InvalidDataException("Unlock the archive first.");
         using var archive = SnapshotFileAccess.OpenRead(inspection.SourcePath);

@@ -1,3 +1,4 @@
+using BraveBackup.Backup.Archive;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
@@ -117,7 +118,7 @@ public static class BraveExtensionsExport
     private static string Destination(string profileDirectory, string destination, IEnumerable<string>? protectedDirectories)
     {
         var full = ExportDestinationGuard.Validate(destination, new[] { profileDirectory }.Concat(protectedDirectories ?? []).ToList());
-        if (File.Exists(full)) throw new IOException("The destination file already exists.");
+        if (File.Exists(full)) throw new BackupOperationException("export-destination-exists", "The destination file already exists.");
         return full;
     }
 
