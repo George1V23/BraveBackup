@@ -33,6 +33,7 @@ public partial class MainWindow : Window
         shell.Backup.ConfirmPasswordCsvArchiveSave = ConfirmPasswordCsvArchiveSaveAsync;
         ((ShellViewModel)DataContext).RestorePreview.PickSource = PickRestoreSourceAsync;
         ((ShellViewModel)DataContext).RestorePreview.Safety.PickFolder = PickRestoreSafetyFolderAsync;
+        ((ShellViewModel)DataContext).RestorePreview.RestartRollback.PickRecord = PickRestartRecordAsync;
         ((ShellViewModel)DataContext).RestorePreview.Execution.PickReportFile = PickRestoreReportAsync;
         ((ShellViewModel)DataContext).RestorePreview.Execution.PickSavedWindowsFile = PickSavedWindowsFileAsync;
         ((ShellViewModel)DataContext).RestorePreview.Execution.ConfirmPasswordsSave = ConfirmPasswordCsvSaveAsync;
@@ -82,6 +83,18 @@ public partial class MainWindow : Window
         var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         { Title = "Choose safety-backup folder", AllowMultiple = false });
         return folders.Count == 1 ? folders[0].TryGetLocalPath() : null;
+    }
+
+    /// <summary>Selects the saved restart record of an earlier restore.</summary>
+    private async Task<string?> PickRestartRecordAsync()
+    {
+        if (!StorageProvider.CanOpen) throw new InvalidOperationException("A local open picker is unavailable.");
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Choose the saved restart record", AllowMultiple = false,
+            FileTypeFilter = [new FilePickerFileType("Restart record") { Patterns = ["*.restart.encrypted"] }]
+        });
+        return files.Count == 1 ? files[0].TryGetLocalPath() : null;
     }
 
     /// <summary>Selects an existing local archive without creating files or touching browser profiles.</summary>

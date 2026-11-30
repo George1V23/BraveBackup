@@ -157,6 +157,16 @@ public partial class RestorePlanningViewModel : ViewModelBase, IDisposable
     private bool _disposed;
     public ObservableCollection<RestoreSourceGroup> Groups { get; } = [];
     public Func<BraveAppInfo, ProcessPresence>? ObserveBrowserState { get; set; }
+    /// <summary>Every detected destination profile, for recognising the targets of a persisted restore.</summary>
+    internal IReadOnlyList<(BraveAppInfo, BraveProfileInfo)> DetectedProfiles => _targets.SelectMany(i => i.Profiles.Select(p => (i.Info, p.Info))).ToArray();
+    /// <summary>One probe covering every detected installation: running if any is, stopped only if all are.</summary>
+    internal Func<ProcessPresence>? CombinedObserver()
+    {
+        var observer = ObserveBrowserState; if (observer is null) return null;
+        var installations = _targets.Select(t => t.Info).ToArray();
+        return () => { var states = installations.Select(observer).ToArray();
+            return states.Contains(ProcessPresence.Running) ? ProcessPresence.Running : states.All(s => s == ProcessPresence.Stopped) ? ProcessPresence.Stopped : ProcessPresence.Unknown; };
+    }
     public bool HasSource => _manifest is not null;
     /// <summary>Name of the destination installation (the one selected in the sidebar), or empty when none is available.</summary>
     public string DestinationInstallationName => _targets.Length == 1 ? _targets[0].Name : string.Empty;

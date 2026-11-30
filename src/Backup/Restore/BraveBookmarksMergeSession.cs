@@ -29,12 +29,13 @@ public static class BraveBookmarksMergeSession
             using (var output = BackupFileOperations.CreatePrivateFile(source)) output.Write(mergedBookmarks);
             image = BraveBookmarksRestore.BuildImage(mergedBookmarks, profile.ProfileDirectory);
             var context = BraveRestoreContext.Capture(source, [(installation, profile)], observe, token);
-            var scope = new RestoreArtifactScope(Guid.NewGuid(), recoveryDirectory, source, [Path.GetFullPath(installation.UserDataDirectory)], unprotected: safetyPassword is null);
+            var operation = Guid.NewGuid();
+            var scope = new RestoreArtifactScope(operation, recoveryDirectory, source, [Path.GetFullPath(installation.UserDataDirectory)], unprotected: safetyPassword is null);
             artifacts = RecoveryPlatform.AcquireArtifacts(scope);
             var id = Guid.NewGuid();
             store = RestoreTransactionStore.Create(context, artifacts, new Dictionary<Guid, (string, string)> { [id] = (Path.GetFullPath(profile.ProfileDirectory), BraveBookmarksRestore.FileName) }, token);
             var mutation = new RestoreMutation(id, Guid.NewGuid(), Guid.NewGuid(), "bookmarks", image);
-            var transaction = safetyPassword is null ? RestoreTransaction.Unprotected([mutation], store) : new RestoreTransaction([mutation], store, safetyPassword);
+            var transaction = safetyPassword is null ? RestoreTransaction.Unprotected([mutation], store, operation) : new RestoreTransaction([mutation], store, safetyPassword, operation);
             return new BraveProfileRestoreSession(transaction, store, (IDisposable)artifacts, scope, [0], [], Cleanup);
         }
         catch { store?.Dispose(); (artifacts as IDisposable)?.Dispose(); Cleanup(); throw; }

@@ -115,3 +115,13 @@ Local-store and Linux password restore (`src/Backup/Categories/*`), the Windows 
    `LinuxRestoreSession`, port the multi-step mutations and the `bookmarks-merge` category, then remove ours.
 3. **Plain safety backups have no restart rollback** (see the open decision above).
 4. Gating of tabs while a restore runs (`main`'s `IsRestoreActive`) is covered for now by our `IsBusyForNavigation`.
+
+## Port progress
+
+| Step | State |
+|---|---|
+| 1. Transaction store: rollback without the source archive, guarded Linux publish, restart record for encrypted restores | done (`8cee300`); the operation ID now names the artifacts and the transaction alike, so a record finds its own operation |
+| 2. "Roll back a previous restore" in the Restore tab (`RestartRollbackViewModel`, `BraveRestartRollback`) | done; review writes nothing, confirm re-verifies |
+| 3. Direct Sessions, Tab Manager Plus, Passwords restore with review screens | pending |
+| 4. One engine for bookmark merge and extension restore | pending |
+| 5. Re-enable the five parked test files; delete `Pending/` | pending |
