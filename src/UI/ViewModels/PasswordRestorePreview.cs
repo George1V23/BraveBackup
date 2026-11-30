@@ -3,7 +3,7 @@ using BraveBackup.Core.Archive;
 using System.Linq;
 using BraveBackup.Core;
 
-namespace UI.ViewModels;
+namespace BraveBackup.UI.ViewModels;
 
 /// <summary>Describes the archived password representation and its Restore limitation without displaying credentials.</summary>
 internal static class PasswordRestorePreview

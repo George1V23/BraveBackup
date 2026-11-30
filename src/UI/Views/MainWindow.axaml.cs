@@ -35,8 +35,6 @@ public partial class MainWindow : Window
         ((ShellViewModel)DataContext).RestorePreview.Safety.PickFolder = PickRestoreSafetyFolderAsync;
         ((ShellViewModel)DataContext).RestorePreview.RestartRollback.PickRecord = PickRestartRecordAsync;
         ((ShellViewModel)DataContext).RestorePreview.Execution.PickReportFile = PickRestoreReportAsync;
-        ((ShellViewModel)DataContext).RestorePreview.Execution.PickSavedWindowsFile = PickSavedWindowsFileAsync;
-        ((ShellViewModel)DataContext).RestorePreview.Execution.ConfirmPasswordsSave = ConfirmPasswordCsvSaveAsync;
         Closing += (_, e) => { if (!((ShellViewModel)DataContext!).RestorePreview.Execution.TryClose() || ((ShellViewModel)DataContext!).SyncMerge.IsCloseBlocked) e.Cancel = true; };
         var csv = ((ShellViewModel)DataContext).PasswordCsvExport;
         csv.PickDestination = PickPasswordCsvPathAsync;

@@ -122,6 +122,6 @@ Local-store and Linux password restore (`src/Backup/Categories/*`), the Windows 
 |---|---|
 | 1. Transaction store: rollback without the source archive, guarded Linux publish, restart record for encrypted restores | done (`8cee300`); the operation ID now names the artifacts and the transaction alike, so a record finds its own operation |
 | 2. "Roll back a previous restore" in the Restore tab (`RestartRollbackViewModel`, `BraveRestartRollback`) | done; review writes nothing, confirm re-verifies |
-| 3. Direct Sessions, Tab Manager Plus, Passwords restore with review screens | pending |
+| 3. Direct Sessions, Tab Manager Plus, Passwords and extension Local-store restore in the Restore tab, replacing the exports there (user decision 2026-12) | done: Recheck verifies each category against the real destination (same Brave product and version required), selections travel through `BraveRestoreSelections` to the guarded engine; passwords need the encrypted safety backup and the temporary-login check; the export buttons left the Restore tab (the Export pages keep them) |
 | 4. One engine for bookmark merge and extension restore | pending |
 | 5. Re-enable the five parked test files; delete `Pending/` | pending |

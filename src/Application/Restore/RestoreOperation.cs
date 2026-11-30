@@ -94,7 +94,7 @@ public sealed class RestoreOperation : IDisposable
         Message = string.Empty; Phase = RestorePhase.Creating; Raise();
         try
         {
-            var mapped = items.Select(i => new BraveProfileRestoreItem(i.SourceId, i.Installation, i.Profile, i.EffectiveCategories)).ToArray();
+            var mapped = items.Select(i => new BraveProfileRestoreItem(i.SourceId, i.Installation, i.Profile, i.EffectiveCategories, i.Selections)).ToArray();
             var session = await Task.Run(() => _createSession(archivePath, archivePassword, mapped, recoveryDirectory, safetyPassword, CancellationToken.None));
             if (_disposed) { session.Dispose(); return; }
             _session = session; _items = items; _archivePath = archivePath; _safetyPath = session.SafetyPath; _journalPath = session.JournalPath; _protectedSafety = safetyPassword is not null;

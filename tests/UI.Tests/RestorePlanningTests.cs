@@ -61,55 +61,22 @@ public sealed class RestorePlanningTests : IDisposable
     }
 
     [Fact]
-    public void ExtensionsAreRestorableOnlyWhenTheBackupHoldsTheirInventory()
+    public void DirectRestoreCategoriesCannotBeSelectedUntilRecheckVerifiesTheDestination()
     {
         if (!OperatingSystem.IsLinux()) return;
-        ArchiveManifest Manifest(bool inventory) => new("BraveBackupArchive", 3, Guid.NewGuid(), DateTimeOffset.UtcNow, "synthetic", ["bookmarks-v1", "extensions-v1"], "balanced",
+        var manifest = new ArchiveManifest("BraveBackupArchive", 6, Guid.NewGuid(), DateTimeOffset.UtcNow, "synthetic", ["bookmarks-v1", "extensions-v1", "sessions-v1", "tabmanagerplus-v1", "passwords-v1"], "balanced",
             [new(Guid.NewGuid(), "Brave", "Stable", "1.102.13", [new ArchiveProfile(Guid.NewGuid(), "Work", "Default",
-            [new("extensions", 1, inventory ? [new ArchiveFile("e/inventory-v1.json", "extension-inventory", 10, new string('c', 64))] : [])])])]);
-        using var with = CreateWith(Manifest(true), Target("a")); var row = with.Groups[0].Profiles[0].Categories.Single(c => c.Id == "extensions");
-        Assert.True(row.IsSupported); Assert.Contains("already installed", row.SupportReason); Assert.Contains("package files are not restored", row.SupportReason);
-        using var without = CreateWith(Manifest(false), Target("b")); Assert.False(without.Groups[0].Profiles[0].Categories.Single(c => c.Id == "extensions").IsSupported);
-    }
-
-    [Fact]
-    public void SavedWindowsAreOfferedForExportNotSelectableForTheEngine()
-    {
-        ArchiveManifest Manifest(bool payload) => new("BraveBackupArchive", 5, Guid.NewGuid(), DateTimeOffset.UtcNow, "synthetic", ["bookmarks-v1", "tabmanagerplus-v1"], "balanced",
-            [new(Guid.NewGuid(), "Brave", "Stable", "1.102.13", [new ArchiveProfile(Guid.NewGuid(), "Work", "Default",
-            [new("tabmanagerplus", 1, payload ? [new ArchiveFile("t/saved-windows-v1.json", "portable-extension-windows", 10, new string('d', 64))] : [])])])]);
-        using var with = CreateWith(Manifest(true), Target("a")); var profile = with.Groups[0].Profiles[0];
-        var row = profile.Categories.Single(c => c.Id == "tabmanagerplus");
-        Assert.False(row.IsSupported); Assert.True(row.HasPayload); Assert.Contains("Export saved windows file", row.SupportReason);
-        Assert.Empty(with.SavedWindowSources); profile.IsSelected = true; Assert.Same(profile, Assert.Single(with.SavedWindowSources));
-        using var without = CreateWith(Manifest(false), Target("b")); without.Groups[0].Profiles[0].IsSelected = true; Assert.Empty(without.SavedWindowSources);
-    }
-
-    [Fact]
-    public void SessionsAreOfferedAsABookmarksExportNotSelectableForTheEngine()
-    {
-        ArchiveManifest Manifest(bool payload) => new("BraveBackupArchive", 4, Guid.NewGuid(), DateTimeOffset.UtcNow, "synthetic", ["bookmarks-v1", "sessions-v1"], "balanced",
-            [new(Guid.NewGuid(), "Brave", "Stable", "1.102.13", [new ArchiveProfile(Guid.NewGuid(), "Work", "Default",
-            [new("sessions", 1, payload ? [new ArchiveFile("s/portable-v1.json", "portable-session", 10, new string('e', 64))] : [])])])]);
-        using var with = CreateWith(Manifest(true), Target("a")); var profile = with.Groups[0].Profiles[0];
-        var row = profile.Categories.Single(c => c.Id == "sessions");
-        Assert.False(row.IsSupported); Assert.True(row.HasSessionPayload); Assert.Contains("Export tabs as bookmarks file", row.SupportReason);
-        Assert.Empty(with.SessionSources); profile.IsSelected = true; Assert.Same(profile, Assert.Single(with.SessionSources));
-        using var without = CreateWith(Manifest(false), Target("b")); without.Groups[0].Profiles[0].IsSelected = true; Assert.Empty(without.SessionSources);
-    }
-
-    [Fact]
-    public void ProtectedPasswordsAreOfferedAsACsvExportNotSelectableForTheEngine()
-    {
-        ArchiveManifest Manifest(string role) => new("BraveBackupArchive", 6, Guid.NewGuid(), DateTimeOffset.UtcNow, "synthetic", ["bookmarks-v1", "passwords-v1"], "balanced",
-            [new(Guid.NewGuid(), "Brave", "Stable", "1.102.13", [new ArchiveProfile(Guid.NewGuid(), "Work", "Default",
-            [new("passwords", 1, [new ArchiveFile("p/portable-v1.bin", role, 10, new string('f', 64))])])])]);
-        using var with = CreateWith(Manifest("portable-passwords"), Target("a")); var profile = with.Groups[0].Profiles[0];
-        var row = profile.Categories.Single(c => c.Id == "passwords");
-        Assert.False(row.IsSupported); Assert.True(row.HasPasswordPayload); Assert.Contains("Export passwords as CSV", row.SupportReason);
-        Assert.Empty(with.PasswordSources); profile.IsSelected = true; Assert.Same(profile, Assert.Single(with.PasswordSources));
-        using var csv = CreateWith(Manifest("plaintext-password-csv"), Target("b")); csv.Groups[0].Profiles[0].IsSelected = true;
-        Assert.Empty(csv.PasswordSources);                                                     // CSV and raw backups have no decodable payload to export
+            [new("extensions", 1, []), new("sessions", 1, []), new("tabmanagerplus", 1, []), new("passwords", 1, [new ArchiveFile("p/portable-v1.bin", "portable-passwords", 10, new string('f', 64))])])])]);
+        using var planning = CreateWith(manifest, Target("a")); var profile = planning.Groups[0].Profiles[0]; profile.IsSelected = true;
+        foreach (var id in new[] { "extensions", "sessions", "tabmanagerplus", "passwords" })
+        {
+            var row = profile.Categories.Single(c => c.Id == id);
+            Assert.False(row.IsSupported); row.IsSelected = true; Assert.False(row.IsSelected);   // ignored: nothing verified yet
+        }
+        Assert.Contains("Recheck", profile.Categories.Single(c => c.Id == "sessions").SupportReason);
+        Assert.Contains("Recheck", profile.Categories.Single(c => c.Id == "tabmanagerplus").SupportReason);
+        profile.ApplySessionCheck("No supported Session file.", null); Assert.False(profile.Categories.Single(c => c.Id == "sessions").IsSupported);
+        Assert.Empty(planning.FreezeSelection());
     }
 
     [Fact]

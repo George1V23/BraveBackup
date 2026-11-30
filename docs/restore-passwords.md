@@ -1,5 +1,7 @@
 # Restore: Passwords (Phase 5, increment 5)
 
+> **Superseded in the Restore tab (2026-12).** The Restore tab no longer offers this as an export; it restores passwords directly after Recheck verifies the destination: see [passwords-restore.md](passwords-restore.md). The export described below remains available from the Export pages ([native exports](native-exports.md)) and as the route for destinations the direct restore does not support.
+
 ## Decision
 
 Brave stores each password encrypted with a key that belongs to the destination (Linux Secret Service v11 / Windows DPAPI v10 per profile, see

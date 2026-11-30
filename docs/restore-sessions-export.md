@@ -1,5 +1,7 @@
 # Restore: Sessions (Phase 5, increment 4)
 
+> **Superseded in the Restore tab (2026-12).** The Restore tab no longer offers this as an export; it restores sessions directly after Recheck verifies the destination: see [restore-sessions.md](restore-sessions.md). The export described below remains available from the Export pages ([native exports](native-exports.md)) and as the route for destinations the direct restore does not support.
+
 ## Decision
 
 Brave's session files (`Sessions/Session_<n>`, `Tabs_<n>`) are native, version-specific and rewritten by the browser (sessions-backup.md: only modern unencrypted SNSS 3 is
