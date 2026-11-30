@@ -50,10 +50,12 @@ internal static class BraveProfileRestorePlan
         _ => throw new InvalidDataException("The selected category does not support restore.")
     };
 
-    /// <summary>Checks the platform and recorded product/version required by the supported writers.</summary>
-    internal static bool IsCompatible(ArchiveInstallation source, BraveAppInfo target) =>
-        HostEnvironment.IsLinux && Version.TryParse(source.BrowserVersion, out _) &&
-        source.BrowserVersion == target.Version && source.Product == target.Product.ToString();
+    /// <summary>
+    /// Whether the host can restore these categories at all. The destination may be any detected installation: the Brave type (Stable, Beta, Nightly,
+    /// Brave or Brave Origin) and version are shown to the user as information, not enforced here. Each category still validates the destination files
+    /// it writes (session format, password store, registered package) and refuses what it cannot verify.
+    /// </summary>
+    internal static bool IsCompatible(ArchiveInstallation source, BraveAppInfo target) => HostEnvironment.IsLinux;
 
     /// <summary>Opens a plan bound to the digest and operation ID retained by final review.</summary>
     internal static LinuxRestoreSession Open(string archivePath, Guid reviewedArchiveId, string? archivePassword,
@@ -124,7 +126,7 @@ internal static class BraveProfileRestorePlan
                     if (!sources.TryGetValue(mapping.SourceProfileId, out var archived))
                         throw new InvalidDataException("A selected profile is missing from the archive.");
                     if (!IsCompatible(archived.installation, mapping.Installation))
-                        throw new InvalidDataException("Restore requires matching Brave products and recorded browser versions.");
+                        throw new InvalidDataException("Restore is available on Linux only.");
 
                     if (mapping.Extension is { } extension)
                     {
