@@ -2,13 +2,14 @@ using BraveBackup.Backup.Categories.Bookmarks;
 using BraveBackup.Backup.Discovery;
 using BraveBackup.Core.Restore;
 using BraveBackup.Platform.Files;
+using BraveBackup.Platform.Host;
 using BraveBackup.Platform.Processes;
 using BraveBackup.Platform.Recovery;
 
 namespace BraveBackup.Backup.Restore;
 
 /// <summary>
-/// Writes an already merged Bookmarks file into one target profile through the same safety engine as a restore: Brave must be stopped, a safety backup and journal are made
+/// Writes an already merged Bookmarks file into one target profile through the same safety engine as a restore (the guarded engine on Linux): Brave must be stopped, a safety backup and journal are made
 /// first, the write is verified and can be rolled back exactly. The merged bytes are frozen in an owner-only temporary file (the engine's verified "source"), deleted when the session is disposed.
 /// </summary>
 public static class BraveBookmarksMergeSession
@@ -28,6 +29,17 @@ public static class BraveBookmarksMergeSession
         {
             using (var output = BackupFileOperations.CreatePrivateFile(source)) output.Write(mergedBookmarks);
             image = BraveBookmarksRestore.BuildImage(mergedBookmarks, profile.ProfileDirectory);
+            if (HostEnvironment.IsLinux)
+            {
+                // Linux: the guarded engine (directory lock, last-moment re-checks, rollback without the source, restart record when encrypted).
+                var guardedOperation = Guid.NewGuid();
+                var mutation1 = new RestoreMutation(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "bookmarks", image);
+                var linux = LinuxRestoreSession.Open(guardedOperation, source, recoveryDirectory,
+                    [new LinuxRestoreDestination(mutation1, installation, profile, BraveBookmarksRestore.FileName)], safetyPassword,
+                    [Path.GetFullPath(installation.UserDataDirectory)], observe, token);
+                return new BraveProfileRestoreSession(linux.Transaction, linux, null, linux.Artifacts, [0], [], Cleanup)
+                { RestartRecordPath = safetyPassword is null ? null : linux.Artifacts.RestartRecordPath };
+            }
             var context = BraveRestoreContext.Capture(source, [(installation, profile)], observe, token);
             var operation = Guid.NewGuid();
             var scope = new RestoreArtifactScope(operation, recoveryDirectory, source, [Path.GetFullPath(installation.UserDataDirectory)], unprotected: safetyPassword is null);

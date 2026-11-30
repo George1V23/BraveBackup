@@ -29,7 +29,7 @@ public static class RestoreCategories
             ? "Settings: REPLACES the bookmark bar settings in the destination's Preferences. Brave protects the homepage and startup settings on this platform, so they are not changed."
             : "Settings: REPLACES the seven supported settings (homepage, startup and bookmark bar) in the destination's Preferences; settings the backup does not have are removed. Other preferences are unchanged.",
         MergeBookmarks => "Bookmarks: MERGES the chosen bookmarks into the destination's Bookmarks. Nothing already there is removed; new items are added and the conflicts you resolved are applied.",
-        "extensions" => "Extensions: REPLACES the stored data (Local and Sync Extension Settings folders) of backed-up extensions that are already installed in the destination. Package files are not restored; extensions that are not installed are skipped.",
+        "extensions" => "Extensions: REPLACES the Local stored data of backed-up extensions whose registered package matches the backup, whole store at a time. Package files and Sync Extension Settings are not restored; other extensions are left alone.",
         "sessions" => "Sessions: REPLACES the destination's newest saved session file with the backed-up one; Brave reopens those windows and tabs the next time it starts.",
         "tabmanagerplus" => "Tab Manager Plus: REPLACES the saved windows stored by the extension in the destination profile.",
         "passwords" => "Passwords: REPLACES the destination's saved logins with the backed-up ones. The previous password store is kept only in the encrypted safety backup.",
