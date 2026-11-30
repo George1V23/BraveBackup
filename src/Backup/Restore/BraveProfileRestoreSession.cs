@@ -16,7 +16,8 @@ namespace BraveBackup.Backup.Restore;
 /// One explicit source-profile to destination-profile mapping and the categories to restore into it (archive profile identity, never a
 /// directory name). Without <paramref name="Categories"/> only bookmarks are restored.
 /// </summary>
-public sealed record BraveProfileRestoreItem(Guid SourceProfileId, BraveAppInfo Installation, BraveProfileInfo Profile, IReadOnlyList<string>? Categories = null)
+public sealed record BraveProfileRestoreItem(Guid SourceProfileId, BraveAppInfo Installation, BraveProfileInfo Profile, IReadOnlyList<string>? Categories = null,
+    BraveRestoreSelections? Selections = null)
 {
     /// <summary>The categories to restore, in order and without duplicates.</summary>
     public IReadOnlyList<string> EffectiveCategories => (Categories ?? ["bookmarks"]).Distinct(StringComparer.Ordinal).ToArray();
@@ -29,8 +30,8 @@ public sealed record BraveProfileRestoreItem(Guid SourceProfileId, BraveAppInfo 
 /// <remarks>Each profile and category becomes one mutation in the order given; the file written is <c>Bookmarks</c> or <c>Preferences</c>.</remarks>
 public sealed class BraveProfileRestoreSession : IDisposable
 {
-    private readonly IDisposable _artifacts;
-    private readonly RestoreTransactionStore _store;
+    private readonly IDisposable? _artifacts;
+    private readonly IDisposable _store;
     public RestoreTransaction Transaction { get; }
     /// <summary>Full path of the safety artifact that Prepare will create.</summary>
     public string SafetyPath { get; }
@@ -44,7 +45,7 @@ public sealed class BraveProfileRestoreSession : IDisposable
     public IReadOnlyList<string> Notes { get; }
 
     private readonly Action? _cleanup;
-    internal BraveProfileRestoreSession(RestoreTransaction transaction, RestoreTransactionStore store, IDisposable artifacts, RestoreArtifactScope scope,
+    internal BraveProfileRestoreSession(RestoreTransaction transaction, IDisposable store, IDisposable? artifacts, RestoreArtifactScope scope,
         IReadOnlyList<int> mutationSteps, IReadOnlyList<string> notes, Action? cleanup = null)
     { Transaction = transaction; _store = store; _artifacts = artifacts; SafetyPath = scope.SafetyPath; JournalPath = scope.JournalPath; MutationSteps = mutationSteps; Notes = notes; _cleanup = cleanup; }
 
@@ -63,6 +64,8 @@ public sealed class BraveProfileRestoreSession : IDisposable
         string recoveryDirectory, string? safetyPassword, Func<ProcessPresence>? observe = null, CancellationToken token = default)
     {
         if (items.Count == 0) throw new InvalidDataException("Select at least one restore mapping.");
+        // Reviewed per-category selections (extensions, sessions, Tab Manager Plus, passwords) use the guarded Linux engine for the whole operation.
+        if (items.Any(item => item.Selections is not null)) return CreateGuarded(archivePath, archivePassword, items, recoveryDirectory, safetyPassword, observe, token);
         var steps = items.SelectMany(item => item.EffectiveCategories.Select(category => (Item: item, Category: category))).ToArray();
         if (steps.Length == 0 || steps.Any(step => TargetFileName(step.Category) is null))
             throw new InvalidDataException("Select at least one supported data category for every mapping.");
@@ -130,6 +133,35 @@ public sealed class BraveProfileRestoreSession : IDisposable
         finally { foreach (var write in writes) write.Image.Dispose(); }
     }
 
+    private static BraveProfileRestoreSession CreateGuarded(string archivePath, string? archivePassword, IReadOnlyList<BraveProfileRestoreItem> items,
+        string recoveryDirectory, string? safetyPassword, Func<ProcessPresence>? observe, CancellationToken token)
+    {
+        var inspection = BraveArchiveInspection.Read(archivePath, archivePassword, token);
+        var manifest = inspection.Manifest ?? throw new InvalidDataException("Unlock the archive first.");
+        var mappings = new List<BraveRestoreMapping>(); var steps = new List<int>(); var step = 0;
+        foreach (var item in items)
+            foreach (var category in item.EffectiveCategories)
+            {
+                var selections = item.Selections;
+                var before = mappings.Count;
+                BraveRestoreMapping Map() => new(item.SourceProfileId, item.Installation, item.Profile, category);
+                switch (category)
+                {
+                    case "bookmarks": case "settings": mappings.Add(Map()); break;
+                    case "extensions": foreach (var extension in selections?.Extensions ?? []) mappings.Add(Map() with { Extension = extension }); break;
+                    case "sessions": if (selections?.Session is { } session) mappings.Add(Map() with { Session = session }); break;
+                    case "tabmanagerplus": if (selections?.TabManagerPlus is { } tmp) mappings.Add(Map() with { TabManagerPlus = tmp }); break;
+                    case "passwords": if (selections?.Passwords is { } passwords) mappings.Add(Map() with { Passwords = passwords }); break;
+                    default: throw new InvalidDataException("Select supported data categories only.");
+                }
+                if (mappings.Count == before) throw new InvalidDataException("A selected category was not verified for its destination; check the plan again.");
+                steps.AddRange(Enumerable.Repeat(step++, mappings.Count - before));
+            }
+        var linux = BraveProfileRestorePlan.Open(inspection.SourcePath, manifest.ArchiveId, archivePassword, recoveryDirectory, safetyPassword, mappings,
+            items.Select(i => Path.GetFullPath(i.Installation.UserDataDirectory)).Distinct(), Guid.NewGuid(), null, observe, token);
+        return new(linux.Transaction, linux, null, linux.Artifacts, steps, []) { RestartRecordPath = safetyPassword is null ? null : linux.Artifacts.RestartRecordPath };
+    }
+
     /// <summary>Disposes the transaction, retained targets and artifact ownership; recovery artifacts stay on disk.</summary>
-    public void Dispose() { Transaction.Dispose(); _store.Dispose(); _artifacts.Dispose(); _cleanup?.Invoke(); }
+    public void Dispose() { Transaction.Dispose(); _store.Dispose(); _artifacts?.Dispose(); _cleanup?.Invoke(); }
 }

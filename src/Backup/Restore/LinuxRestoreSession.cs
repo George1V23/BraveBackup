@@ -40,14 +40,14 @@ internal sealed class LinuxRestoreSession : IDisposable
 
     /// <summary>Freezes mappings and captures target baselines without publishing any files.</summary>
     internal static LinuxRestoreSession Open(string sourceArchive, string recoveryDirectory,
-        IReadOnlyList<LinuxRestoreDestination> destinations, string safetyPassword,
+        IReadOnlyList<LinuxRestoreDestination> destinations, string? safetyPassword,
         IEnumerable<string> protectedDirectories, Func<ProcessPresence>? observe = null,
         CancellationToken token = default) =>
         Open(Guid.NewGuid(), sourceArchive, recoveryDirectory, destinations, safetyPassword, protectedDirectories, observe, token);
 
     /// <summary>Opens a session using the operation ID already shown in the review.</summary>
     internal static LinuxRestoreSession Open(Guid operation, string sourceArchive, string recoveryDirectory,
-        IReadOnlyList<LinuxRestoreDestination> destinations, string safetyPassword,
+        IReadOnlyList<LinuxRestoreDestination> destinations, string? safetyPassword,
         IEnumerable<string> protectedDirectories, Func<ProcessPresence>? observe = null,
         CancellationToken token = default)
     {
@@ -93,13 +93,19 @@ internal sealed class LinuxRestoreSession : IDisposable
         var source = Path.GetFullPath(sourceArchive);
         var context = BraveRestoreContext.Capture(source, profiles, observe, token);
         var scope = new RestoreArtifactScope(operation, recoveryDirectory, source,
-            protectedDirectories.Concat(profiles.Select(profile => profile.Installation.UserDataDirectory)));
-        var store = new Store(context, RestoreArtifactLease.Acquire(scope), frozen.ToDictionary(target => target.Mutation.Id));
+            protectedDirectories.Concat(profiles.Select(profile => profile.Installation.UserDataDirectory)), unprotected: safetyPassword is null);
+        var lease = RestoreArtifactLease.Acquire(scope);
+        var byId = frozen.ToDictionary(target => target.Mutation.Id);
+        // Only an encrypted safety backup can authenticate a restart record; the automatic plain one cannot.
+        var store = safetyPassword is null ? new Store(context, lease, byId) : new RestartStore(context, lease, byId);
         RestoreTransaction? transaction = null;
         try
         {
-            transaction = new RestoreTransaction(frozen.Select(target => target.Mutation).ToArray(),
-                store, safetyPassword, operation);
+            if (safetyPassword is null && frozen.Any(target => target.Mutation.Category == "passwords"))
+                throw new InvalidDataException("Passwords restore requires the encrypted safety backup.");
+            var mutations = frozen.Select(target => target.Mutation).ToArray();
+            transaction = safetyPassword is null ? RestoreTransaction.Unprotected(mutations, store, operation)
+                : new RestoreTransaction(mutations, store, safetyPassword, operation);
             long retained = 0;
             foreach (var target in frozen)
             {
@@ -154,14 +160,17 @@ internal sealed class LinuxRestoreSession : IDisposable
         _store.Dispose();
     }
 
-    private sealed class Store(BraveRestoreContext context, RestoreArtifactLease artifacts,
-        IReadOnlyDictionary<Guid, LinuxRestoreDestination> destinations) : IRestoreTransactionStore, IRestoreRestartRecordStore, IDisposable
+    private class Store(BraveRestoreContext context, RestoreArtifactLease artifacts,
+        IReadOnlyDictionary<Guid, LinuxRestoreDestination> destinations) : IRestoreTransactionStore, IDisposable
     {
         public Dictionary<Guid, ILinuxRestoreTarget> Targets { get; } = [];
         internal Dictionary<Guid, Action<CancellationToken>> ApplyGuards { get; } = [];
         internal Dictionary<Guid, Action<CancellationToken>> RecoveryGuards { get; } = [];
 
         internal void VerifySource(BraveRestoreContext expected) => context.VerifySameSource(expected);
+
+        /// <summary>Re-checks the authenticated restart record before a write; the plain (automatic) safety backup has none.</summary>
+        protected virtual void VerifyRestartEvidence() { }
 
         public void VerifyContext(CancellationToken token)
         {
@@ -186,7 +195,7 @@ internal sealed class LinuxRestoreSession : IDisposable
             Targets[mutationId].Publish(image, () =>
             {
                 VerifyContext(CancellationToken.None);
-                artifacts.VerifyRestartRecord();
+                VerifyRestartEvidence();
                 if (verify is not null)
                 {
                     verify(CancellationToken.None);
@@ -202,12 +211,28 @@ internal sealed class LinuxRestoreSession : IDisposable
             Targets[mutationId].Publish(image, () =>
             {
                 VerifyRecoveryContext(CancellationToken.None);
-                artifacts.VerifyRestartRecord();
+                VerifyRestartEvidence();
                 verify?.Invoke(CancellationToken.None);
                 if (verify is not null) context.VerifyBrowserStopped(CancellationToken.None);
             });
         }
 
+        public void SaveSafety(ReadOnlyMemory<byte> encryptedBytes) => artifacts.SaveSafety(encryptedBytes);
+        public byte[] ReadSafety() => artifacts.ReadSafety();
+        public void SaveJournal(ReadOnlyMemory<byte> encryptedBytes) => artifacts.SaveJournal(encryptedBytes);
+        public byte[] ReadJournal() => artifacts.ReadJournal();
+
+        public void Dispose()
+        {
+            foreach (var target in Targets.Values) target.Dispose();
+            artifacts.Dispose();
+        }
+    }
+
+    private sealed class RestartStore(BraveRestoreContext context, RestoreArtifactLease artifacts,
+        IReadOnlyDictionary<Guid, LinuxRestoreDestination> destinations) : Store(context, artifacts, destinations), IRestoreRestartRecordStore
+    {
+        protected override void VerifyRestartEvidence() => artifacts.VerifyRestartRecord();
         public RestoreRestartTarget DescribeRestartTarget(Guid mutationId, string originalFingerprint,
             string replacementFingerprint, CancellationToken token)
         {
@@ -222,16 +247,5 @@ internal sealed class LinuxRestoreSession : IDisposable
 
         public void SaveRestartRecord(ReadOnlyMemory<byte> encryptedBytes) => artifacts.SaveRestartRecord(encryptedBytes);
         public byte[] ReadRestartRecord() => artifacts.ReadRestartRecord();
-
-        public void SaveSafety(ReadOnlyMemory<byte> encryptedBytes) => artifacts.SaveSafety(encryptedBytes);
-        public byte[] ReadSafety() => artifacts.ReadSafety();
-        public void SaveJournal(ReadOnlyMemory<byte> encryptedBytes) => artifacts.SaveJournal(encryptedBytes);
-        public byte[] ReadJournal() => artifacts.ReadJournal();
-
-        public void Dispose()
-        {
-            foreach (var target in Targets.Values) target.Dispose();
-            artifacts.Dispose();
-        }
     }
 }

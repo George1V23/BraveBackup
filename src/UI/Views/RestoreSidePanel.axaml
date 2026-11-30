@@ -44,6 +44,7 @@
                     <TextBlock Text="Brave must be closed. The check covers every visible Brave process, and no browser is ever terminated." TextWrapping="Wrap" Classes="muted" FontSize="12" />
                 </StackPanel>
                 <TextBlock Text="{Binding Planning.Availability}" TextWrapping="Wrap" />
+                <TextBlock Text="Saved passwords can only be restored with an encrypted safety backup. Under 'Safety backup' choose to save it somewhere else with a password." TextWrapping="Wrap" IsVisible="{Binding Execution.NeedsEncryptedSafety}" />
                 <TextBlock Text="{Binding Execution.Message}" TextWrapping="Wrap" IsVisible="{Binding Execution.HasMessage}" />
                 <Button Content="Restore" Command="{Binding Execution.RestoreCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
                 <!-- Extensions only: install missing Web Store extensions through Brave itself (two steps, Brave closed). -->
@@ -54,27 +55,6 @@
                         <Button Content="Prepare install" Command="{Binding Execution.PrepareStoreInstallCommand}" />
                     </StackPanel>
                     <SelectableTextBlock Text="{Binding Execution.StoreInstallText}" TextWrapping="Wrap" IsVisible="{Binding Execution.HasStoreInstallText}" />
-                </StackPanel>
-                <!-- Tab Manager Plus saved windows: exported in the extension's own file format and imported by the extension itself. -->
-                <StackPanel Spacing="6" IsVisible="{Binding Execution.CanExportSavedWindows}">
-                    <TextBlock Text="Tab Manager Plus saved windows" Classes="muted" FontSize="11" />
-                    <TextBlock Text="The extension restores saved windows through its own import. This creates the file it expects; nothing in Brave is changed, and Brave must be open for the import." TextWrapping="Wrap" Classes="muted" FontSize="12" />
-                    <Button Content="Export saved windows file…" Command="{Binding Execution.ExportSavedWindowsCommand}" HorizontalAlignment="Left" />
-                    <SelectableTextBlock Text="{Binding Execution.SavedWindowsText}" TextWrapping="Wrap" IsVisible="{Binding Execution.HasSavedWindowsText}" />
-                </StackPanel>
-                <!-- Sessions: Brave's own session files cannot be written back, so the tabs are exported as a bookmarks file Brave imports. -->
-                <StackPanel Spacing="6" IsVisible="{Binding Execution.CanExportSession}">
-                    <TextBlock Text="Open windows and tabs (last session)" Classes="muted" FontSize="11" />
-                    <TextBlock Text="Brave's session files cannot be written back safely. This creates a bookmarks file with a folder per window that Brave imports; nothing in Brave is changed." TextWrapping="Wrap" Classes="muted" FontSize="12" />
-                    <Button Content="Export tabs as bookmarks file…" Command="{Binding Execution.ExportSessionCommand}" HorizontalAlignment="Left" />
-                    <SelectableTextBlock Text="{Binding Execution.SessionExportText}" TextWrapping="Wrap" IsVisible="{Binding Execution.HasSessionExportText}" />
-                </StackPanel>
-                <!-- Passwords: Brave encrypts them with a destination-bound key, so the browser imports a CSV after an explicit plaintext warning. -->
-                <StackPanel Spacing="6" IsVisible="{Binding Execution.CanExportPasswords}">
-                    <TextBlock Text="Saved passwords" Classes="muted" FontSize="11" />
-                    <TextBlock Text="Brave encrypts passwords with a key tied to the destination profile, so Brave imports them itself. This saves a plaintext CSV after a warning; nothing in Brave is changed." TextWrapping="Wrap" Classes="muted" FontSize="12" />
-                    <Button Content="Export passwords as CSV…" Command="{Binding Execution.ExportPasswordsCommand}" HorizontalAlignment="Left" />
-                    <SelectableTextBlock Text="{Binding Execution.PasswordsExportText}" TextWrapping="Wrap" IsVisible="{Binding Execution.HasPasswordsExportText}" />
                 </StackPanel>
             </StackPanel>
         </Border>

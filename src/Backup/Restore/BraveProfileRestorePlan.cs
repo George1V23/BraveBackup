@@ -36,7 +36,7 @@ internal static class BraveProfileRestorePlan
 {
     /// <summary>Validates archive identity and prepares a write-free session for a caller-authorized restore.</summary>
     internal static LinuxRestoreSession Open(string archivePath, Guid reviewedArchiveId, string? archivePassword,
-        string recoveryDirectory, string safetyPassword, IReadOnlyList<BraveRestoreMapping> mappings,
+        string recoveryDirectory, string? safetyPassword, IReadOnlyList<BraveRestoreMapping> mappings,
         IEnumerable<string> protectedDirectories, Func<ProcessPresence>? observe = null, CancellationToken token = default) =>
         Open(archivePath, reviewedArchiveId, archivePassword, recoveryDirectory, safetyPassword, mappings,
             protectedDirectories, Guid.NewGuid(), null, observe, token);
@@ -57,7 +57,7 @@ internal static class BraveProfileRestorePlan
 
     /// <summary>Opens a plan bound to the digest and operation ID retained by final review.</summary>
     internal static LinuxRestoreSession Open(string archivePath, Guid reviewedArchiveId, string? archivePassword,
-        string recoveryDirectory, string safetyPassword, IReadOnlyList<BraveRestoreMapping> mappings,
+        string recoveryDirectory, string? safetyPassword, IReadOnlyList<BraveRestoreMapping> mappings,
         IEnumerable<string> protectedDirectories, Guid operationId, string? reviewedDigest,
         Func<ProcessPresence>? observe = null, CancellationToken token = default,
         Func<string, CancellationToken, byte[]>? passwordKeyLookup = null)

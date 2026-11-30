@@ -1,5 +1,7 @@
 # Restore: Tab Manager Plus saved windows (Phase 5, increment 3)
 
+> **Superseded in the Restore tab (2026-12).** The Restore tab no longer offers this as an export; it restores Tab Manager Plus saved windows directly after Recheck verifies the destination: see [tabmanagerplus-restore.md](tabmanagerplus-restore.md). The export described below remains available from the Export pages ([native exports](native-exports.md)) and as the route for destinations the direct restore does not support.
+
 ## Decision
 
 Saved windows live in the extension's `chrome.storage.local` LevelDB. BraveBackup has an offline LevelDB *reader* only; writing a database by hand would be an

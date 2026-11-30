@@ -1,3 +1,8 @@
+using BraveBackup.Core.Portable;
+using BraveBackup.Backup.Archive;
+using BraveBackup.Backup.Categories.Passwords.Restore;
+using BraveBackup.Backup.Categories.Sessions;
+using BraveBackup.Backup.Categories.TabManagerPlus;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -40,14 +45,15 @@ public partial class RestoreCategoryChoice : ViewModelBase
     private bool _selected;
     public string Id { get; }
     public string Name { get; }
-    public bool IsSupported { get; }
-    public string SupportReason { get; }
-    /// <summary>True for a Tab Manager Plus category that holds saved windows (exported through the extension's own import, not restored by the engine).</summary>
-    public bool HasPayload { get; }
-    /// <summary>True for a Sessions category that holds a portable session (exported as a bookmarks file, not restored by the engine).</summary>
-    public bool HasSessionPayload { get; }
-    /// <summary>True for a Passwords category that holds the protected portable payload (exported as a browser-import CSV, not restored by the engine).</summary>
-    public bool HasPasswordPayload { get; }
+    public bool IsSupported { get; private set; }
+    public string SupportReason { get; private set; }
+    /// <summary>Applies what Recheck found for the mapped destination; an unsupported category is also deselected.</summary>
+    internal void SetCompatibility(bool supported, string reason)
+    {
+        IsSupported = supported; SupportReason = reason;
+        OnPropertyChanged(nameof(IsSupported)); OnPropertyChanged(nameof(SupportReason));
+        if (!supported) IsSelected = false;
+    }
     /// <summary>Selecting an unsupported category is ignored; selection never touches browser files.</summary>
     public bool IsSelected
     {
@@ -58,9 +64,6 @@ public partial class RestoreCategoryChoice : ViewModelBase
     {
         Id = category.Id; Name = category.Id + " (v" + category.Version + ")"; _changed = changed;
         (IsSupported, SupportReason) = Evaluate(category);
-        HasPasswordPayload = category.Id == "passwords" && category.Version == 1 && category.Files.Any(f => f.Role == "portable-passwords");
-        HasSessionPayload = category.Id == "sessions" && category.Version == 1 && category.Files.Any(f => f.Role == "portable-session");
-        HasPayload = category.Version == 1 && category.Files.Any(f => f.Role == "portable-extension-windows");
     }
     /// <summary>How the backup stores passwords and what that means for restoring; never includes credential values.</summary>
     internal static string PasswordRepresentation(ArchiveCategory category) => category.Files.Any(file => file.Role == "plaintext-password-csv")
@@ -77,20 +80,21 @@ public partial class RestoreCategoryChoice : ViewModelBase
             ? "Replaces the bookmark bar settings in this profile's Preferences. Brave protects the homepage and startup settings on this platform, so they are not changed."
             : "Replaces the seven backed-up settings (homepage, startup and bookmark bar) in this profile's Preferences. Settings the backup does not have are removed; everything else is unchanged.");
     }
-    private static (bool, string) EvaluateExtensions(ArchiveCategory category)
-    {
-        if (!BraveExtensionsRestore.IsSupportedHost) return (false, "Extension data restore is not validated on this platform yet.");
-        if (category.Version != 1 || !category.Files.Any(f => f.Role == "extension-inventory")) return (false, "This backup has no restorable extension inventory.");
-        return (true, "Replaces the stored data of backed-up extensions that are already installed in this profile (Local and Sync Extension Settings). Extensions that are not installed are skipped; package files are not restored.");
-    }
     private static (bool, string) Evaluate(ArchiveCategory category)
     {
         if (category.Id == BraveSettingsRestore.CategoryId) return EvaluateSettings(category);
-        if (category.Id == BraveExtensionsRestore.CategoryId) return EvaluateExtensions(category);
-        if (category.Id == "passwords" && category.Files.Any(f => f.Role == "portable-passwords"))
-            return (false, "Brave encrypts saved passwords with a key tied to the destination profile, so they are imported by Brave itself: use \"Export passwords as CSV\" and import the file in Brave's password manager.");
-        if (category.Id == "sessions") return (false, "Brave's own session files cannot be written back safely. Use \"Export tabs as bookmarks file\" and import it in Brave (Bookmarks → Import) to reopen the tabs.");
-        if (category.Id == "tabmanagerplus") return (false, "Saved windows are restored through Tab Manager Plus itself: use \"Export saved windows file\" and import the file in the extension (Options → Import).");
+        // These four are verified against the real destination by Recheck; until then (and off Linux) they cannot be selected.
+        if (category.Id is "extensions" or "sessions" or "tabmanagerplus" or "passwords")
+        {
+            if (!HostEnvironment.IsLinux) return (false, "Restoring this category is available on Linux only.");
+            return (false, category.Id switch
+            {
+                "extensions" => "Use Recheck to find existing Local stores for matching registered extensions.",
+                "sessions" => "Use Recheck to look for an existing supported native Session file.",
+                "tabmanagerplus" => "Use Recheck to verify an existing Tab Manager Plus 7.0.0 Local store.",
+                _ => PasswordRestorePreview.Describe(category)
+            });
+        }
         if (category.Id != "bookmarks")
             return (false, (category.Id == "passwords" ? PasswordRepresentation(category) + " " : string.Empty) +
                            "Restore writer and compatibility checks are not enabled yet. Included data can be inspected only.");
@@ -119,6 +123,79 @@ public partial class RestoreProfileChoice : ViewModelBase
     [ObservableProperty] private RestoreTargetInstallation? _selectedInstallation;
     [ObservableProperty] private RestoreTargetProfile? _selectedProfile;
     [ObservableProperty] private string _checkResult = "Not checked. Choose a destination and use Recheck.";
+    [ObservableProperty] private string _extensionCheckResult = string.Empty;
+    [ObservableProperty] private string _sessionCheckResult = string.Empty;
+    [ObservableProperty] private string _tabManagerPlusCheckResult = string.Empty;
+    [ObservableProperty] private string _passwordVerificationInstructions = string.Empty;
+    [ObservableProperty] private string _passwordCheckResult = string.Empty;
+    private ArchiveInstallation? _sourceInstallation;
+    internal PasswordRestoreChallenge? PasswordChallenge { get; private set; }
+    internal PasswordRestoreSelection? PasswordTarget { get; private set; }
+    internal bool HasPortableProfilePasswords { get; set; }
+    internal IReadOnlyList<ExtensionLocalRestoreSelection> ExtensionTargets { get; private set; } = [];
+    internal NativeSessionRestoreSelection? SessionTarget { get; private set; }
+    internal TabManagerPlusRestoreSelection? TabManagerPlusTarget { get; private set; }
+    /// <summary>Whether the chosen destination has the same Brave product and version as the backup (required for the direct restores).</summary>
+    internal bool IsCompatibleDestination => _sourceInstallation is { } source && SelectedInstallation?.Info is { } target && BraveProfileRestorePlan.IsCompatible(source, target);
+    public bool CanVerifyPasswords => HasPortableProfilePasswords && IsCompatibleDestination && SelectedProfile is not null;
+    public string PasswordVerificationButton => PasswordChallenge is null ? "Generate temporary login" : "Generate a new temporary login";
+    internal void SetSourceCompatibility(ArchiveInstallation installation) => _sourceInstallation = installation;
+
+    /// <summary>Applies the evidence of the latest Recheck; a category without a verified destination cannot be selected.</summary>
+    internal void ApplyExtensionCheck(string description, IReadOnlyList<ExtensionLocalRestoreSelection> targets)
+    {
+        ExtensionCheckResult = description; ExtensionTargets = targets;
+        Category("extensions")?.SetCompatibility(targets.Count != 0, targets.Count != 0
+            ? $"Restore the {targets.Count} compatible Local store(s) shown in Recheck. Review lists each directory."
+            : "Use Recheck to find existing Local stores for matching registered extensions.");
+        OnPropertyChanged(nameof(HasSupportedCategories));
+    }
+    internal void ApplySessionCheck(string description, NativeSessionRestoreSelection? target)
+    {
+        SessionCheckResult = description; SessionTarget = target;
+        Category("sessions")?.SetCompatibility(target is not null, target is not null ? "Replaces the newest supported persisted native Session file." : "Use Recheck to look for an existing supported native Session file.");
+        OnPropertyChanged(nameof(HasSupportedCategories));
+    }
+    internal void ApplyTabManagerPlusCheck(string description, TabManagerPlusRestoreSelection? target)
+    {
+        TabManagerPlusCheckResult = description; TabManagerPlusTarget = target;
+        Category("tabmanagerplus")?.SetCompatibility(target is not null, target is not null ? "Replaces the saved-window collection in the existing Tab Manager Plus Local store." : "Use Recheck to verify an existing Tab Manager Plus 7.0.0 Local store.");
+        OnPropertyChanged(nameof(HasSupportedCategories));
+    }
+    internal void ApplyPasswordCheck(string description, PasswordRestoreSelection? target)
+    {
+        PasswordCheckResult = description; PasswordTarget = target;
+        if (HasPortableProfilePasswords && Category("passwords") is { } category)
+            category.SetCompatibility(target is not null, target is not null ? "Replace saved logins in the verified local profile store (needs the encrypted safety backup)." : "Verify the destination with a temporary login to enable password restore.");
+        OnPropertyChanged(nameof(HasSupportedCategories));
+    }
+    private RestoreCategoryChoice? Category(string id) => Categories.SingleOrDefault(c => c.Id == id);
+
+    /// <summary>Creates new synthetic verification values for the mapped destination only.</summary>
+    [RelayCommand]
+    private void GeneratePasswordVerification()
+    {
+        if (!CanVerifyPasswords) return;
+        var replacing = PasswordVerificationInstructions.Length != 0;
+        PasswordChallenge = new();
+        OnPropertyChanged(nameof(PasswordVerificationButton));
+        PasswordVerificationInstructions =
+            "Use a profile outside a Brave Sync chain. Open the mapped profile as usual and add this temporary login in Brave Password Manager. " +
+            "Close Brave completely, then choose Recheck. If you cancel, remove the temporary login in Brave.\n\n" +
+            (replacing ? "Remove the previous temporary login in Brave.\n\n" : string.Empty) +
+            $"Website  {PasswordRestoreChallenge.Site}\nUsername  {PasswordChallenge.Username}\nPassword  {PasswordChallenge.Password}";
+        _changed();
+    }
+    internal void ClearPasswordVerification(bool keepCleanupDetails)
+    {
+        var challenge = PasswordChallenge; PasswordChallenge = null;
+        OnPropertyChanged(nameof(PasswordVerificationButton));
+        if (!keepCleanupDetails) PasswordVerificationInstructions = string.Empty;
+        else if (challenge is not null)
+            PasswordVerificationInstructions = "Remove the temporary login that rollback restored in Brave Password Manager.\n\n" +
+                $"Website  {PasswordRestoreChallenge.Site}\nUsername  {challenge.Username}";
+        ApplyPasswordCheck(string.Empty, null);
+    }
 
     public RestoreProfileChoice(ArchiveProfile source, IReadOnlyList<RestoreTargetInstallation> targets, Action changed)
     {
@@ -131,11 +208,12 @@ public partial class RestoreProfileChoice : ViewModelBase
     partial void OnIsSelectedChanged(bool value) => _changed();
     partial void OnSelectedInstallationChanged(RestoreTargetInstallation? value)
     {
-        SelectedProfile = null; OnPropertyChanged(nameof(TargetProfiles)); _changed();
+        SelectedProfile = null; OnPropertyChanged(nameof(TargetProfiles)); OnPropertyChanged(nameof(CanVerifyPasswords)); _changed();
     }
     partial void OnSelectedProfileChanged(RestoreTargetProfile? value)
     {
-        OnPropertyChanged(nameof(DestinationPath)); _changed();
+        ClearPasswordVerification(keepCleanupDetails: false);
+        OnPropertyChanged(nameof(CanVerifyPasswords)); OnPropertyChanged(nameof(DestinationPath)); _changed();
     }
     /// <summary>Selects every category that has a tested restore writer; unsupported categories stay unselected.</summary>
     [RelayCommand] private void SelectAllSupported() { foreach (var category in Categories) category.IsSelected = category.IsSupported; }
@@ -152,6 +230,10 @@ public partial class RestorePlanningViewModel : ViewModelBase, IDisposable
     private RestoreTargetInstallation[] _targets = [];
     private ArchiveManifest? _manifest;
     private string _sourcePath = string.Empty;
+    private IReadOnlyDictionary<Guid, ArchivedExtensionInventory> _extensions = new Dictionary<Guid, ArchivedExtensionInventory>();
+    private IReadOnlyDictionary<Guid, ArchivedSessionInventory> _sessions = new Dictionary<Guid, ArchivedSessionInventory>();
+    private IReadOnlyDictionary<Guid, ArchivedPasswordInventory> _passwords = new Dictionary<Guid, ArchivedPasswordInventory>();
+    private bool _inspected;
     private CancellationTokenSource? _checking;
     private long _revision;
     private bool _disposed;
@@ -205,8 +287,11 @@ public partial class RestorePlanningViewModel : ViewModelBase, IDisposable
                     return "Two source profiles cannot use the same destination. Choose different profiles.";
             }
             catch { return "A destination path is invalid."; }
+            if (selected.Any(p => p.Categories.Any(c => c.Id == "tabmanagerplus" && c.IsSelected) && p.Categories.Any(c => c.Id == "extensions" && c.IsSelected) &&
+                                  p.ExtensionTargets.Any(e => e.Id == BraveTabManagerPlusLocalRestore.ExtensionId)))
+                return "Extensions and Tab Manager Plus target the same Local store. Clear one of these categories for that profile.";
             if (!selected.Any(p => p.HasSupportedCategories))
-                return "None of the selected profiles has data that can be restored yet. Only Bookmarks, Settings and Extensions data can be restored today.";
+                return "None of the selected profiles has data that can be restored yet. Use Recheck to verify the destination for Sessions, Extensions, Tab Manager Plus and Passwords.";
             if (selected.Any(p => !p.Categories.Any(c => c.IsSelected)))
                 return "Select at least one supported data category for every selected profile. Unsupported categories cannot be restored yet.";
             if (IsChecking || selected.Any(p => !p.CheckResult.StartsWith("Closed", StringComparison.Ordinal)))
@@ -221,13 +306,21 @@ public partial class RestorePlanningViewModel : ViewModelBase, IDisposable
     public IReadOnlyList<RestorePlannedItem> FreezeSelection() => !IsReadyForReview ? [] :
         Groups.SelectMany(group => group.Profiles.Where(p => p.IsSelected && p.Categories.Any(c => c.IsSelected && c.IsSupported))
             .Select(p => new RestorePlannedItem(p.SourceId, p.Name, p.SelectedInstallation!.Name, p.SelectedProfile!.Name,
-                p.SelectedInstallation.Info, p.SelectedProfile.Info, p.Categories.Where(c => c.IsSelected && c.IsSupported).Select(c => c.Id).ToArray()))).ToArray();
-    /// <summary>The selected archived profiles whose backup holds Tab Manager Plus saved windows (they are exported, not restored by the engine).</summary>
-    public IReadOnlyList<RestoreProfileChoice> SavedWindowSources => Profiles.Where(p => p.IsSelected && p.Categories.Any(c => c.Id == "tabmanagerplus" && c.HasPayload)).ToArray();
-    /// <summary>The selected archived profiles whose backup holds a portable session.</summary>
-    public IReadOnlyList<RestoreProfileChoice> SessionSources => Profiles.Where(p => p.IsSelected && p.Categories.Any(c => c.HasSessionPayload)).ToArray();
-    /// <summary>The selected archived profiles whose backup holds the protected portable password payload.</summary>
-    public IReadOnlyList<RestoreProfileChoice> PasswordSources => Profiles.Where(p => p.IsSelected && p.Categories.Any(c => c.HasPasswordPayload)).ToArray();
+                p.SelectedInstallation.Info, p.SelectedProfile.Info, p.Categories.Where(c => c.IsSelected && c.IsSupported).Select(c => c.Id).ToArray(), SelectionsFor(p)))).ToArray();
+    /// <summary>The verified destination evidence for the direct restores, or null when only Bookmarks and Settings are chosen.</summary>
+    private static BraveRestoreSelections? SelectionsFor(RestoreProfileChoice p)
+    {
+        bool On(string id) => p.Categories.Any(c => c.Id == id && c.IsSelected && c.IsSupported);
+        if (!On("extensions") && !On("sessions") && !On("tabmanagerplus") && !On("passwords")) return null;
+        return BraveRestoreSelections.Of(On("extensions") ? p.ExtensionTargets : [], On("sessions") ? p.SessionTarget : null,
+            On("tabmanagerplus") ? p.TabManagerPlusTarget : null, On("passwords") ? p.PasswordTarget : null);
+    }
+    /// <summary>Clears the temporary password-verification logins once a restore ended (kept visible after rollback so the user can remove them).</summary>
+    internal void FinishPasswordVerification(IEnumerable<Guid> sources, bool restored)
+    {
+        var ids = sources.ToHashSet();
+        foreach (var row in Profiles.Where(profile => ids.Contains(profile.SourceId))) row.ClearPasswordVerification(keepCleanupDetails: !restored);
+    }
     private IEnumerable<RestoreProfileChoice> Profiles => Groups.SelectMany(g => g.Profiles);
     private static StringComparer PathComparer => HostEnvironment.IsWindows ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
     [ObservableProperty] private bool _isChecking;
@@ -237,15 +330,32 @@ public partial class RestorePlanningViewModel : ViewModelBase, IDisposable
     {
         _targets = targets.ToArray();
         OnPropertyChanged(nameof(DestinationInstallationName));
-        if (_manifest is { } source) Load(source, _sourcePath);
+        if (_manifest is { } source) LoadCore(source, _sourcePath, _extensions, _sessions, _passwords, _inspected);
     }
     /// <summary>Loads independent source choices; archive names never select a destination.</summary>
-    public void Load(ArchiveManifest manifest, string sourcePath)
+    public void Load(ArchiveManifest manifest, string sourcePath) => LoadCore(manifest, sourcePath, null, null, null, false);
+    /// <summary>Loads a validated inspection, including the extension, session and password inventories the direct restores are checked against.</summary>
+    internal void LoadInspected(BraveArchiveInspectionResult inspection)
     {
-        Reset(); _manifest = manifest; _sourcePath = sourcePath;
+        if (inspection.Manifest is { } manifest) LoadCore(manifest, inspection.SourcePath, inspection.ExtensionInventories, inspection.Sessions, inspection.Passwords, true);
+    }
+    private void LoadCore(ArchiveManifest manifest, string sourcePath, IReadOnlyDictionary<Guid, ArchivedExtensionInventory>? extensions,
+        IReadOnlyDictionary<Guid, ArchivedSessionInventory>? sessions, IReadOnlyDictionary<Guid, ArchivedPasswordInventory>? passwords, bool inspected)
+    {
+        Reset(); _manifest = manifest; _sourcePath = sourcePath; _inspected = inspected;
+        if (extensions is not null) _extensions = extensions;
+        if (sessions is not null) _sessions = sessions;
+        if (passwords is not null) _passwords = passwords;
         foreach (var installation in manifest.Installations)
             Groups.Add(new($"{installation.Product} {installation.Channel} — {installation.BrowserVersion}",
-                installation.Profiles.Select(p => new RestoreProfileChoice(p, _targets, Changed)).ToArray()));
+                installation.Profiles.Select(p =>
+                {
+                    var choice = new RestoreProfileChoice(p, _targets, Changed)
+                    { HasPortableProfilePasswords = _passwords.GetValueOrDefault(p.Id) is ArchivedPasswordInventory.Portable { Stores: [{ Kind: PortablePasswordStoreKind.Profile }] } };
+                    if (inspected) choice.SetSourceCompatibility(installation);
+                    choice.ApplyPasswordCheck(string.Empty, null);
+                    return choice;
+                }).ToArray()));
         SelectedGroup = Groups.FirstOrDefault();
         OnPropertyChanged(nameof(HasMultipleGroups));
         Notify();
@@ -253,7 +363,12 @@ public partial class RestorePlanningViewModel : ViewModelBase, IDisposable
     private void Changed()
     {
         ++_revision; _checking?.Cancel(); IsChecking = false;
-        foreach (var profile in Profiles) profile.CheckResult = "Not checked. Use Recheck after changing the plan.";
+        foreach (var profile in Profiles)
+        {
+            profile.CheckResult = "Not checked. Use Recheck after changing the plan.";
+            profile.ApplyExtensionCheck(string.Empty, []); profile.ApplySessionCheck(string.Empty, null);
+            profile.ApplyTabManagerPlusCheck(string.Empty, null); profile.ApplyPasswordCheck(string.Empty, null);
+        }
         Notify();
     }
     private void Notify()
@@ -270,32 +385,58 @@ public partial class RestorePlanningViewModel : ViewModelBase, IDisposable
         if (!CanRecheck()) return;
         _checking?.Cancel(); using var cancellation = new CancellationTokenSource(); _checking = cancellation;
         var revision = ++_revision; var source = _sourcePath; var observer = ObserveBrowserState;
-        var requests = Profiles.Where(p => p.IsSelected).Select(p => (Row: p, App: p.SelectedInstallation, Profile: p.SelectedProfile)).ToArray();
+        var requests = Profiles.Where(p => p.IsSelected).Select(p =>
+            (Row: p, App: p.SelectedInstallation, Profile: p.SelectedProfile,
+                Extensions: _extensions.GetValueOrDefault(p.SourceId), Sessions: _sessions.GetValueOrDefault(p.SourceId),
+                HasTabManagerPlus: p.Categories.Any(c => c.Id == "tabmanagerplus"), PasswordChallenge: p.PasswordChallenge,
+                Compatible: p.IsCompatibleDestination)).ToArray();
         IsChecking = true;
+        foreach (var request in requests)
+        {
+            request.Row.ApplyExtensionCheck(string.Empty, []); request.Row.ApplySessionCheck(string.Empty, null);
+            request.Row.ApplyTabManagerPlusCheck(string.Empty, null); request.Row.ApplyPasswordCheck(string.Empty, null);
+        }
         try
         {
+            var none = (Extension: RestoreCategoryChecks.ExtensionCheck.Empty, Session: RestoreCategoryChecks.SessionCheck.Empty,
+                TabManagerPlus: RestoreCategoryChecks.TabManagerPlusCheck.Empty, Password: RestoreCategoryChecks.PasswordCheck.Empty);
             var results = await Task.Run(() => requests.Select(request =>
             {
-                cancellation.Token.ThrowIfCancellationRequested();
-                if (request.App is null || request.Profile is null) return "No destination selected.";
+                var token = cancellation.Token;
+                token.ThrowIfCancellationRequested();
+                if (request.App is null || request.Profile is null) return ("No destination selected.", none);
                 if (!_targets.Any(t => ReferenceEquals(t, request.App)) || !request.App.Profiles.Any(p => ReferenceEquals(p, request.Profile)))
-                    return "Invalid destination mapping.";
+                    return ("Invalid destination mapping.", none);
                 try
                 {
-                    BraveRestoreTargetGuard.Validate(request.App.Info, request.Profile.Info, source, cancellation.Token);
-                    var presence = observer?.Invoke(request.App.Info) ?? ProcessPresenceProbe.Observe(["brave"], cancellation.Token);
-                    return presence switch
-                    {
-                        ProcessPresence.Stopped => "Closed (no Brave process observed). Target directory is readable; write compatibility is not established.",
-                        ProcessPresence.Running => "Running. Close Brave manually before restoration.",
-                        _ => "Unable to verify. Restoration must stay blocked."
-                    };
+                    var path = BraveRestoreTargetGuard.Validate(request.App.Info, request.Profile.Info, source, token);
+                    ProcessPresence Observe() => observer?.Invoke(request.App.Info) ?? ProcessPresenceProbe.Observe(["brave"], token);
+                    var presence = Observe();
+                    if (presence == ProcessPresence.Running) return ("Running. Close Brave manually before restoration.", none);
+                    if (presence != ProcessPresence.Stopped) return ("Unable to verify. Restoration must stay blocked.", none);
+                    var checks = (Extension: RestoreCategoryChecks.CompareExtensions(path, request.Extensions, request.Compatible, token),
+                        Session: RestoreCategoryChecks.CheckSessions(path, request.Sessions, request.Compatible, token),
+                        TabManagerPlus: RestoreCategoryChecks.CheckTabManagerPlus(path, request.HasTabManagerPlus, request.Compatible, token),
+                        Password: RestoreCategoryChecks.CheckPasswords(path, request.PasswordChallenge, request.Compatible, token));
+                    if ((request.Extensions is not null || checks.Session.Target is not null || checks.TabManagerPlus.Target is not null || request.PasswordChallenge is not null) &&
+                        request.Compatible && Observe() != ProcessPresence.Stopped)
+                        return ("Unable to verify that Brave stayed closed. Run Recheck again.", none);
+                    return ("Closed (no Brave process observed). Target directory is readable; write compatibility is not established.", checks);
                 }
                 catch (OperationCanceledException) { throw; }
-                catch { return "Unable to verify target path, access or browser status. Restoration must stay blocked."; }
+                catch { return ("Unable to verify target path, access or browser status. Restoration must stay blocked.", none); }
             }).ToArray(), cancellation.Token);
             if (_disposed || revision != _revision) return;
-            for (var index = 0; index < requests.Length; index++) requests[index].Row.CheckResult = results[index];
+            for (var index = 0; index < requests.Length; index++)
+            {
+                var (result, checks) = results[index];
+                var row = requests[index].Row;
+                row.CheckResult = result;
+                row.ApplyExtensionCheck(checks.Extension.Description, checks.Extension.Targets);
+                row.ApplySessionCheck(checks.Session.Description, checks.Session.Target);
+                row.ApplyTabManagerPlusCheck(checks.TabManagerPlus.Description, checks.TabManagerPlus.Target);
+                row.ApplyPasswordCheck(checks.Password.Description, checks.Password.Target);
+            }
             Notify();
         }
         catch (OperationCanceledException) { }

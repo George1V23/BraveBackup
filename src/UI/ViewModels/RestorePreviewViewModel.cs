@@ -119,7 +119,7 @@ public partial class RestorePreviewViewModel : ViewModelBase, IDisposable
                     installation.Profiles.Select(profile => new RestoreProfilePreview(profile.DisplayName, profile.DirectoryName,
                         profile.Categories.Select(Category).ToArray())).ToArray()));
             _unlockedPassword = secret;
-            Planning.Load(manifest, result.SourcePath);
+            Planning.LoadInspected(result);
             Summary = $"Created (UTC): {manifest.CreatedUtc:O}\nApplication version: {manifest.ApplicationVersion}\nArchive format: {manifest.FormatVersion}\nProtection: {(result.Encrypted ? "Encrypted" : "Unencrypted")}";
             NeedsUnlock = false;
             Status = "Backup validated.";

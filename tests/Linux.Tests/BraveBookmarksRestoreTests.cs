@@ -15,8 +15,11 @@ public sealed class BraveBookmarksRestoreTests : IDisposable
     private const string SourceJson = """{"checksum":"","roots":{"bookmark_bar":{"children":[{"date_added":"1","guid":"11111111-1111-4111-8111-111111111111","id":"5","name":"Synthetic","type":"url","url":"https://example.invalid/"}],"date_added":"1","date_modified":"1","guid":"00000000-4000-4000-a000-000000000002","id":"1","name":"Bookmarks bar","type":"folder"}},"version":1}""";
     private readonly string _root = Path.Combine(Path.GetTempPath(), "BookmarksRestore_" + Guid.NewGuid().ToString("N"));
     private readonly string _recovery, _archive;
-    private readonly byte[] _sourceBytes = System.Text.Encoding.UTF8.GetBytes(SourceJson);
+    private const string FullRoots = """{"checksum":"","roots":{"bookmark_bar":{"children":[{"date_added":"1","guid":"11111111-1111-4111-8111-111111111111","id":"5","name":"Synthetic","type":"url","url":"https://example.invalid/"}],"date_added":"1","date_modified":"1","guid":"00000000-4000-4000-a000-000000000002","id":"1","name":"Bookmarks bar","type":"folder"},"other":{"children":[],"date_added":"1","date_modified":"0","guid":"00000000-4000-4000-a000-000000000003","id":"2","name":"Other bookmarks","type":"folder"},"synced":{"children":[],"date_added":"1","date_modified":"0","guid":"00000000-4000-4000-a000-000000000004","id":"3","name":"Mobile bookmarks","type":"folder"}},"version":1}""";
+    private string _sourceJson = SourceJson;
+    private byte[] _sourceBytes => System.Text.Encoding.UTF8.GetBytes(_sourceJson);
     private Guid _sourceProfile;
+    private string _version = "fixture";   // the guarded engine requires a real, matching browser version
 
     public BraveBookmarksRestoreTests()
     {
@@ -29,11 +32,11 @@ public sealed class BraveBookmarksRestoreTests : IDisposable
         var path = Path.Combine(profile, "Bookmarks");
         if (bookmarks is not null) File.WriteAllText(path, bookmarks);
         if (preferences && OperatingSystem.IsLinux()) { File.WriteAllText(Path.Combine(profile, "Preferences"), "{}"); File.SetUnixFileMode(Path.Combine(profile, "Preferences"), UnixFileMode.UserRead | UnixFileMode.UserWrite); }
-        return (new(BraveAppChannel.Stable, "fixture", Path.Combine(_root, "brave"), data), new("Destination", profile, path));
+        return (new(BraveAppChannel.Stable, _version, Path.Combine(_root, "brave"), data), new("Destination", profile, path));
     }
     private async Task CreateArchive(string? password)
     {
-        var source = Browser("source", SourceJson, true);
+        var source = Browser("source", _sourceJson, true);
         Directory.CreateDirectory(Path.GetDirectoryName(_archive)!);
         await BraveArchiveBackup.CreateAsync([new BraveBackupSelection(source.App, [source.Profile])], ["bookmarks"], _archive, password, "fast",
             [source.App.UserDataDirectory], "fixture", _ => Task.FromResult(false), null, default);
@@ -140,6 +143,28 @@ public sealed class BraveBookmarksRestoreTests : IDisposable
         Assert.Equal(_sourceBytes, File.ReadAllBytes(destination.Profile.BookmarksPath));   // review wrote nothing
         var result = BraveRestartRollback.Roll(record, "synthetic-safety", known, plan, stopped);
         Assert.True(result.Complete);
+        Assert.Equal(originalBytes, File.ReadAllBytes(destination.Profile.BookmarksPath));
+    }
+
+    [Fact]
+    public async Task ReviewedSelectionsUseTheGuardedEngineWithAPlainSafetyBackupAndRollBackExactly()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        _version = "154.1.2";
+        _sourceJson = FullRoots;   // the guarded engine requires the three standard roots
+        await CreateArchive(null);
+        var destination = Browser("destination", FullRoots.Replace("Synthetic", "Original"), true);
+        var originalBytes = File.ReadAllBytes(destination.Profile.BookmarksPath);
+        File.SetUnixFileMode(destination.Profile.BookmarksPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        // An empty selection set still routes the whole operation through the guarded Linux engine (directory lock, recovery checks).
+        using var session = BraveProfileRestoreSession.Create(_archive, null,
+            [new(_sourceProfile, destination.App, destination.Profile, ["bookmarks"], new BraveRestoreSelections())], _recovery, safetyPassword: null, () => ProcessPresence.Stopped);
+        Assert.EndsWith(".safety.backup", session.SafetyPath); Assert.Null(session.RestartRecordPath);
+        Assert.Equal([0], session.MutationSteps);
+        session.Transaction.Prepare(); session.Transaction.Run();
+        Assert.Equal(_sourceBytes, File.ReadAllBytes(destination.Profile.BookmarksPath));
+        File.Delete(_archive);
+        session.Transaction.Rollback(true);
         Assert.Equal(originalBytes, File.ReadAllBytes(destination.Profile.BookmarksPath));
     }
 
