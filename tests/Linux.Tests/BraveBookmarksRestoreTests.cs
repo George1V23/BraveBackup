@@ -100,6 +100,41 @@ public sealed class BraveBookmarksRestoreTests : IDisposable
     }
 
     [Fact]
+    public async Task RollbackWorksAfterTheSourceArchiveIsDeleted()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        await CreateArchive(null);
+        var destination = Browser("destination", """{"roots":{},"version":1,"original":true}""", true);
+        var originalBytes = File.ReadAllBytes(destination.Profile.BookmarksPath);
+        File.SetUnixFileMode(destination.Profile.BookmarksPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        using var session = Session(null, destination);
+        session.Transaction.Prepare(); session.Transaction.Run();
+        File.Delete(_archive);                                     // the user moved or deleted the backup file afterwards
+        session.Transaction.Rollback(true);
+        Assert.Equal(RestoreTransactionState.RolledBack, session.Transaction.State);
+        Assert.Equal(originalBytes, File.ReadAllBytes(destination.Profile.BookmarksPath));
+    }
+
+    [Fact]
+    public async Task OnlyAnEncryptedSafetyBackupPublishesARestartRecord()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        await CreateArchive(null);
+        var destination = Browser("destination", """{"roots":{},"version":1,"original":true}""", true);
+        File.SetUnixFileMode(destination.Profile.BookmarksPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        using (var encrypted = Session(null, destination))
+        {
+            Assert.NotNull(encrypted.RestartRecordPath); Assert.EndsWith(".restart.encrypted", encrypted.RestartRecordPath);
+            Assert.False(File.Exists(encrypted.RestartRecordPath));
+            encrypted.Transaction.Prepare();
+            Assert.True(File.Exists(encrypted.RestartRecordPath));  // published and verified before any profile write
+            Assert.Equal(File.ReadAllBytes(destination.Profile.BookmarksPath), System.Text.Encoding.UTF8.GetBytes("""{"roots":{},"version":1,"original":true}"""));
+        }
+        using var plain = BraveProfileRestoreSession.Create(_archive, null, [new(_sourceProfile, destination.App, destination.Profile)], _recovery, safetyPassword: null, () => ProcessPresence.Stopped);
+        Assert.Null(plain.RestartRecordPath);
+    }
+
+    [Fact]
     public async Task AbsentDestinationIsCreatedFromPreferencesPermissionsAndRemovedOnRollback()
     {
         if (!OperatingSystem.IsLinux()) return;
