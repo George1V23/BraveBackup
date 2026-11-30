@@ -29,8 +29,4 @@
         <None Include="../Fixtures/**/*" LinkBase="Fixtures" CopyToOutputDirectory="PreserveNewest"/>
     </ItemGroup>
 
-  <ItemGroup>
-    <!-- Codex's tests that drive its Restore tab view models; compiled again when that tab is ported (docs/merge-reconciliation.md). -->
-    <Compile Remove="Pending/**" />
-  </ItemGroup>
 </Project>

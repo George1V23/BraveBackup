@@ -197,10 +197,12 @@ public partial class RestoreProfileChoice : ViewModelBase
         ApplyPasswordCheck(string.Empty, null);
     }
 
-    public RestoreProfileChoice(ArchiveProfile source, IReadOnlyList<RestoreTargetInstallation> targets, Action changed)
+    /// <param name="changed">Raised when the mapping changes; it invalidates every check.</param>
+    /// <param name="categoriesChanged">Raised when a category is ticked or cleared; ticking what Recheck verified must not discard that evidence.</param>
+    public RestoreProfileChoice(ArchiveProfile source, IReadOnlyList<RestoreTargetInstallation> targets, Action changed, Action? categoriesChanged = null)
     {
         SourceId = source.Id; Name = source.DisplayName + " (" + source.DirectoryName + ")";
-        Categories = source.Categories.Select(category => new RestoreCategoryChoice(category, changed)).ToArray();
+        Categories = source.Categories.Select(category => new RestoreCategoryChoice(category, categoriesChanged ?? changed)).ToArray();
         TargetInstallations = targets; _changed = changed;
         // Restore targets the installation selected in the sidebar; with one candidate there is nothing to choose.
         if (targets.Count == 1) _selectedInstallation = targets[0];
@@ -350,7 +352,7 @@ public partial class RestorePlanningViewModel : ViewModelBase, IDisposable
             Groups.Add(new($"{installation.Product} {installation.Channel} — {installation.BrowserVersion}",
                 installation.Profiles.Select(p =>
                 {
-                    var choice = new RestoreProfileChoice(p, _targets, Changed)
+                    var choice = new RestoreProfileChoice(p, _targets, Changed, Notify)
                     { HasPortableProfilePasswords = _passwords.GetValueOrDefault(p.Id) is ArchivedPasswordInventory.Portable { Stores: [{ Kind: PortablePasswordStoreKind.Profile }] } };
                     if (inspected) choice.SetSourceCompatibility(installation);
                     choice.ApplyPasswordCheck(string.Empty, null);
