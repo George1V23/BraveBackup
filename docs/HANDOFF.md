@@ -1,10 +1,24 @@
 # Handoff
 
-Updated at each milestone. Branch: `Claude_BraveBackup` (Codex works on `main`; merge `origin/main` here only on request).
+Updated at each milestone. Branch: `main` (the former `Claude_BraveBackup` branch was merged into it; commit here, push only on request).
 
-## Current milestone
+## Current state (2026-12)
 
-Restructure per [restructure-design.md](restructure-design.md). Behavior, archive format and safety behavior
+The restructure (R0–R8) and the feature steps (F1–F4) are built, and the Codex/Claude merge is complete ([merge-reconciliation.md](merge-reconciliation.md)):
+
+- One guarded Linux restore engine for every category; direct Sessions, Tab Manager Plus, Passwords and extension Local-store restore in the Restore tab;
+  rollback after an app restart (encrypted safety backups only); any installed Brave can be the destination (type and version are information, not a gate).
+- ALL INSTALLATIONS Backup selects whole installations only; a category is selectable when any selected installation has it
+  ([archive-profile-categories.md](archive-profile-categories.md)).
+- Last full run on `main` (2026-12): Core 137, Backup 877, Linux 116 (+4 skipped), Application 53, UI 214, Windows 26 (+10 skipped), Architecture 2; smoke runner 0 FAIL.
+
+**Open:** the F1–F4 review checkpoints (below), native Windows restore validation, runs of the direct restores against a real Brave profile, and the Brave Origin
+product-string match with a real backup. The "Restore redesign" section further down is history; its Sessions, Tab Manager Plus and Passwords "export"
+descriptions were superseded in the Restore tab (the Export pages keep them).
+
+## Restructure milestones (R0–F4)
+
+Per [restructure-design.md](restructure-design.md). Behavior, archive format and safety behavior
 must not change during R0–R8.
 
 | Step | State |
@@ -60,7 +74,7 @@ shell (global sidebar actions, new tab set, scope), so splitting it now would be
 - R4 kept class names (`RestoreArtifactLease` is the Linux implementation); renaming to `Linux*` can follow later.
 - Windows restore classes moved in R4 are still compiled only, not natively validated.
 - Tests: `TestSupport` (shared synthetic-profile helpers) was added; fixtures moved to `tests/Fixtures`; the manual smoke runner reads them from there.
-- `architecture.md` still describes the old namespaces; it is rewritten in R8.
+- `architecture.md` was rewritten in R8 and matches the namespaces.
 
 ## Baseline
 
@@ -71,14 +85,6 @@ After R5c: 1,185 passed, 11 skipped (Application 39).
 After R5b: 1,180 passed, 11 skipped (Application 34, Architecture 2, Backup 790, Core 122, Linux 56+4, UI 162, Windows 14+7).
 After R5a: 1,155 passed, 11 skipped (adds 9 Application, 1 Architecture, 4 RecoveryPlatform tests).
 After R3 the same 1,141 passed / 11 skipped are spread over: Core 122, Backup 790, UI 162, Architecture 1, Linux 52 (+4 skipped), Windows 14 (+7 skipped).
-
-## Current state (2026-12)
-
-Work continues on `main`. The Codex/Claude merge is complete: one guarded Linux restore engine, direct Sessions / Tab Manager Plus / Passwords /
-extension Local-store restore in the Restore tab, rollback after an app restart (encrypted safety backups), any installed Brave as destination,
-whole-installation selection on the all-installations Backup page ([merge-reconciliation.md](merge-reconciliation.md)). Not done: native Windows restore
-validation, real-Brave runs of the direct restores. The restore-redesign notes below are history; the Sessions, Tab Manager Plus and Passwords "export"
-descriptions there were superseded in the Restore tab (the Export pages keep them).
 
 ## Restore redesign (2026-11-23)
 
@@ -92,9 +98,9 @@ also needs the restore session generalized from bookmarks-only to per-category (
 
 ## Open questions for the user
 
-- Settings and About placement (proposal in [restructure-design.md](restructure-design.md#decisions-recorded)).
-- Restore page control walkthrough (wording, layout, order) — planned after R6.
-- Phase 4 review, then Phase 5 categories.
+- Review checkpoints for F1 (shell, sidebar), F2 (native exports), F3 (global Backup and Export pages) and F4 (Sync & Merge).
+- Settings and About placement (proposal in [restructure-design.md](restructure-design.md#decisions-recorded)); Backups management is unreviewed.
+- A fresh Restore page walkthrough (wording, layout, order); the tab changed a lot in the merge.
 - Windows native validation (absent destination file, artifact locking).
 
 ## Gotchas
