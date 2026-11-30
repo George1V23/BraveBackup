@@ -196,16 +196,21 @@ public partial class BackupOptionsViewModel : ViewModelBase
 
     /// <summary>
     /// Lists only categories found in at least one selected profile and allows checking only those found in every selected profile.
-    /// A category that becomes unavailable is unchecked. With no profiles selected nothing is restricted.
+    /// With <paramref name="anyProfileSuffices"/> (whole installations across the all-installations page) every category is listed and one found in
+    /// at least one selected profile can be checked; it is then captured only where it exists. A category that becomes unavailable is unchecked.
+    /// With no profiles selected nothing is restricted.
     /// </summary>
-    public void ApplyAvailability(IReadOnlyList<(string ProfileName, IReadOnlySet<string> Categories)> profiles)
+    public void ApplyAvailability(IReadOnlyList<(string ProfileName, IReadOnlySet<string> Categories)> profiles, bool anyProfileSuffices = false)
     {
         foreach (var item in Categories)
         {
             var missing = profiles.Where(profile => !profile.Categories.Contains(item.Id)).Select(profile => profile.ProfileName).ToArray();
-            item.IsShown = profiles.Count == 0 || missing.Length < profiles.Count;
-            item.IsAvailable = missing.Length == 0;
-            item.AvailabilityNote = item.IsShown && missing.Length > 0 ? "Not found in: " + string.Join(", ", missing) : string.Empty;
+            var foundSomewhere = profiles.Count == 0 || missing.Length < profiles.Count;
+            item.IsShown = anyProfileSuffices || foundSomewhere;
+            item.IsAvailable = anyProfileSuffices ? foundSomewhere : missing.Length == 0;
+            item.AvailabilityNote = !item.IsShown || missing.Length == 0 ? string.Empty
+                : anyProfileSuffices ? (foundSomewhere ? "Backed up only where found; not found in: " : "Not found in any selected profile: ") + string.Join(", ", missing)
+                : "Not found in: " + string.Join(", ", missing);
         }
         OnPropertyChanged(nameof(ShownCategories)); OnPropertyChanged(nameof(HasShownCategories));
         OnPropertyChanged(nameof(AllCategoriesSelected));

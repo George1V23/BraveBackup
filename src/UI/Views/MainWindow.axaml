@@ -207,10 +207,11 @@
                 </TabItem>
             </TabControl>
             <!-- App-wide pages opened from the sidebar's ALL INSTALLATIONS actions. -->
-            <StackPanel IsVisible="{Binding IsGlobalBackupPage}" Spacing="10">
+            <!-- A Grid, not a StackPanel: the Backup view's own ScrollViewer needs a bounded height to scroll. -->
+            <Grid IsVisible="{Binding IsGlobalBackupPage}" RowDefinitions="Auto,*">
                 <TextBlock Text="{Binding WorkspaceTitle}" Classes="section" Margin="0,8,0,0" />
-                <views:BackupView DataContext="{Binding Backup}" />
-            </StackPanel>
+                <views:BackupView Grid.Row="1" DataContext="{Binding Backup}" />
+            </Grid>
             <Panel IsVisible="{Binding IsGlobalExportPage}"><views:GlobalExportView DataContext="{Binding GlobalExport}" /></Panel>
             <Panel IsVisible="{Binding IsGlobalSyncMergePage}"><views:SyncMergeView DataContext="{Binding SyncMerge}" /></Panel>
         </Grid>

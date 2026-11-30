@@ -12,7 +12,7 @@
             <StackPanel Spacing="16" IsVisible="{Binding HasBackupScope}">
                 <Border Classes="card" IsEnabled="{Binding !IsBackupRunning}">
                     <StackPanel Spacing="12">
-                        <TextBlock Text="1   Select profiles" Classes="section" />
+                        <TextBlock Text="{Binding SelectStepTitle}" Classes="section" />
                         <TextBlock Text="{Binding ScopeDescription}" Classes="muted" FontSize="12"
                                    TextWrapping="Wrap" />
                         <StackPanel IsVisible="{Binding !IsBulkMode}" Spacing="4">
@@ -21,17 +21,19 @@
                             <SelectableTextBlock Text="{Binding ActiveDataDirectory}" FontSize="12"
                                                  TextWrapping="Wrap" Foreground="#C4B7DB" />
                         </StackPanel>
-                        <CheckBox Content="Select all profiles"
+                        <CheckBox Content="{Binding SelectAllLabel}"
                                   IsChecked="{Binding AllProfilesSelected}" IsThreeState="False"
                                   IsEnabled="{Binding HasBackupProfiles}" />
                         <ItemsControl ItemsSource="{Binding BackupInstallations}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate DataType="vm:InstallationViewModel">
                                     <StackPanel Margin="0,0,0,8" Spacing="8">
-                                        <Grid ColumnDefinitions="*,Auto">
-                                            <TextBlock Text="{Binding DisplayName}"
-                                                       FontWeight="SemiBold" Foreground="#C9A6F7" />
-                                            <TextBlock Grid.Column="1" Text="{Binding VersionText}"
+                                        <Grid ColumnDefinitions="Auto,*,Auto">
+                                            <CheckBox IsChecked="{Binding IsBackupSelected}" IsVisible="{Binding IsWholeSelection}"
+                                                      AutomationProperties.Name="{Binding DisplayName}" Margin="0,0,8,0" />
+                                            <TextBlock Grid.Column="1" Text="{Binding DisplayName}"
+                                                       FontWeight="SemiBold" Foreground="#C9A6F7" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="2" Text="{Binding VersionText}"
                                                        Classes="muted" FontSize="11" />
                                         </Grid>
                                         <TextBlock Text="{Binding DiscoveryMessage}" Classes="muted"
@@ -64,6 +66,7 @@
                                                                     ColumnDefinitions="32,40,2*,*,85,90,95">
                                                                     <CheckBox
                                                                         IsChecked="{Binding IsSelected}"
+                                                                        IsVisible="{Binding !Installation.IsWholeSelection}"
                                                                         AutomationProperties.Name="{Binding DisplayName}"
                                                                         VerticalAlignment="Center" />
                                                                     <ContentControl Grid.Column="1"

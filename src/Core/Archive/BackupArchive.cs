@@ -109,7 +109,7 @@ public static class BackupArchive
                     profile.DisplayName is null ||
                     string.IsNullOrEmpty(profile.DirectoryName) || profile.DirectoryName is "." or ".." ||
                     profile.DirectoryName.IndexOfAny(['/', '\\', ':']) >= 0 ||
-                    profile.Categories is null || profile.Categories.Length != manifest.RequiredCapabilities.Length)
+                    profile.Categories is null || profile.Categories.Length == 0 || profile.Categories.Length > manifest.RequiredCapabilities.Length)
                     throw new InvalidDataException("Invalid profile metadata.");
                 var categoryIds = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var category in profile.Categories)

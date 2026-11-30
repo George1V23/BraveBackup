@@ -57,6 +57,28 @@ public sealed class SessionBackupTests : IDisposable
                 { ObserveBrowserState = () => browser, ConfirmUnencryptedData = _ => Task.FromResult(true) },
             new SessionBackupOptions { IncludeNativeFiles = native, ConfirmUnencryptedNativeFiles = consent });
 
+    [Fact]
+    public async Task WholeInstallationBackupsCaptureACategoryOnlyWhereTheProfileHasItAndLeaveOutEmptyProfiles()
+    {
+        // Installation 1 loses its sessions; a third installation has none of the selected data at all.
+        Directory.Delete(Path.Combine(_scope[1].Profiles[0].ProfileDirectory, "Sessions"), true); File.Delete(Path.Combine(_scope[1].Profiles[0].ProfileDirectory, "Last Tabs"));
+        var emptyData = Path.Combine(_root, "browser2"); var emptyProfile = Path.Combine(emptyData, "Default"); Directory.CreateDirectory(emptyProfile);
+        var scope = new[]
+        {
+            new BraveBackupSelection(_scope[0].Installation, _scope[0].Profiles) { SkipMissingCategories = true },
+            new BraveBackupSelection(_scope[1].Installation, _scope[1].Profiles) { SkipMissingCategories = true },
+            new BraveBackupSelection(new BraveAppInfo(BraveAppChannel.Beta, "fixture", Path.Combine(_root, "brave"), emptyData),
+                [new BraveProfileInfo("Empty", emptyProfile, Path.Combine(emptyProfile, "Bookmarks"))]) { SkipMissingCategories = true }
+        };
+        await BraveArchiveBackup.CreateAsync(scope, ["bookmarks", "sessions"], Target, "fixture", "fast", scope.Select(i => i.Installation.UserDataDirectory).ToArray(), "fixture",
+            _ => Task.FromResult(true), null, default, new ExtensionBackupOptions { ObserveBrowserState = () => ProcessPresence.Stopped }, new SessionBackupOptions());
+
+        var installations = BraveArchiveInspection.Read(Target, "fixture").Manifest!.Installations;
+        Assert.Equal(2, installations.Length);                                                                                   // the installation with nothing is left out
+        Assert.Equal(["bookmarks", "sessions"], installations[0].Profiles.Single().Categories.Select(c => c.Id).Order());
+        Assert.Equal(["bookmarks"], installations[1].Profiles.Single().Categories.Select(c => c.Id));
+    }
+
     [Theory]
     [InlineData(false, false, "none")]
     [InlineData(false, false, "fast")]

@@ -434,6 +434,7 @@ public partial class ShellViewModel : ViewModelBase, IDisposable, IBackupHost
     {
         if (args.PropertyName == nameof(ProfileSelectionViewModel.IsSelected))
         {
+            (sender as ProfileSelectionViewModel)?.Installation.NotifyBackupSelectionChanged();
             Backup.NotifyProfileSelectionChanged(); OnPropertyChanged(nameof(ActiveVersionText));
         }
     }

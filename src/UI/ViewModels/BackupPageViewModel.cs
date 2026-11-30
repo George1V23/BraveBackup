@@ -60,8 +60,11 @@ public sealed partial class BackupPageViewModel : ViewModelBase, IDisposable
 
     /// <summary>Gets an explicit explanation of the selection scope.</summary>
     public string ScopeDescription => _host.IsAllInstallationsScope
-        ? "Choose profiles from any installation below."
+        ? "Choose whole installations below; every profile of a selected installation is backed up."
         : "Choose profiles from the active installation.";
+    /// <summary>Heading and select-all label follow the scope: installations as a whole on the all-installations page, profiles otherwise.</summary>
+    public string SelectStepTitle => IsBulkMode ? "1   Select installations" : "1   Select profiles";
+    public string SelectAllLabel => IsBulkMode ? "Select all installations" : "Select all profiles";
 
     /// <summary>Gets or sets the combined checkbox for all profiles currently in scope.</summary>
     public bool? AllProfilesSelected
@@ -108,7 +111,7 @@ public sealed partial class BackupPageViewModel : ViewModelBase, IDisposable
         {
             Options.ApplyAvailability(BackupInstallations.SelectMany(item => item.Profiles).Where(profile => profile.IsSelected)
                 .Select(profile => (profile.DisplayName, BraveProfileCategoryAvailability.Detect(profile.ProfileInfo.ProfileDirectory, profile.ProfileInfo.BookmarksPath)))
-                .ToArray());
+                .ToArray(), anyProfileSuffices: IsBulkMode);
         }
         finally { _updatingCategoryAvailability = false; }
     }
@@ -158,6 +161,7 @@ public sealed partial class BackupPageViewModel : ViewModelBase, IDisposable
         BackupInstallations.Clear();
         if (_host.IsAllInstallationsScope) foreach (var item in _host.Installations) BackupInstallations.Add(item);
         else if (_host.ActiveInstallation != null) BackupInstallations.Add(_host.ActiveInstallation);
+        foreach (var item in _host.Installations) item.IsWholeSelection = _host.IsAllInstallationsScope;
         if (!previousScope.SequenceEqual(BackupInstallations)) Options.SelectedPasswordSource = null;
         NotifyHostChanged();
         OnPropertyChanged(nameof(HasBackupScope)); OnPropertyChanged(nameof(HasBackupProfiles));
@@ -168,7 +172,7 @@ public sealed partial class BackupPageViewModel : ViewModelBase, IDisposable
     /// <summary>Called by the shell when discovery, other work or the scope flag changed state this page shows.</summary>
     public void NotifyHostChanged()
     {
-        OnPropertyChanged(nameof(IsRefreshing)); OnPropertyChanged(nameof(DiscoveryMessage)); OnPropertyChanged(nameof(IsBulkMode));
+        OnPropertyChanged(nameof(IsRefreshing)); OnPropertyChanged(nameof(DiscoveryMessage)); OnPropertyChanged(nameof(IsBulkMode)); OnPropertyChanged(nameof(SelectStepTitle)); OnPropertyChanged(nameof(SelectAllLabel)); OnPropertyChanged(nameof(ScopeDescription));
         OnPropertyChanged(nameof(ActiveDataDirectory)); OnPropertyChanged(nameof(IsWorkspaceEnabled));
         NotifyBackupValidation();
     }
@@ -318,7 +322,7 @@ public sealed partial class BackupPageViewModel : ViewModelBase, IDisposable
     {
         if (!CanCreateBackup()) return;
         var selections = BackupInstallations.Select(item => new BraveBackupSelection(item.AppInfo,
-                item.Profiles.Where(profile => profile.IsSelected).Select(profile => profile.ProfileInfo).ToArray()))
+                item.Profiles.Where(profile => profile.IsSelected).Select(profile => profile.ProfileInfo).ToArray()) { SkipMissingCategories = IsBulkMode })
             .Where(item => item.Profiles.Count > 0).ToArray();
         var categories = Options.Categories.Where(item => item.IsSelected).Select(item => item.Id).ToArray();
         var includeNativeSessions = Options.IncludeNativeSessionFiles;

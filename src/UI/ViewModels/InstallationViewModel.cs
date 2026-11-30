@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.ObjectModel;
 using System.Globalization;
@@ -85,6 +86,20 @@ public partial class InstallationViewModel : ViewModelBase, IDisposable
 
     /// <summary>Gets or sets whether this installation drives the main workspace.</summary>
     [ObservableProperty] private bool _isActive;
+
+    /// <summary>True on the all-installations Backup page: installations are selected as a whole and individual profiles are not.</summary>
+    [ObservableProperty] private bool _isWholeSelection;
+
+    /// <summary>
+    /// Whole-installation selection for the all-installations Backup page: true when every profile is selected; setting it selects or clears them all.
+    /// </summary>
+    public bool IsBackupSelected
+    {
+        get => Profiles.Count > 0 && Profiles.All(profile => profile.IsSelected);
+        set { foreach (var profile in Profiles) profile.IsSelected = value; OnPropertyChanged(); }
+    }
+    /// <summary>Raised by the shell when a profile's selection changed so the whole-installation checkbox follows.</summary>
+    public void NotifyBackupSelectionChanged() => OnPropertyChanged(nameof(IsBackupSelected));
 
     /// <summary>Gets or sets whether the sidebar reveals installation details/profiles.</summary>
     [ObservableProperty] private bool _isExpanded;
