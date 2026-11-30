@@ -62,7 +62,12 @@ public partial class RestoreCategoryChoice : ViewModelBase
     }
     public RestoreCategoryChoice(ArchiveCategory category, Action? changed = null)
     {
-        Id = category.Id; Name = category.Id + " (v" + category.Version + ")"; _changed = changed;
+        Id = category.Id; _changed = changed;
+        Name = category.Id switch
+        {
+            "bookmarks" => "Bookmarks", "settings" => "Settings", "extensions" => "Extensions", "sessions" => "Sessions",
+            "tabmanagerplus" => "Tab Manager Plus", "passwords" => "Passwords", _ => category.Id + " (v" + category.Version + ")"
+        };
         (IsSupported, SupportReason) = Evaluate(category);
     }
     /// <summary>How the backup stores passwords and what that means for restoring; never includes credential values.</summary>

@@ -4,28 +4,6 @@
              xmlns:views="using:BraveBackup.UI.Views"
              x:Class="BraveBackup.UI.Views.RestoreSidePanel" x:DataType="vm:RestorePreviewViewModel">
     <StackPanel Spacing="14">
-        <!-- After an app restart: roll back an earlier restore from its saved record (Linux). -->
-        <Panel IsVisible="{Binding RestartRollback.IsSupported}">
-        <Border Classes="card" DataContext="{Binding RestartRollback}" x:DataType="vm:RestartRollbackViewModel">
-            <StackPanel Spacing="8">
-                <TextBlock Text="Roll back a previous restore" Classes="section" />
-                <TextBlock Text="Use this if the app was closed during or after a restore. Choose its .restart.encrypted file (kept beside the safety backup) and enter that safety password. No backup file is needed." TextWrapping="Wrap" Classes="muted" FontSize="12" />
-                <Grid ColumnDefinitions="*,Auto">
-                    <TextBox Text="{Binding RecordPath}" PlaceholderText="Saved restart record" />
-                    <Button Grid.Column="1" Content="Browse…" Command="{Binding BrowseCommand}" Margin="8,0,0,0" />
-                </Grid>
-                <TextBox Text="{Binding Password}" PasswordChar="●" PlaceholderText="Safety-backup password" />
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Button Content="Review" Command="{Binding ReviewCommand}" />
-                    <Button Content="Roll back" Command="{Binding ConfirmCommand}" IsVisible="{Binding HasReview}" />
-                    <Button Content="Clear" Command="{Binding CancelCommand}" />
-                </StackPanel>
-                <ProgressBar IsVisible="{Binding IsBusy}" IsIndeterminate="True" />
-                <SelectableTextBlock Text="{Binding ReviewText}" TextWrapping="Wrap" IsVisible="{Binding ReviewText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                <TextBlock Text="{Binding Status}" TextWrapping="Wrap" IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-            </StackPanel>
-        </Border>
-        </Panel>
         <!-- Before the restore starts: what will be replaced, the browser check and the one action. -->
         <Border Classes="card" IsVisible="{Binding !Execution.IsOperationOpen}">
             <StackPanel Spacing="10">
@@ -60,6 +38,28 @@
         </Border>
         <!-- From the first write on: checklist, progress, pause/rollback/resume and the report replace the summary. -->
         <views:RestoreExecutionView DataContext="{Binding Execution}" />
+        <!-- After an app restart: roll back an earlier restore from its saved record (Linux). -->
+        <Panel IsVisible="{Binding RestartRollback.IsSupported}">
+        <Border Classes="card" DataContext="{Binding RestartRollback}" x:DataType="vm:RestartRollbackViewModel">
+            <StackPanel Spacing="8">
+                <TextBlock Text="Roll back a previous restore" Classes="section" />
+                <TextBlock Text="Use this if the app was closed during or after a restore. Choose its .restart.encrypted file (kept beside the safety backup) and enter that safety password. No backup file is needed." TextWrapping="Wrap" Classes="muted" FontSize="12" />
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBox Text="{Binding RecordPath}" PlaceholderText="Saved restart record" />
+                    <Button Grid.Column="1" Content="Browse…" Command="{Binding BrowseCommand}" Margin="8,0,0,0" />
+                </Grid>
+                <TextBox Text="{Binding Password}" PasswordChar="●" PlaceholderText="Safety-backup password" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Content="Review" Command="{Binding ReviewCommand}" />
+                    <Button Content="Roll back saved restore" Command="{Binding ConfirmCommand}" IsVisible="{Binding HasReview}" />
+                    <Button Content="Clear" Command="{Binding CancelCommand}" />
+                </StackPanel>
+                <ProgressBar IsVisible="{Binding IsBusy}" IsIndeterminate="True" />
+                <SelectableTextBlock Text="{Binding ReviewText}" TextWrapping="Wrap" IsVisible="{Binding ReviewText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                <TextBlock Text="{Binding Status}" TextWrapping="Wrap" IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            </StackPanel>
+        </Border>
+        </Panel>
         <Border Classes="card">
             <StackPanel Spacing="8">
                 <TextBlock Text="About the backup" Classes="section" />
