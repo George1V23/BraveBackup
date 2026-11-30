@@ -8,6 +8,7 @@ using BraveBackup.Core.Restore;
 using BraveBackup.Platform.Files;
 using BraveBackup.Platform.Processes;
 using BraveBackup.Platform.Recovery;
+using BraveBackup.Platform.Recovery.Linux;
 
 namespace BraveBackup.Backup.Restore;
 
@@ -37,6 +38,8 @@ public sealed class BraveProfileRestoreSession : IDisposable
     public string JournalPath { get; }
     /// <summary>For every mutation, the index of the (item, category) step it belongs to; a step is one checklist row.</summary>
     public IReadOnlyList<int> MutationSteps { get; }
+    /// <summary>Full path of the authenticated restart record that allows rollback after an app restart; null when this restore cannot offer it (plain safety backup, folder targets or a non-Linux host).</summary>
+    public string? RestartRecordPath { get; private init; }
     /// <summary>Plain-language lines about what the plan skips (for example extensions that are not installed in the destination).</summary>
     public IReadOnlyList<string> Notes { get; }
 
@@ -105,15 +108,21 @@ public sealed class BraveProfileRestoreSession : IDisposable
             {
                 var ids = writes.Select(_ => Guid.NewGuid()).ToArray();
                 var folders = writes.Where(w => w.Folder).Select(w => (Path.GetFullPath(w.Directory), w.Name)).ToHashSet();
-                store = new RestoreTransactionStore(context, artifacts,
-                    writes.Select((w, index) => (ids[index], (Path.GetFullPath(w.Directory), w.Name))).ToDictionary(pair => pair.Item1, pair => pair.Item2),
-                    (directory, name, cancel) => folders.Contains((Path.GetFullPath(directory), name)) ? new DirectoryRestoreTarget(directory, name, cancel) : RecoveryPlatform.OpenTarget(directory, name, cancel),
-                    token);
+                var map = writes.Select((w, index) => (ids[index], (Path.GetFullPath(w.Directory), w.Name))).ToDictionary(pair => pair.Item1, pair => pair.Item2);
+                Func<string, string, CancellationToken, IRestoreTargetState> open = (directory, name, cancel) =>
+                    folders.Contains((Path.GetFullPath(directory), name)) ? new DirectoryRestoreTarget(directory, name, cancel) : RecoveryPlatform.OpenTarget(directory, name, cancel);
+                // Restart rollback needs an authenticated (encrypted) safety backup and file targets that can describe their directory chain.
+                if (safetyPassword is not null && artifacts is RestoreArtifactLease lease && folders.Count == 0)
+                {
+                    var owners = writes.Select((w, index) => (ids[index], (Path.GetFullPath(steps[w.Step].Item.Installation.UserDataDirectory), Path.TrimEndingDirectorySeparator(Path.GetFullPath(w.Directory))))).ToDictionary(pair => pair.Item1, pair => pair.Item2);
+                    store = new RestartRestoreStore(context, lease, map, owners, open, token);
+                }
+                else store = new RestoreTransactionStore(context, artifacts, map, open, token);
                 var mutations = writes.Select((w, index) => new RestoreMutation(ids[index],
                     manifest.Installations.First(i => i.Profiles.Any(p => p.Id == steps[w.Step].Item.SourceProfileId)).Id, steps[w.Step].Item.SourceProfileId,
                     w.Category, w.Image)).ToArray();
                 var transaction = safetyPassword is null ? RestoreTransaction.Unprotected(mutations, store) : new RestoreTransaction(mutations, store, safetyPassword);
-                return new(transaction, store, (IDisposable)artifacts, scope, writes.Select(w => w.Step).ToArray(), notes);
+                return new(transaction, store, (IDisposable)artifacts, scope, writes.Select(w => w.Step).ToArray(), notes) { RestartRecordPath = store is RestartRestoreStore ? scope.RestartRecordPath : null };
             }
             catch { store?.Dispose(); (artifacts as IDisposable)?.Dispose(); throw; }
         }

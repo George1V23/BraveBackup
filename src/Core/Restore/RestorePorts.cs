@@ -28,6 +28,8 @@ public interface IRestoreSourceVerifier
     void Verify(CancellationToken token = default);
     /// <summary>Cheaper routine verification; it may rely on length and modified time instead of hashing the source.</summary>
     void VerifyQuick(CancellationToken token = default);
+    /// <summary>Rollback prerequisites only (targets and browser state); the source archive may be gone.</summary>
+    void VerifyRecovery(CancellationToken token = default);
 }
 
 /// <summary>Frozen, operation-scoped recovery artifact paths and the bounded I/O that platform artifact owners delegate to.</summary>

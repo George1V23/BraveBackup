@@ -2,6 +2,7 @@ using BraveBackup.Platform;
 using BraveBackup.Core.Restore;
 using BraveBackup.Platform.Host;
 using BraveBackup.Platform.Recovery;
+using BraveBackup.Platform.Recovery.Linux;
 
 namespace BraveBackup.Backup.Restore;
 
@@ -12,11 +13,13 @@ namespace BraveBackup.Backup.Restore;
 /// overwritten. The host must authenticate the archive, obtain final approval and keep the artifacts alive. Routine context checks are quick
 /// (source length/time); the source is fully re-hashed at construction and before each write. Windows support is not natively validated.
 /// </remarks>
-public sealed class RestoreTransactionStore : IRestoreTransactionStore, IDisposable
+public class RestoreTransactionStore : IRestoreTransactionStore, IDisposable
 {
     private readonly IRestoreSourceVerifier _context;
     private readonly IRestoreArtifacts _artifacts;
     private readonly Dictionary<Guid, IRestoreTargetState> _targets = [];
+    /// <summary>The retained targets by mutation, for subclasses that describe them to the restart record.</summary>
+    protected IReadOnlyDictionary<Guid, IRestoreTargetState> Targets => _targets;
     private bool _disposed;
 
     /// <summary>Creates a store for the host OS. <paramref name="artifacts"/> must come from the same platform.</summary>
@@ -56,14 +59,24 @@ public sealed class RestoreTransactionStore : IRestoreTransactionStore, IDisposa
 
     /// <summary>Quick check of frozen source (length/time), paths, browser state and artifact ownership; writes re-verify the source fully.</summary>
     public void VerifyContext(CancellationToken token) { ObjectDisposedException.ThrowIf(_disposed, this); _context.VerifyQuick(token); _artifacts.Verify(); }
-    /// <summary>Returns the verified current target image; any unexpected change throws instead of being adopted.</summary>
+    /// <summary>Rollback prerequisites: artifacts and browser/target state, without requiring the source archive to still exist.</summary>
+    public void VerifyRecoveryContext(CancellationToken token) { ObjectDisposedException.ThrowIf(_disposed, this); _context.VerifyRecovery(token); _artifacts.Verify(); }
     public RestoreFileImage ReadTarget(Guid mutationId, CancellationToken token) => Target(mutationId).ReadCurrent(token);
-    /// <summary>Replaces, creates or deletes the target only from its retained expected state.</summary>
     public void WriteTargetAtomic(Guid mutationId, RestoreFileImage image)
     {
         var target = Target(mutationId);
         _context.Verify(); // full source hash immediately before every write; routine checks are quick
-        target.Publish(image);
+        // Linux file targets publish under the directory lock and re-run this check at the last moment before the rename.
+        if (target is ILinuxRestoreTarget guarded) guarded.Publish(image, () => { _context.Verify(); _artifacts.Verify(); });
+        else target.Publish(image);
+    }
+    /// <summary>Publishes a rollback image with the recovery checks, so rollback still works after the source archive was moved or deleted.</summary>
+    public void WriteRecoveryTargetAtomic(Guid mutationId, RestoreFileImage image)
+    {
+        var target = Target(mutationId);
+        _context.VerifyRecovery();
+        if (target is ILinuxRestoreTarget guarded) guarded.Publish(image, () => { _context.VerifyRecovery(); _artifacts.Verify(); });
+        else target.Publish(image);
     }
     public void SaveSafety(ReadOnlyMemory<byte> encryptedBytes) => _artifacts.SaveSafety(encryptedBytes);
     public byte[] ReadSafety() => _artifacts.ReadSafety();
