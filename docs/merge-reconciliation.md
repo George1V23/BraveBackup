@@ -103,7 +103,7 @@ Local-store and Linux password restore (`src/Backup/Categories/*`), the Windows 
 | Docs | Add/add files kept under both names: `restore-settings-engine.md`, `restore-extensions-store-install.md`, `restore-sessions-export.md` are ours; `restore-settings.md`, `restore-extensions.md`, `restore-sessions.md` are `main`'s. |
 | Safety backup | Automatic plain backup stays the default (user decision, 2026-11-23); the encrypted choice and restart rollback use `main`'s path. |
 
-**Not yet integrated (the remaining work)**
+**Status at merge time (superseded by the Port progress table below)**
 
 1. **Codex's Restore tab is parked, not deleted.** `src/UI/ViewModels/Pending/` holds its view models and
    the `*.main.*` copies of the conflicting UI files; `tests/Backup.Tests/Pending/` holds the five test files that drive
@@ -124,4 +124,4 @@ Local-store and Linux password restore (`src/Backup/Categories/*`), the Windows 
 | 2. "Roll back a previous restore" in the Restore tab (`RestartRollbackViewModel`, `BraveRestartRollback`) | done; review writes nothing, confirm re-verifies |
 | 3. Direct Sessions, Tab Manager Plus, Passwords and extension Local-store restore in the Restore tab, replacing the exports there (user decision 2026-12) | done: Recheck verifies each category against the real destination (same Brave product and version required), selections travel through `BraveRestoreSelections` to the guarded engine; passwords need the encrypted safety backup and the temporary-login check; the export buttons left the Restore tab (the Export pages keep them) |
 | 4. One engine for bookmark merge and extension restore | pending |
-| 5. Re-enable the five parked test files; delete `Pending/` | pending |
+| 5. Parked Codex restore-tab files and tests | done: `Pending/` deleted (all of it is superseded by the ported flow and remains in history at `6441252`). The five Codex tests drove its old view-model API; the Sessions flow was rewritten against ours as `DirectSessionRestoreTests` (Recheck gating, restore, rollback, refusal after review). The same end-to-end tests for Tab Manager Plus and extension Local stores are still to be written (their fixtures are in the history of `tests/Core.Tests/TabManagerPlusRestoreIntegrationTests.cs` and `ExtensionRestoreAssessmentTests.cs`) |
