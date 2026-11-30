@@ -1,6 +1,6 @@
 # Merge reconciliation: `main` (Codex) into `Claude_BraveBackup`
 
-Status: proposal for review. Nothing has been merged yet. Safety tag: `pre-main-merge`
+Status: **complete** (merged and ported 2026-11-30 to 2026-12; work continues on `main`). The sections below keep the plan as it was proposed; "Outcome" and "Port progress" record what was done. Safety tag: `pre-main-merge`
 (commit `749e036`, pushed). Common ancestor `cdf2554`; `origin/main` is `6441252`
 (26 commits, 108 files). `Claude_BraveBackup` has 53 commits, 451 files.
 
@@ -57,12 +57,11 @@ old flat paths and must be moved into the folder layout by hand (see "Placement"
 
 Namespaces follow the folders, as in the existing layout; `Architecture.Tests` must stay green.
 
-## Open decision: automatic safety backup without a password
+## Decision: automatic safety backup without a password (resolved)
 
 `main` authenticates its restart records and rollback with the safety password. Our automatic safety
 backup has none. Until a design exists, restart rollback applies to encrypted safety backups only and
-the plain mode keeps in-app rollback. A proposal to cover the plain mode (an app-local key kept in the
-user's data folder, bound to the record) will be written separately and not implemented in this merge.
+the plain mode keeps in-app rollback. The automatic passwordless backup stays the default (user decision); the passwords restore requires the encrypted safety backup. An app-local key for the plain mode was considered and not adopted.
 
 ## Execution order
 
@@ -103,18 +102,8 @@ Local-store and Linux password restore (`src/Backup/Categories/*`), the Windows 
 | Docs | Add/add files kept under both names: `restore-settings-engine.md`, `restore-extensions-store-install.md`, `restore-sessions-export.md` are ours; `restore-settings.md`, `restore-extensions.md`, `restore-sessions.md` are `main`'s. |
 | Safety backup | Automatic plain backup stays the default (user decision, 2026-11-23); the encrypted choice and restart rollback use `main`'s path. |
 
-**Status at merge time (superseded by the Port progress table below)**
-
-1. **Codex's Restore tab is parked, not deleted.** `src/UI/ViewModels/Pending/` holds its view models and
-   the `*.main.*` copies of the conflicting UI files; `tests/Backup.Tests/Pending/` holds the five test files that drive
-   it. Both are excluded from the build (`Compile Remove`). The Restore tab in use is still ours. Because of this,
-   restart rollback, direct Sessions / Tab Manager Plus / Passwords restore and the extension Local-store restore exist in the
-   engine and are tested at engine level, but the UI does not offer them yet.
-2. **One session.** `LinuxRestoreSession` (`main`) and `BraveProfileRestoreSession` (ours) both exist. The Application
-   `RestoreOperation`, bookmark merge and extension reinstall still use ours. Next step: move `RestoreOperation` onto
-   `LinuxRestoreSession`, port the multi-step mutations and the `bookmarks-merge` category, then remove ours.
-3. **Plain safety backups have no restart rollback** (see the open decision above).
-4. Gating of tabs while a restore runs (`main`'s `IsRestoreActive`) is covered for now by our `IsBusyForNavigation`.
+**Open points at merge time** (all resolved, see Port progress): the parked Codex Restore tab, the two restore sessions, and the missing restart rollback for
+plain safety backups. The last one stays by decision: restart rollback applies to encrypted safety backups only; the plain mode keeps in-app rollback.
 
 ## Port progress
 
@@ -133,3 +122,16 @@ every detected installation as a destination, preselects the one of the same typ
 matches, and shows a note when the type or the version differs. The user may restore into any installed Brave. Safety comes from what each category
 verifies in the destination itself: the session file format and a single unambiguous newest slot, the registered Tab Manager Plus 7.0.0 package and
 a valid Local store, a registered extension package that matches the backup, and the password store verified with the temporary login.
+
+## Final verification and what stays open (2026-12)
+
+Re-run on `main` after the last change: every test project passes (Core 137, Backup 877, Linux 116 + 4 skipped, Application 53, UI 214, Windows 26 + 10 skipped,
+Architecture 2) and the UI smoke runner reports 0 failures. Backup format versions are unchanged; archives with per-profile category subsets are documented in
+[archive-profile-categories.md](archive-profile-categories.md).
+
+Still open, by decision or because it cannot be checked here:
+
+- Windows restore is not validated natively (compiled and unit-tested only).
+- The direct restores have not been run against a real Brave profile; the Brave Origin product-string match is unverified with a real backup.
+- Sync Extension Settings are no longer restored from the Restore tab.
+- Plain safety backups have no restart rollback.

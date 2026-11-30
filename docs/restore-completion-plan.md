@@ -30,8 +30,8 @@ forward resume after restart remain pending.
 Added on `Claude_BraveBackup` and merged here (see [merge reconciliation](merge-reconciliation.md)): the Application layer,
 the global Backup/Export/Sync & Merge pages, native exports for Sessions, Passwords and Tab Manager Plus
 ([native exports](native-exports.md)), bookmark merge ([sync and merge](sync-merge.md)), and Web Store reinstall for extensions
-([store install](restore-extensions-store-install.md)). Restore destinations are limited to the active installation
-(approved change to control 6; see [restructure design](restructure-design.md)).
+([store install](restore-extensions-store-install.md)). Restore destinations: any detected installation can be chosen (decision 2026-12:
+Brave type and version are information, not a gate; the same type is preselected; see [merge reconciliation](merge-reconciliation.md)).
 The [fifteen reviewed decisions](restore-ui-review.md) define the required behavior.
 Each phase ends with working evidence, tests, documentation and a user review before
 starting the next phase. Existing backup/export functionality must remain operational.
