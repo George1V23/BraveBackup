@@ -1,0 +1,42 @@
+using BraveBackup.Backup.Discovery;
+using BraveBackup.Platform.Files;
+
+namespace BraveBackup.Backup.Compare;
+
+/// <summary>The level of a node in a compare tree.</summary>
+public enum CompareNodeKind { Installation, Profile, Component }
+
+/// <summary>How the two sides of a paired row relate.</summary>
+public enum CompareStatus
+{
+    /// <summary>Both sides hold identical content.</summary>
+    Same,
+    /// <summary>Both sides exist and their content differs.</summary>
+    Differs,
+    /// <summary>Only the left side has this node.</summary>
+    OnlyLeft,
+    /// <summary>Only the right side has this node.</summary>
+    OnlyRight,
+    /// <summary>Both sides exist but this component cannot be compared yet (no reviewed comparer).</summary>
+    Unknown
+}
+
+/// <summary>
+/// One node of a source's tree. <paramref name="Key"/> is the identity used to pair nodes of the two sides
+/// (profile name, component category id). A component's <paramref name="Digest"/> is the SHA-256 of its working copy, or null when it is not staged.
+/// </summary>
+public sealed record CompareNode(
+    CompareNodeKind Kind, string Key, string Name, string Summary, string? Digest, string? Category, IReadOnlyList<CompareNode> Children)
+{
+    /// <summary>The working copy of the component's main file, when one was made.</summary>
+    public StagedFile? Staged { get; init; }
+
+    /// <summary>The installation this node belongs to when the source is an installed Brave (needed to write back).</summary>
+    public BraveAppInfo? App { get; init; }
+
+    /// <summary>The profile this node belongs to when the source is an installed Brave (needed to write back).</summary>
+    public BraveProfileInfo? Profile { get; init; }
+
+    /// <summary>The real file behind the component, for the Apply-time check that it still matches <see cref="Staged"/>.</summary>
+    public string? LivePath { get; init; }
+}
