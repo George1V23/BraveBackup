@@ -62,7 +62,7 @@ public sealed class InstalledBraveSource : ICompareSource
             if (id == "bookmarks") node = StageBookmarks(node, profile);
             children.Add(node);
         }
-        return new CompareNode(CompareNodeKind.Profile, profile.ProfileName, profile.ProfileName, profile.ProfileDirectory, null, null, children)
+        return new CompareNode(CompareNodeKind.Profile, profile.ProfileName, profile.ProfileName, System.IO.Path.GetFileName(profile.ProfileDirectory), null, null, children)
         { App = app, Profile = profile };
     }
 

@@ -286,6 +286,22 @@ return AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont()
                 Check(Directory.GetFiles(Path.Combine(root, "output"), "*.safety.encrypted").Length == 1, "encrypted safety backup is retained");
                 Click(window, "Done"); await Task.Delay(100);
                 Check(execution.Phase == RestorePhase.Idle && restore.Safety.Password.Length == 0, "Done clears the operation and safety secrets");
+                // Sync & Merge window: two synthetic installations side by side, rendered for review.
+                var otherProfile = Path.Combine(root, "data2", "Default"); Directory.CreateDirectory(otherProfile);
+                File.WriteAllText(Path.Combine(otherProfile, "Bookmarks"), File.ReadAllText(Path.Combine(fixtures, "Bookmarks.sample.json")) + " ");
+                File.WriteAllText(Path.Combine(otherProfile, "Preferences"), "{}");
+                var otherApp = new BraveAppInfo(BraveAppChannel.Beta, "1.103.1", "synthetic", Path.Combine(root, "data2"));
+                var compare = new SyncMergeWindow([app, otherApp]); compare.Width = 1000; compare.Height = 460; compare.Show();
+                var compareModel = (CompareWindowViewModel)compare.DataContext!;
+                compareModel.LeftChoice = compareModel.RootChoices[0];
+                compareModel.RightChoice = compareModel.RootChoices.First(c => c.Label.Contains("Beta") && c.Label.Contains("all profiles"));
+                await Task.Delay(1500);
+                Check(compareModel.Rows.Count >= 4, "Sync & Merge window lists aligned installation, profile and component rows");
+                Check(compareModel.Rows.Any(r => r.Status == BraveBackup.Backup.Compare.CompareStatus.Differs), "differing bookmarks are flagged");
+                var compareShot = Path.Combine(repo, "docs", "screenshots", "sync-merge-window.png");
+                using (var compareBitmap = new RenderTargetBitmap(new PixelSize((int)compare.Bounds.Width, (int)compare.Bounds.Height), new Vector(96, 96)))
+                { compareBitmap.Render(compare); compareBitmap.Save(compareShot, PngBitmapEncoderOptions.Default); }
+                compare.Close();
                 Console.WriteLine("SCREENSHOT " + screenshot);
                 desktop.Shutdown();
             }

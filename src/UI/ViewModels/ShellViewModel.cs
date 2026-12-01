@@ -342,7 +342,11 @@ public partial class ShellViewModel : ViewModelBase, IDisposable, IBackupHost
     [RelayCommand] public void ShowGlobalExport() { if (!IsBusyForNavigation) { IsBulkMode = false; GlobalExport.Load(Installations); GlobalPage = GlobalPage.Export; UpdateScope(); } }
 
     /// <summary>Sidebar action: Sync &amp; Merge (placeholder until F4).</summary>
-    [RelayCommand] public void ShowGlobalSyncMerge() { if (!IsBusyForNavigation) { IsBulkMode = false; SyncMerge.Load(Installations); GlobalPage = GlobalPage.SyncMerge; UpdateScope(); } }
+    /// <summary>Set by the main window: opens (or focuses) the Sync &amp; Merge window for the given installations.</summary>
+    public Action<IReadOnlyList<BraveAppInfo>>? OpenSyncMergeWindow { get; set; }
+
+    /// <summary>Opens the Sync &amp; Merge window; it works on private copies, so it does not need the shell to be idle.</summary>
+    [RelayCommand] public void ShowGlobalSyncMerge() => OpenSyncMergeWindow?.Invoke(Installations.Select(i => i.AppInfo).ToList());
 
     /// <summary>Releases owned avatars and clears secret form text; an in-flight scan cannot repopulate a closed shell.</summary>
     public void Dispose()
