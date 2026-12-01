@@ -1,0 +1,63 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:BraveBackup.UI.ViewModels"
+        x:Class="BraveBackup.UI.Views.SyncMergeWindow"
+        x:DataType="vm:CompareWindowViewModel"
+        Title="Sync &amp; Merge" Width="1100" Height="680" MinWidth="720" MinHeight="400"
+        WindowStartupLocation="CenterOwner">
+    <Window.Styles>
+        <Style Selector="ListBoxItem"><Setter Property="Padding" Value="0" /><Setter Property="MinHeight" Value="0" /></Style>
+        <Style Selector="Border.row"><Setter Property="Padding" Value="4,2" /></Style>
+        <Style Selector="Border.row.differs"><Setter Property="Background" Value="#33D9534F" /></Style>
+        <Style Selector="Border.row.onesided"><Setter Property="Background" Value="#335B8DEF" /></Style>
+        <Style Selector="Border.row.unknown"><Setter Property="Background" Value="#33E6A23C" /></Style>
+        <Style Selector="Border.row.same TextBlock"><Setter Property="Opacity" Value="0.6" /></Style>
+        <Style Selector="Button.chevron"><Setter Property="Padding" Value="0" /><Setter Property="Width" Value="18" /><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /></Style>
+        <Style Selector="Button.tool"><Setter Property="Padding" Value="10,4" /></Style>
+    </Window.Styles>
+    <DockPanel Margin="8">
+        <Border DockPanel.Dock="Bottom" BorderThickness="0,1,0,0" BorderBrush="#40808080" Padding="6,4">
+            <TextBlock Text="{Binding Status}" Opacity="0.8" />
+        </Border>
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="4" Margin="0,0,0,6">
+            <Button Classes="tool" Content="Swap" Command="{Binding SwapCommand}" />
+            <Border Width="10" />
+            <Button Classes="tool" Content="All" Command="{Binding ShowAllCommand}" />
+            <Button Classes="tool" Content="≠ Diffs" Command="{Binding ShowDiffsCommand}" />
+            <Button Classes="tool" Content="= Same" Command="{Binding ShowSameCommand}" />
+            <Border Width="10" />
+            <Button Classes="tool" Content="Expand" Command="{Binding ExpandAllCommand}" />
+            <Button Classes="tool" Content="Collapse" Command="{Binding CollapseAllCommand}" />
+            <Border Width="10" />
+            <Button Classes="tool" Content="Refresh" Command="{Binding RefreshCommand}" />
+        </StackPanel>
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,36,*" Margin="0,0,0,6">
+            <ComboBox ItemsSource="{Binding RootChoices}" SelectedItem="{Binding LeftChoice}" PlaceholderText="Choose a Brave installation or profile" HorizontalAlignment="Stretch" />
+            <TextBlock Grid.Column="1" Text="⇄" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="2" ItemsSource="{Binding RootChoices}" SelectedItem="{Binding RightChoice}" PlaceholderText="Choose a Brave installation or profile" HorizontalAlignment="Stretch" />
+        </Grid>
+        <ListBox x:Name="Grid" ItemsSource="{Binding Rows}" Padding="0">
+            <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:ComparisonRowViewModel">
+                    <Border Classes="row" Classes.differs="{Binding IsDiffers}" Classes.onesided="{Binding IsOneSided}" Classes.same="{Binding IsSame}" Classes.unknown="{Binding IsUnknown}">
+                        <Grid ColumnDefinitions="*,36,*">
+                            <StackPanel Orientation="Horizontal" Spacing="6" ClipToBounds="True">
+                                <Border Width="{Binding Indent}" />
+                                <Button Classes="chevron" Content="{Binding Chevron}" Click="OnChevronClick" />
+                                <TextBlock Text="{Binding LeftName}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding LeftSummary}" Opacity="0.6" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <TextBlock Grid.Column="1" Text="{Binding Glyph}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" ClipToBounds="True">
+                                <Border Width="{Binding Indent}" />
+                                <Border Width="18" />
+                                <TextBlock Text="{Binding RightName}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding RightSummary}" Opacity="0.6" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </DockPanel>
+</Window>

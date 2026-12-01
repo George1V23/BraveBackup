@@ -25,6 +25,7 @@ public partial class MainWindow : Window
         shell.ProfileExports.PickDestination = PickExportDestinationAsync;
         shell.GlobalExport.PickFolder = PickExportFolderAsync;
         shell.SyncMerge.PickBackupFile = PickRestoreSourceAsync;
+        shell.OpenSyncMergeWindow = OpenSyncMergeWindow;
         shell.Backup.ConfirmBackupOverwrite = ConfirmBackupOverwriteAsync;
         shell.Backup.ConfirmUnencryptedExtensionData = ConfirmUnencryptedExtensionDataAsync;
         shell.Backup.ConfirmUnencryptedNativeSessions = ConfirmUnencryptedNativeSessionsAsync;
@@ -105,6 +106,17 @@ public partial class MainWindow : Window
             FileTypeFilter = new[] { new FilePickerFileType("BraveBackup archive (*.bravebackup)") { Patterns = new[] { "*.bravebackup" } } }
         });
         return files.Count == 1 ? files[0].TryGetLocalPath() : null;
+    }
+
+    private SyncMergeWindow? _syncMergeWindow;
+
+    /// <summary>Opens the Sync &amp; Merge window, or brings the open one to the front.</summary>
+    private void OpenSyncMergeWindow(System.Collections.Generic.IReadOnlyList<BraveBackup.Backup.Discovery.BraveAppInfo> installations)
+    {
+        if (_syncMergeWindow is not null) { _syncMergeWindow.Activate(); return; }
+        _syncMergeWindow = new SyncMergeWindow(installations);
+        _syncMergeWindow.Closed += (_, _) => _syncMergeWindow = null;
+        _syncMergeWindow.Show(this);
     }
 
     /// <summary>Shows fresh standalone plaintext-save/replacement consent, closing without approval on cancellation.</summary>
