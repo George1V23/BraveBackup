@@ -16,8 +16,11 @@ internal sealed class Program
     /// </summary>
     /// <param name="args">Command line arguments passed to the application.</param>
     [STAThread]
-    public static void Main(string[] args) => BuildAvaloniaApp()
-        .StartWithClassicDesktopLifetime(args);
+    public static void Main(string[] args)
+    {
+        BraveBackup.Platform.Files.CompareWorkspace.CleanStale();
+        BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+    }
 
     /// <summary>
     /// Configures and builds the Avalonia application instance.
