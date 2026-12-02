@@ -344,6 +344,22 @@ return AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont()
                 Console.WriteLine("RIGHT: " + string.Join(", ", rRows.Select(r => r.IsSpacer ? "·" : r.Name)));
                 Check(lRows.IndexOf(leftProfile) == rRows.IndexOf(rightRoot), "a profile of an installation lines up with a profile root on the same row");
                 Check(rRows.Count(r => r.IsSpacer) <= lRows.IndexOf(leftProfile), "only the rows above it are padded, the profile is not pushed down past the installation tree");
+                // Beta on the left, Stable on the right: align the profiles, then a Bookmarks with the Bookmarks of another profile. The rest must not jump around.
+                compareModel.LeftChoice = compareModel.RootChoices.First(c => c.Label.Contains("Beta") && c.Label.Contains("all profiles"));
+                compareModel.RightChoice = compareModel.RootChoices.First(c => c.Label.Contains("Stable") && c.Label.Contains("all profiles"));
+                await Task.Delay(1500);
+                compareModel.LeftSelected = null; compareModel.RightSelected = null; compareModel.AlignCommand.Execute(null); await Task.Delay(200);
+                var bLeft = All(compareModel.LeftRoots).First(r => r.Name == "Default").Children.First(c => c.Name == "Bookmarks");
+                var bRight = All(compareModel.RightRoots).First(r => r.Name == "Profile 1").Children.First(c => c.Name == "Bookmarks");
+                compareModel.LeftSelected = bLeft; compareModel.RightSelected = bRight; await Task.Delay(100);
+                compareModel.AlignCommand.Execute(null); await Task.Delay(300);
+                var xl = VisibleRows(compareModel.LeftRoots); var xr = VisibleRows(compareModel.RightRoots);
+                Console.WriteLine("LEFT : " + string.Join(", ", xl.Select(r => r.IsSpacer ? "·" : r.Name)));
+                Console.WriteLine("RIGHT: " + string.Join(", ", xr.Select(r => r.IsSpacer ? "·" : r.Name)));
+                var anchorRow = xl.IndexOf(bLeft);
+                Check(anchorRow == xr.IndexOf(bRight), "the two chosen Bookmarks are on the same row");
+                Check(xl.Count > anchorRow + 1 && xl[anchorRow + 1].Name == "Settings", "the following Settings row stays right under its Bookmarks instead of jumping down");
+                Check(xl.FindIndex(r => r.Name == "Default") == xr.FindIndex(r => r.Name == "Default") && xl.FindIndex(r => r.Name == "Default") == 1, "rows above the chosen pair that were already aligned (installation, profile) stay aligned");
                 compare.Close();
                 Console.WriteLine("SCREENSHOT " + screenshot);
                 desktop.Shutdown();
