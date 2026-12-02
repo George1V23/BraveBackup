@@ -1,5 +1,8 @@
 using System.Collections.Generic;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.VisualTree;
+using System.Linq;
 using BraveBackup.Backup.Discovery;
 using BraveBackup.UI.ViewModels;
 
@@ -18,5 +21,24 @@ public partial class SyncMergeWindow : Window
         var model = new CompareWindowViewModel(installations);
         DataContext = model;
         Closed += (_, _) => model.Dispose();
+        Opened += (_, _) => SynchronizeScrolling(this.FindControl<TreeView>("LeftTree")!, this.FindControl<TreeView>("RightTree")!);
+    }
+
+    /// <summary>Keeps the vertical scroll position of the two trees equal, so aligned rows stay side by side while scrolling.</summary>
+    private static void SynchronizeScrolling(TreeView left, TreeView right)
+    {
+        var l = left.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
+        var r = right.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
+        if (l is null || r is null) return;
+        var busy = false;
+        void Follow(ScrollViewer from, ScrollViewer to)
+        {
+            if (busy || from.Offset.Y == to.Offset.Y) return;
+            busy = true;
+            to.Offset = new Vector(to.Offset.X, from.Offset.Y);
+            busy = false;
+        }
+        l.ScrollChanged += (_, _) => Follow(l, r);
+        r.ScrollChanged += (_, _) => Follow(r, l);
     }
 }

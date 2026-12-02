@@ -309,9 +309,19 @@ return AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont()
                 Check(compareModel.LeftSelected == leftBookmarks && compareModel.AlignCommand.CanExecute(null), "each side keeps its own selection and Align is enabled for the same category");
                 compareModel.AlignCommand.Execute(null); await Task.Delay(300);
                 Check(All(compareModel.RightRoots).Count(r => r.IsSpacer) > 0, "Align pads the shorter side with blank rows");
+                var leftDefault = All(compareModel.LeftRoots).First(r => r.Name == "Default"); var rightDefault = All(compareModel.RightRoots).First(r => r.Name == "Default");
+                leftDefault.IsExpanded = false; await Task.Delay(100);
+                Check(!rightDefault.IsExpanded, "while aligned, collapsing a node collapses its counterpart on the other side");
+                leftDefault.IsExpanded = true; await Task.Delay(100);
+                Check(rightDefault.IsExpanded && All(compareModel.RightRoots).Count(r => r.IsSpacer) > 0, "expanding it again expands the counterpart and keeps the rows aligned");
                 var compareShot = Path.Combine(repo, "docs", "screenshots", "sync-merge-window.png");
                 using (var compareBitmap = new RenderTargetBitmap(new PixelSize((int)compare.Bounds.Width, (int)compare.Bounds.Height), new Vector(96, 96)))
                 { compareBitmap.Render(compare); compareBitmap.Save(compareShot, PngBitmapEncoderOptions.Default); }
+                compare.FindControl<TreeView>("LeftTree")!.MaxHeight = 100; compare.FindControl<TreeView>("RightTree")!.MaxHeight = 100; await Task.Delay(400);
+                var scrollers = compare.GetVisualDescendants().OfType<ScrollViewer>().Where(v => v.Extent.Height > v.Viewport.Height).ToList();
+                Check(scrollers.Count == 2, "both trees scroll when the window is small");
+                scrollers[0].Offset = new Vector(0, 40); await Task.Delay(200);
+                Check(Math.Abs(scrollers[1].Offset.Y - scrollers[0].Offset.Y) < 1, "scrolling one tree scrolls the other");
                 compare.Close();
                 Console.WriteLine("SCREENSHOT " + screenshot);
                 desktop.Shutdown();
