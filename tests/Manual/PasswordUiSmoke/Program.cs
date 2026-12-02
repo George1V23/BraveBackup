@@ -307,13 +307,23 @@ return AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont()
                 Check(compareModel.RightSelected is null && compareModel.LeftSelected == leftBookmarks, "selecting on one side leaves the other side unselected");
                 compareModel.RightSelected = rightBookmarks; await Task.Delay(100);
                 Check(compareModel.LeftSelected == leftBookmarks && compareModel.AlignCommand.CanExecute(null), "each side keeps its own selection and Align is enabled for the same category");
+                static List<CompareTreeItem> VisibleRows(IEnumerable<CompareTreeItem> items) => items.SelectMany(i => new[] { i }.Concat(i.IsExpanded ? VisibleRows(i.Children) : [])).ToList();
+                // Without a selection Align lines up every counterpart pair.
+                compareModel.LeftSelected = null; compareModel.RightSelected = null;
                 compareModel.AlignCommand.Execute(null); await Task.Delay(300);
-                Check(All(compareModel.RightRoots).Count(r => r.IsSpacer) > 0, "Align pads the shorter side with blank rows");
+                var leftRows = VisibleRows(compareModel.LeftRoots); var rightRows = VisibleRows(compareModel.RightRoots);
+                var lDefault = leftRows.First(r => r.Name == "Default"); var rDefault = rightRows.First(r => r.Name == "Default");
+                var lMarks = lDefault.Children.First(c => c.Name == "Bookmarks"); var rMarks = rDefault.Children.First(c => c.Name == "Bookmarks");
+                Console.WriteLine("LEFT : " + string.Join(", ", leftRows.Select(r => r.IsSpacer ? "·" : r.Name)));
+                Console.WriteLine("RIGHT: " + string.Join(", ", rightRows.Select(r => r.IsSpacer ? "·" : r.Name)));
+                Check(leftRows.IndexOf(lDefault) == rightRows.IndexOf(rDefault) && leftRows.IndexOf(lMarks) == rightRows.IndexOf(rMarks) && leftRows.Count == rightRows.Count,
+                    "Align lines up every counterpart row and both sides end with equal length");
+                Check(rightRows.Any(r => r.IsSpacer) && leftRows.Any(r => r.IsSpacer), "blank rows were added on both sides where one side has extra rows");
                 var leftDefault = All(compareModel.LeftRoots).First(r => r.Name == "Default"); var rightDefault = All(compareModel.RightRoots).First(r => r.Name == "Default");
                 leftDefault.IsExpanded = false; await Task.Delay(100);
                 Check(!rightDefault.IsExpanded, "while aligned, collapsing a node collapses its counterpart on the other side");
                 leftDefault.IsExpanded = true; await Task.Delay(100);
-                Check(rightDefault.IsExpanded && All(compareModel.RightRoots).Count(r => r.IsSpacer) > 0, "expanding it again expands the counterpart and keeps the rows aligned");
+                Check(rightDefault.IsExpanded && VisibleRows(compareModel.LeftRoots).Count == VisibleRows(compareModel.RightRoots).Count, "expanding it again expands the counterpart and keeps the rows aligned");
                 var compareShot = Path.Combine(repo, "docs", "screenshots", "sync-merge-window.png");
                 using (var compareBitmap = new RenderTargetBitmap(new PixelSize((int)compare.Bounds.Width, (int)compare.Bounds.Height), new Vector(96, 96)))
                 { compareBitmap.Render(compare); compareBitmap.Save(compareShot, PngBitmapEncoderOptions.Default); }
