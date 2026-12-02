@@ -14,7 +14,7 @@ public sealed partial class CompareTreeItem : ObservableObject
     public CompareTreeItem(CompareNode? node, CompareStatus status, string path, ObservableCollection<CompareTreeItem> siblings,
         bool expanded, Action<CompareTreeItem>? expansionChanged)
     {
-        Node = node; Status = status; Path = path; Siblings = siblings; _isExpanded = expanded; _expansionChanged = expansionChanged;
+        Node = node; _status = status; Path = path; Siblings = siblings; _isExpanded = expanded; _expansionChanged = expansionChanged;
     }
 
     /// <summary>Creates a blank spacer row.</summary>
@@ -24,8 +24,10 @@ public sealed partial class CompareTreeItem : ObservableObject
     /// <summary>Gets the node behind the row; null for a spacer.</summary>
     public CompareNode? Node { get; }
 
-    /// <summary>Gets how this node relates to its counterpart on the other side.</summary>
-    public CompareStatus Status { get; }
+    /// <summary>Gets or sets how this node relates to its counterpart on the other side (changes when the user pairs two nodes by hand).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsDiffers), nameof(IsOneSided), nameof(IsSame), nameof(IsUnknown))]
+    private CompareStatus _status;
 
     /// <summary>Gets the identity of the row inside its tree, used to keep expansion across refreshes.</summary>
     public string Path { get; }
