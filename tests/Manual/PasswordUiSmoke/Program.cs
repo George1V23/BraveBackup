@@ -332,6 +332,18 @@ return AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont()
                 Check(scrollers.Count == 2, "both trees scroll when the window is small");
                 scrollers[0].Offset = new Vector(0, 40); await Task.Delay(200);
                 Check(Math.Abs(scrollers[1].Offset.Y - scrollers[0].Offset.Y) < 1, "scrolling one tree scrolls the other");
+                // An installation on the left against a single profile on the right: aligning a left profile with the right root must not push it past the whole left tree.
+                compareModel.LeftChoice = compareModel.RootChoices.First(c => c.Label.Contains("Stable") && c.Label.Contains("all profiles"));
+                compareModel.RightChoice = compareModel.RootChoices.First(c => c.Label.Contains("Beta /"));
+                await Task.Delay(1500);
+                var leftProfile = All(compareModel.LeftRoots).First(r => r.Name == "Profile 1"); var rightRoot = compareModel.RightRoots[0];
+                compareModel.LeftSelected = leftProfile; compareModel.RightSelected = rightRoot; await Task.Delay(100);
+                compareModel.AlignCommand.Execute(null); await Task.Delay(300);
+                var lRows = VisibleRows(compareModel.LeftRoots); var rRows = VisibleRows(compareModel.RightRoots);
+                Console.WriteLine("LEFT : " + string.Join(", ", lRows.Select(r => r.IsSpacer ? "·" : r.Name)));
+                Console.WriteLine("RIGHT: " + string.Join(", ", rRows.Select(r => r.IsSpacer ? "·" : r.Name)));
+                Check(lRows.IndexOf(leftProfile) == rRows.IndexOf(rightRoot), "a profile of an installation lines up with a profile root on the same row");
+                Check(rRows.Count(r => r.IsSpacer) <= lRows.IndexOf(leftProfile), "only the rows above it are padded, the profile is not pushed down past the installation tree");
                 compare.Close();
                 Console.WriteLine("SCREENSHOT " + screenshot);
                 desktop.Shutdown();

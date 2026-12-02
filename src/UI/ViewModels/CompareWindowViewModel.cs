@@ -150,6 +150,8 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
     /// <summary>
     /// Inserts blank rows so every pair of counterpart rows (same profile name, same component) sits on one line. If the user also selected two
     /// nodes of the same kind that are not counterparts, extra rows line those two up too (rows below them on the shorter side then shift).
+    /// If the roots are different kinds (an installation against a profile) nothing lines up until two nodes are selected; those two are then paired by
+    /// hand (including their children) and only the rows above the later one are padded, so the profile sits at the row of the one it is paired with.
     /// While aligned, expanding or collapsing a node on one side does the same to its counterpart and the blank rows are recomputed.
     /// Clear alignment (or choosing other roots) ends it.
     /// </summary>
@@ -159,7 +161,9 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
         _isAligned = true;
         _alignLeft = HasAnchorPair() ? LeftSelected : null; _alignRight = HasAnchorPair() ? RightSelected : null;
         Realign();
-        Status = "Aligned: " + _spacers.Count + " blank rows added.";
+        Status = !RootsPaired() && _alignLeft is null
+            ? "The two roots are different kinds of item: select a profile (or component) on each side and press Align."
+            : "Aligned: " + _spacers.Count + " blank rows added.";
     }
 
     private CompareTreeItem? _alignLeft;
@@ -171,6 +175,7 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
     {
         _isAligned = false; _alignLeft = _alignRight = null;
         RemoveSpacers();
+        ApplyPairs(NodeComparer.PairRoots(Left?.Root, Right?.Root));
     }
 
     private void RemoveSpacers()
@@ -179,16 +184,63 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
         _spacers.Clear();
     }
 
+    private bool RootsPaired() => Left?.Root is { } l && Right?.Root is { } r && l.Kind == r.Kind;
+
     private void Realign()
     {
         RemoveSpacers();
+        ApplyPairs(NodeComparer.PairRoots(Left?.Root, Right?.Root));
         if (!_isAligned) return;
-        AlignLists(LeftRoots, RightRoots);
-        if (_alignLeft is null || _alignRight is null) return;
-        var (li, ri) = (RowIndex(LeftRoots, _alignLeft), RowIndex(RightRoots, _alignRight));
+        var anchored = _alignLeft is not null && _alignRight is not null;
+        if (anchored) RePair(_alignLeft!, _alignRight!);
+        if (RootsPaired()) AlignLists(LeftRoots, RightRoots);
+        else if (anchored && _alignLeft!.IsExpanded && _alignRight!.IsExpanded) AlignLists(_alignLeft.Children, _alignRight.Children);
+        if (!anchored) return;
+        var (li, ri) = (RowIndex(LeftRoots, _alignLeft!), RowIndex(RightRoots, _alignRight!));
         if (li < 0 || ri < 0 || li == ri) return;
-        var (shorter, count) = li < ri ? (_alignLeft, ri - li) : (_alignRight, li - ri);
+        var (shorter, count) = li < ri ? (_alignLeft!, ri - li) : (_alignRight!, li - ri);
         Pad(shorter.Siblings, shorter, count);
+    }
+
+    /// <summary>Replaces the default pairing with <paramref name="pairs"/> and refreshes every row's status and tint.</summary>
+    private void ApplyPairs(IReadOnlyList<PairedNode> pairs)
+    {
+        _pairs = new(ReferenceEqualityComparer.Instance);
+        Register(pairs.SelectMany(FlattenPairs));
+        RefreshStatuses();
+    }
+
+    private void Register(IEnumerable<PairedNode> pairs)
+    {
+        foreach (var pair in pairs)
+        {
+            if (pair.Left is not null) _pairs[pair.Left] = pair;
+            if (pair.Right is not null) _pairs[pair.Right] = pair;
+        }
+    }
+
+    private void RefreshStatuses()
+    {
+        foreach (var item in _leftItems.Values.Concat(_rightItems.Values))
+            item.Status = item.Node is { } node && _pairs.TryGetValue(node, out var pair) ? pair.Status : CompareStatus.Unknown;
+    }
+
+    /// <summary>
+    /// Pairs two nodes by hand: each one's earlier partner (and that partner's subtree) becomes one-sided, and the two nodes and their subtrees are
+    /// compared with each other instead.
+    /// </summary>
+    private void RePair(CompareTreeItem left, CompareTreeItem right)
+    {
+        if (left.Node is not { } a || right.Node is not { } b) return;
+        foreach (var node in new[] { a, b })
+        {
+            if (!_pairs.TryGetValue(node, out var old)) continue;
+            var partner = ReferenceEquals(old.Left, node) ? old.Right : old.Left;
+            if (partner is null || ReferenceEquals(partner, a) || ReferenceEquals(partner, b)) continue;
+            Register(FlattenPairs(_leftItems.ContainsKey(partner) ? NodeComparer.Pair(partner, null) : NodeComparer.Pair(null, partner)));
+        }
+        Register(FlattenPairs(NodeComparer.Pair(a, b)));
+        RefreshStatuses();
     }
 
     /// <summary>
@@ -283,11 +335,7 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
         LeftRoots.Clear(); RightRoots.Clear();
         var pairs = NodeComparer.PairRoots(Left?.Root, Right?.Root);
         _pairs = new(ReferenceEqualityComparer.Instance);
-        foreach (var pair in pairs.SelectMany(FlattenPairs))
-        {
-            if (pair.Left is not null) _pairs[pair.Left] = pair;
-            if (pair.Right is not null) _pairs[pair.Right] = pair;
-        }
+        Register(pairs.SelectMany(FlattenPairs));
         if (Left?.Root is { } leftRoot) Build(leftRoot, "", LeftRoots, true);
         if (Right?.Root is { } rightRoot) Build(rightRoot, "", RightRoots, false);
         AlignCommand.NotifyCanExecuteChanged();
