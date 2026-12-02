@@ -89,9 +89,8 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
     [ObservableProperty] private bool _isLoading;
 
     /// <summary>Gets the explanation under the Align button: what is selected and whether it can be aligned.</summary>
-    public string AlignText => LeftSelected is null || RightSelected is null ? "Select a node on each side."
-        : !CanAlign() ? "These two cannot be aligned: they are not the same kind of item."
-        : LeftSelected.Name + "\n⇄ " + RightSelected.Name;
+    public string AlignText => HasAnchorPair() ? "Lines up every matching row, and also " + LeftSelected!.Name + " ⇄ " + RightSelected!.Name + "."
+        : "Lines up every matching row. Select two nodes of the same kind first to line those two up as well.";
 
     partial void OnLeftChoiceChanged(CompareRootChoice? value) { if (!_swapping) _ = LoadAsync(left: true, value); }
     partial void OnRightChoiceChanged(CompareRootChoice? value) { if (!_swapping) _ = LoadAsync(left: false, value); }
@@ -141,22 +140,26 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
         await LoadAsync(true, left); await LoadAsync(false, right);
     }
 
-    /// <summary>Whether the two selected nodes are the same kind and category and so can sit on one line.</summary>
-    private bool CanAlign() =>
+    /// <summary>Align needs both sides loaded; selecting two nodes first is optional (see <see cref="Align"/>).</summary>
+    private bool CanAlign() => LeftRoots.Count > 0 && RightRoots.Count > 0;
+
+    /// <summary>Whether the two selected nodes are the same kind and category, so the user may line them up even when they are not counterparts.</summary>
+    private bool HasAnchorPair() =>
         LeftSelected?.Node is { } l && RightSelected?.Node is { } r && l.Kind == r.Kind && l.Category == r.Category;
 
     /// <summary>
-    /// Inserts blank rows above the selected node of the shorter side so both selected nodes are on the same line, and keeps them aligned:
-    /// while aligned, expanding or collapsing a node on one side does the same to its counterpart on the other side and the blank rows are
-    /// recomputed. Clear alignment (or choosing other roots) ends it.
+    /// Inserts blank rows so every pair of counterpart rows (same profile name, same component) sits on one line. If the user also selected two
+    /// nodes of the same kind that are not counterparts, extra rows line those two up too (rows below them on the shorter side then shift).
+    /// While aligned, expanding or collapsing a node on one side does the same to its counterpart and the blank rows are recomputed.
+    /// Clear alignment (or choosing other roots) ends it.
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanAlign))]
     private void Align()
     {
         _isAligned = true;
-        _alignLeft = LeftSelected; _alignRight = RightSelected;
+        _alignLeft = HasAnchorPair() ? LeftSelected : null; _alignRight = HasAnchorPair() ? RightSelected : null;
         Realign();
-        if (_spacers.Count > 0 || _alignLeft is not null) Status = "Aligned: " + _alignLeft!.Name + " ⇄ " + _alignRight!.Name + ".";
+        Status = "Aligned: " + _spacers.Count + " blank rows added.";
     }
 
     private CompareTreeItem? _alignLeft;
@@ -179,17 +182,63 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
     private void Realign()
     {
         RemoveSpacers();
-        if (!_isAligned || _alignLeft is null || _alignRight is null) return;
+        if (!_isAligned) return;
+        AlignLists(LeftRoots, RightRoots);
+        if (_alignLeft is null || _alignRight is null) return;
         var (li, ri) = (RowIndex(LeftRoots, _alignLeft), RowIndex(RightRoots, _alignRight));
         if (li < 0 || ri < 0 || li == ri) return;
         var (shorter, count) = li < ri ? (_alignLeft, ri - li) : (_alignRight, li - ri);
-        var at = shorter.Siblings.IndexOf(shorter);
-        for (var i = 0; i < count; i++)
+        Pad(shorter.Siblings, shorter, count);
+    }
+
+    /// <summary>
+    /// Lines up two sibling lists: walks both in order, matches counterparts, and adds blank rows on the side that has fewer rows (including the rows of
+    /// expanded children) so each matched pair starts on the same line. Matched pairs that are both expanded are aligned recursively first.
+    /// </summary>
+    private void AlignLists(ObservableCollection<CompareTreeItem> left, ObservableCollection<CompareTreeItem> right)
+    {
+        var ls = left.ToArray(); var rs = right.ToArray();
+        var pads = new List<(ObservableCollection<CompareTreeItem> List, CompareTreeItem? Before, int Count)>();
+        CompareTreeItem? NextOf(CompareTreeItem[] items, int index) => index + 1 < items.Length ? items[index + 1] : null;
+        int i = 0, j = 0;
+        while (i < ls.Length || j < rs.Length)
         {
-            var spacer = CompareTreeItem.Spacer(shorter.Siblings);
-            shorter.Siblings.Insert(at, spacer);
+            if (i >= ls.Length) { pads.Add((left, null, Rows(rs[j]))); j++; continue; }
+            var counterpart = CounterpartOf(ls[i], true);
+            var k = counterpart is null ? -1 : Array.IndexOf(rs, counterpart);
+            if (k < j)
+            {
+                pads.Add((right, j < rs.Length ? rs[j] : null, Rows(ls[i]))); i++; continue;
+            }
+            for (var t = j; t < k; t++) pads.Add((left, ls[i], Rows(rs[t])));
+            j = k;
+            if (ls[i].IsExpanded && rs[j].IsExpanded) AlignLists(ls[i].Children, rs[j].Children);
+            int dl = Rows(ls[i]), dr = Rows(rs[j]);
+            if (dl > dr) pads.Add((right, NextOf(rs, j), dl - dr));
+            else if (dr > dl) pads.Add((left, NextOf(ls, i), dr - dl));
+            i++; j++;
+        }
+        foreach (var (list, before, count) in pads) Pad(list, before, count);
+    }
+
+    private void Pad(ObservableCollection<CompareTreeItem> list, CompareTreeItem? before, int count)
+    {
+        for (var n = 0; n < count; n++)
+        {
+            var spacer = CompareTreeItem.Spacer(list);
+            var at = before is null ? list.Count : list.IndexOf(before);
+            list.Insert(at < 0 ? list.Count : at, spacer);
             _spacers.Add(spacer);
         }
+    }
+
+    private static int Rows(CompareTreeItem item) => 1 + (item.IsExpanded ? item.Children.Sum(Rows) : 0);
+
+    private CompareTreeItem? CounterpartOf(CompareTreeItem item, bool itemIsLeft)
+    {
+        if (item.Node is not { } node || !_pairs.TryGetValue(node, out var pair)) return null;
+        var other = ReferenceEquals(pair.Left, node) ? pair.Right : pair.Left;
+        return other is not null && (itemIsLeft ? _rightItems : _leftItems).TryGetValue(other, out var found) ? found : null;
     }
 
     private void OnExpansionChanged(bool left, CompareTreeItem item)
@@ -200,12 +249,7 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
         _mirroring = true;
         try
         {
-            if (item.Node is { } node && _pairs.TryGetValue(node, out var pair))
-            {
-                var other = ReferenceEquals(pair.Left, node) ? pair.Right : pair.Left;
-                var otherItems = left ? _rightItems : _leftItems;
-                if (other is not null && otherItems.TryGetValue(other, out var counterpart)) counterpart.IsExpanded = item.IsExpanded;
-            }
+            if (CounterpartOf(item, left) is { } counterpart) counterpart.IsExpanded = item.IsExpanded;
             Realign();
         }
         finally { _mirroring = false; }
@@ -246,6 +290,7 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
         }
         if (Left?.Root is { } leftRoot) Build(leftRoot, "", LeftRoots, true);
         if (Right?.Root is { } rightRoot) Build(rightRoot, "", RightRoots, false);
+        AlignCommand.NotifyCanExecuteChanged();
         if (!statusKept) Status = Left is null || Right is null ? "Choose a root on each side." : Summarize(pairs);
     }
 
