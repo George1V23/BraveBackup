@@ -193,14 +193,73 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
         if (!_isAligned) return;
         var anchored = _alignLeft is not null && _alignRight is not null;
         if (anchored) RePair(_alignLeft!, _alignRight!);
-        if (RootsPaired()) AlignLists(LeftRoots, RightRoots);
-        else if (anchored && _alignLeft!.IsExpanded && _alignRight!.IsExpanded) AlignLists(_alignLeft.Children, _alignRight.Children);
-        if (!anchored) return;
-        var (li, ri) = (RowIndex(LeftRoots, _alignLeft!), RowIndex(RightRoots, _alignRight!));
-        if (li < 0 || ri < 0 || li == ri) return;
-        var (shorter, count) = li < ri ? (_alignLeft!, ri - li) : (_alignRight!, li - ri);
-        Pad(shorter.Siblings, shorter, count);
+        AlignRows(anchored ? _alignLeft : null, anchored ? _alignRight : null);
     }
+
+    /// <summary>
+    /// Lines up the visible rows of both trees like a diff: counterpart rows are matched, the largest set that keeps both sides in the same order is
+    /// lined up (the hand-paired anchor always is), and rows that cannot line up simply sit opposite blank rows. Pairs that would cross the anchor are
+    /// left unaligned rather than pushing rows around.
+    /// </summary>
+    private void AlignRows(CompareTreeItem? anchorLeft, CompareTreeItem? anchorRight)
+    {
+        var ls = VisibleRows(LeftRoots); var rs = VisibleRows(RightRoots);
+        var rightIndex = new Dictionary<CompareTreeItem, int>();
+        for (var j = 0; j < rs.Count; j++) rightIndex[rs[j]] = j;
+        var pairs = new List<(int I, int J)>();
+        for (var i = 0; i < ls.Count; i++)
+            if (CounterpartOf(ls[i], true) is { } partner && rightIndex.TryGetValue(partner, out var j)) pairs.Add((i, j));
+        var matched = new List<(int I, int J)>();
+        if (anchorLeft is not null && anchorRight is not null)
+        {
+            var ai = ls.IndexOf(anchorLeft); var aj = rs.IndexOf(anchorRight);
+            if (ai >= 0 && aj >= 0)
+            {
+                matched.AddRange(IncreasingPairs(pairs.Where(p => p.I < ai && p.J < aj).ToList()));
+                matched.Add((ai, aj));
+                matched.AddRange(IncreasingPairs(pairs.Where(p => p.I > ai && p.J > aj).ToList()));
+            }
+        }
+        else matched.AddRange(IncreasingPairs(pairs));
+        int pl = 0, pr = 0;
+        foreach (var (i, j) in matched.Append((ls.Count, rs.Count)))
+        {
+            // Rows only the left has go first (blank rows opposite them on the right), then rows only the right has (blanks on the left).
+            var (gl, gr) = (i - pl, j - pr);
+            if (gl > 0) Pad(rs, RightRoots, pr, gl);
+            if (gr > 0) Pad(ls, LeftRoots, i, gr);
+            (pl, pr) = (i + 1, j + 1);
+        }
+    }
+
+    /// <summary>Inserts <paramref name="count"/> blank rows before row <paramref name="at"/> (or at the end of the tree when it is past the last row).</summary>
+    private void Pad(List<CompareTreeItem> rows, ObservableCollection<CompareTreeItem> roots, int at, int count)
+    {
+        if (at < rows.Count) Pad(rows[at].Siblings, rows[at], count);
+        else Pad(roots, null, count);
+    }
+
+    /// <summary>The longest run of pairs that increases on both sides (so lining them up never crosses).</summary>
+    private static List<(int I, int J)> IncreasingPairs(List<(int I, int J)> pairs)
+    {
+        if (pairs.Count == 0) return pairs;
+        var best = new int[pairs.Count]; var previous = new int[pairs.Count];
+        var top = 0;
+        for (var k = 0; k < pairs.Count; k++)
+        {
+            best[k] = 1; previous[k] = -1;
+            for (var m = 0; m < k; m++)
+                if (pairs[m].J < pairs[k].J && best[m] + 1 > best[k]) { best[k] = best[m] + 1; previous[k] = m; }
+            if (best[k] > best[top]) top = k;
+        }
+        var result = new List<(int I, int J)>();
+        for (var k = top; k >= 0; k = previous[k]) result.Add(pairs[k]);
+        result.Reverse();
+        return result;
+    }
+
+    private static List<CompareTreeItem> VisibleRows(IEnumerable<CompareTreeItem> items) =>
+        items.SelectMany(i => new[] { i }.Concat(i.IsExpanded ? VisibleRows(i.Children) : [])).ToList();
 
     /// <summary>Replaces the default pairing with <paramref name="pairs"/> and refreshes every row's status and tint.</summary>
     private void ApplyPairs(IReadOnlyList<PairedNode> pairs)
@@ -243,36 +302,6 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
         RefreshStatuses();
     }
 
-    /// <summary>
-    /// Lines up two sibling lists: walks both in order, matches counterparts, and adds blank rows on the side that has fewer rows (including the rows of
-    /// expanded children) so each matched pair starts on the same line. Matched pairs that are both expanded are aligned recursively first.
-    /// </summary>
-    private void AlignLists(ObservableCollection<CompareTreeItem> left, ObservableCollection<CompareTreeItem> right)
-    {
-        var ls = left.ToArray(); var rs = right.ToArray();
-        var pads = new List<(ObservableCollection<CompareTreeItem> List, CompareTreeItem? Before, int Count)>();
-        CompareTreeItem? NextOf(CompareTreeItem[] items, int index) => index + 1 < items.Length ? items[index + 1] : null;
-        int i = 0, j = 0;
-        while (i < ls.Length || j < rs.Length)
-        {
-            if (i >= ls.Length) { pads.Add((left, null, Rows(rs[j]))); j++; continue; }
-            var counterpart = CounterpartOf(ls[i], true);
-            var k = counterpart is null ? -1 : Array.IndexOf(rs, counterpart);
-            if (k < j)
-            {
-                pads.Add((right, j < rs.Length ? rs[j] : null, Rows(ls[i]))); i++; continue;
-            }
-            for (var t = j; t < k; t++) pads.Add((left, ls[i], Rows(rs[t])));
-            j = k;
-            if (ls[i].IsExpanded && rs[j].IsExpanded) AlignLists(ls[i].Children, rs[j].Children);
-            int dl = Rows(ls[i]), dr = Rows(rs[j]);
-            if (dl > dr) pads.Add((right, NextOf(rs, j), dl - dr));
-            else if (dr > dl) pads.Add((left, NextOf(ls, i), dr - dl));
-            i++; j++;
-        }
-        foreach (var (list, before, count) in pads) Pad(list, before, count);
-    }
-
     private void Pad(ObservableCollection<CompareTreeItem> list, CompareTreeItem? before, int count)
     {
         for (var n = 0; n < count; n++)
@@ -283,8 +312,6 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
             _spacers.Add(spacer);
         }
     }
-
-    private static int Rows(CompareTreeItem item) => 1 + (item.IsExpanded ? item.Children.Sum(Rows) : 0);
 
     private CompareTreeItem? CounterpartOf(CompareTreeItem item, bool itemIsLeft)
     {
@@ -359,21 +386,6 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
         if (!shown) return;
         into.Add(item);
         (left ? _leftItems : _rightItems)[node] = item;
-    }
-
-    private static int RowIndex(IEnumerable<CompareTreeItem> roots, CompareTreeItem target)
-    {
-        var index = 0;
-        foreach (var root in roots) if (Find(root, target, ref index)) return index;
-        return -1;
-
-        static bool Find(CompareTreeItem item, CompareTreeItem target, ref int index)
-        {
-            if (item == target) return true;
-            index++;
-            if (item.IsExpanded) foreach (var child in item.Children) if (Find(child, target, ref index)) return true;
-            return false;
-        }
     }
 
     private static IEnumerable<CompareTreeItem> Flatten(CompareTreeItem item) => new[] { item }.Concat(item.Children.SelectMany(Flatten));
