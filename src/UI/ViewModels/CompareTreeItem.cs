@@ -1,0 +1,64 @@
+using System;
+using System.Collections.ObjectModel;
+using BraveBackup.Backup.Compare;
+using CommunityToolkit.Mvvm.ComponentModel;
+
+namespace BraveBackup.UI.ViewModels;
+
+/// <summary>One row of a Sync &amp; Merge tree: a node of that side, or a blank spacer inserted by Align.</summary>
+public sealed partial class CompareTreeItem : ObservableObject
+{
+    private readonly Action<CompareTreeItem>? _expansionChanged;
+
+    /// <summary>Creates an item for <paramref name="node"/>; <paramref name="siblings"/> is the collection it lives in.</summary>
+    public CompareTreeItem(CompareNode? node, CompareStatus status, string path, ObservableCollection<CompareTreeItem> siblings,
+        bool expanded, Action<CompareTreeItem>? expansionChanged)
+    {
+        Node = node; Status = status; Path = path; Siblings = siblings; _isExpanded = expanded; _expansionChanged = expansionChanged;
+    }
+
+    /// <summary>Creates a blank spacer row.</summary>
+    public static CompareTreeItem Spacer(ObservableCollection<CompareTreeItem> siblings) =>
+        new(null, CompareStatus.Same, "", siblings, false, null);
+
+    /// <summary>Gets the node behind the row; null for a spacer.</summary>
+    public CompareNode? Node { get; }
+
+    /// <summary>Gets how this node relates to its counterpart on the other side.</summary>
+    public CompareStatus Status { get; }
+
+    /// <summary>Gets the identity of the row inside its tree, used to keep expansion across refreshes.</summary>
+    public string Path { get; }
+
+    /// <summary>Gets the collection this item is a member of (its parent's children, or the tree's roots).</summary>
+    public ObservableCollection<CompareTreeItem> Siblings { get; }
+
+    /// <summary>Gets the child rows.</summary>
+    public ObservableCollection<CompareTreeItem> Children { get; } = new();
+
+    /// <summary>Gets whether this row is a blank spacer (not selectable).</summary>
+    public bool IsSpacer => Node is null;
+
+    /// <summary>Gets the display name.</summary>
+    public string Name => Node?.Name ?? "";
+
+    /// <summary>Gets the detail text (size, version, folder).</summary>
+    public string Summary => Node?.Summary ?? "";
+
+    /// <summary>Gets or sets whether the children are shown.</summary>
+    [ObservableProperty] private bool _isExpanded;
+
+    /// <summary>Gets whether the row is tinted as a difference.</summary>
+    public bool IsDiffers => !IsSpacer && Status == CompareStatus.Differs;
+
+    /// <summary>Gets whether the row is tinted as present on this side only.</summary>
+    public bool IsOneSided => !IsSpacer && Status is CompareStatus.OnlyLeft or CompareStatus.OnlyRight;
+
+    /// <summary>Gets whether the row is muted as identical.</summary>
+    public bool IsSame => !IsSpacer && Status == CompareStatus.Same;
+
+    /// <summary>Gets whether the row is tinted as not yet comparable.</summary>
+    public bool IsUnknown => !IsSpacer && Status == CompareStatus.Unknown;
+
+    partial void OnIsExpandedChanged(bool value) => _expansionChanged?.Invoke(this);
+}

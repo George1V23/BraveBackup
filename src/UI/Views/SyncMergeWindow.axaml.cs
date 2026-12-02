@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using Avalonia.Controls;
-using Avalonia.Interactivity;
 using BraveBackup.Backup.Discovery;
 using BraveBackup.UI.ViewModels;
 
@@ -19,11 +18,5 @@ public partial class SyncMergeWindow : Window
         var model = new CompareWindowViewModel(installations);
         DataContext = model;
         Closed += (_, _) => model.Dispose();
-    }
-
-    private void OnChevronClick(object? sender, RoutedEventArgs e)
-    {
-        if ((sender as Control)?.DataContext is ComparisonRowViewModel row) row.Toggle();
-        e.Handled = true;
     }
 }

@@ -290,14 +290,25 @@ return AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont()
                 var otherProfile = Path.Combine(root, "data2", "Default"); Directory.CreateDirectory(otherProfile);
                 File.WriteAllText(Path.Combine(otherProfile, "Bookmarks"), File.ReadAllText(Path.Combine(fixtures, "Bookmarks.sample.json")) + " ");
                 File.WriteAllText(Path.Combine(otherProfile, "Preferences"), "{}");
+                var extraProfile = Path.Combine(root, "data", "Profile 1"); Directory.CreateDirectory(extraProfile);
+                File.WriteAllText(Path.Combine(extraProfile, "Bookmarks"), File.ReadAllText(Path.Combine(fixtures, "Bookmarks.sample.json")));
                 var otherApp = new BraveAppInfo(BraveAppChannel.Beta, "1.103.1", "synthetic", Path.Combine(root, "data2"));
-                var compare = new SyncMergeWindow([app, otherApp]); compare.Width = 1000; compare.Height = 460; compare.Show();
+                var compare = new SyncMergeWindow([app, otherApp]); compare.Width = 1000; compare.Height = 520; compare.Show();
                 var compareModel = (CompareWindowViewModel)compare.DataContext!;
                 compareModel.LeftChoice = compareModel.RootChoices[0];
                 compareModel.RightChoice = compareModel.RootChoices.First(c => c.Label.Contains("Beta") && c.Label.Contains("all profiles"));
                 await Task.Delay(1500);
-                Check(compareModel.Rows.Count >= 4, "Sync & Merge window lists aligned installation, profile and component rows");
-                Check(compareModel.Rows.Any(r => r.Status == BraveBackup.Backup.Compare.CompareStatus.Differs), "differing bookmarks are flagged");
+                static IEnumerable<CompareTreeItem> All(IEnumerable<CompareTreeItem> items) => items.SelectMany(i => new[] { i }.Concat(All(i.Children)));
+                Check(All(compareModel.LeftRoots).Count() >= 4 && All(compareModel.RightRoots).Count() >= 4, "Sync & Merge window shows installation, profile and component rows on each side");
+                Check(All(compareModel.LeftRoots).Any(r => r.Status == BraveBackup.Backup.Compare.CompareStatus.Differs), "differing bookmarks are flagged");
+                var leftBookmarks = All(compareModel.LeftRoots).Last(r => r.Name == "Bookmarks");
+                var rightBookmarks = All(compareModel.RightRoots).First(r => r.Name == "Bookmarks");
+                compareModel.LeftSelected = leftBookmarks; await Task.Delay(100);
+                Check(compareModel.RightSelected is null && compareModel.LeftSelected == leftBookmarks, "selecting on one side leaves the other side unselected");
+                compareModel.RightSelected = rightBookmarks; await Task.Delay(100);
+                Check(compareModel.LeftSelected == leftBookmarks && compareModel.AlignCommand.CanExecute(null), "each side keeps its own selection and Align is enabled for the same category");
+                compareModel.AlignCommand.Execute(null); await Task.Delay(300);
+                Check(All(compareModel.RightRoots).Count(r => r.IsSpacer) > 0, "Align pads the shorter side with blank rows");
                 var compareShot = Path.Combine(repo, "docs", "screenshots", "sync-merge-window.png");
                 using (var compareBitmap = new RenderTargetBitmap(new PixelSize((int)compare.Bounds.Width, (int)compare.Bounds.Height), new Vector(96, 96)))
                 { compareBitmap.Render(compare); compareBitmap.Save(compareShot, PngBitmapEncoderOptions.Default); }
