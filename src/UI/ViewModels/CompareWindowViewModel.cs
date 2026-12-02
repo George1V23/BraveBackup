@@ -34,6 +34,11 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
     private readonly HashSet<string> _collapsedRight = new(StringComparer.Ordinal);
     private readonly List<CompareTreeItem> _spacers = new();
     private bool _swapping;
+    private bool _mirroring;
+    private bool _isAligned;
+    private Dictionary<CompareNode, PairedNode> _pairs = new(ReferenceEqualityComparer.Instance);
+    private Dictionary<CompareNode, CompareTreeItem> _leftItems = new(ReferenceEqualityComparer.Instance);
+    private Dictionary<CompareNode, CompareTreeItem> _rightItems = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>Creates the window model from the installations discovered by the shell.</summary>
     public CompareWindowViewModel(IReadOnlyList<BraveAppInfo> installations)
@@ -141,17 +146,43 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
         LeftSelected?.Node is { } l && RightSelected?.Node is { } r && l.Kind == r.Kind && l.Category == r.Category;
 
     /// <summary>
-    /// Inserts blank rows above the selected node of the shorter side so both selected nodes are on the same line. Only visible rows count, so
-    /// expanding or collapsing afterwards can misalign them again: press Align again, or Clear alignment.
+    /// Inserts blank rows above the selected node of the shorter side so both selected nodes are on the same line, and keeps them aligned:
+    /// while aligned, expanding or collapsing a node on one side does the same to its counterpart on the other side and the blank rows are
+    /// recomputed. Clear alignment (or choosing other roots) ends it.
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanAlign))]
     private void Align()
     {
-        ClearAlignment();
-        var (l, r) = (LeftSelected!, RightSelected!);
-        var (li, ri) = (RowIndex(LeftRoots, l), RowIndex(RightRoots, r));
+        _isAligned = true;
+        _alignLeft = LeftSelected; _alignRight = RightSelected;
+        Realign();
+        if (_spacers.Count > 0 || _alignLeft is not null) Status = "Aligned: " + _alignLeft!.Name + " ⇄ " + _alignRight!.Name + ".";
+    }
+
+    private CompareTreeItem? _alignLeft;
+    private CompareTreeItem? _alignRight;
+
+    /// <summary>Removes the blank rows inserted by Align and stops mirroring expansion.</summary>
+    [RelayCommand]
+    private void ClearAlignment()
+    {
+        _isAligned = false; _alignLeft = _alignRight = null;
+        RemoveSpacers();
+    }
+
+    private void RemoveSpacers()
+    {
+        foreach (var spacer in _spacers) spacer.Siblings.Remove(spacer);
+        _spacers.Clear();
+    }
+
+    private void Realign()
+    {
+        RemoveSpacers();
+        if (!_isAligned || _alignLeft is null || _alignRight is null) return;
+        var (li, ri) = (RowIndex(LeftRoots, _alignLeft), RowIndex(RightRoots, _alignRight));
         if (li < 0 || ri < 0 || li == ri) return;
-        var (shorter, count) = li < ri ? (l, ri - li) : (r, li - ri);
+        var (shorter, count) = li < ri ? (_alignLeft, ri - li) : (_alignRight, li - ri);
         var at = shorter.Siblings.IndexOf(shorter);
         for (var i = 0; i < count; i++)
         {
@@ -159,15 +190,25 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
             shorter.Siblings.Insert(at, spacer);
             _spacers.Add(spacer);
         }
-        Status = "Aligned: " + l.Name + " ⇄ " + r.Name + ".";
     }
 
-    /// <summary>Removes the blank rows inserted by Align.</summary>
-    [RelayCommand]
-    private void ClearAlignment()
+    private void OnExpansionChanged(bool left, CompareTreeItem item)
     {
-        foreach (var spacer in _spacers) spacer.Siblings.Remove(spacer);
-        _spacers.Clear();
+        var collapsed = left ? _collapsedLeft : _collapsedRight;
+        if (item.IsExpanded) collapsed.Remove(item.Path); else collapsed.Add(item.Path);
+        if (!_isAligned || _mirroring) return;
+        _mirroring = true;
+        try
+        {
+            if (item.Node is { } node && _pairs.TryGetValue(node, out var pair))
+            {
+                var other = ReferenceEquals(pair.Left, node) ? pair.Right : pair.Left;
+                var otherItems = left ? _rightItems : _leftItems;
+                if (other is not null && otherItems.TryGetValue(other, out var counterpart)) counterpart.IsExpanded = item.IsExpanded;
+            }
+            Realign();
+        }
+        finally { _mirroring = false; }
     }
 
     private async Task LoadAsync(bool left, CompareRootChoice? choice)
@@ -192,29 +233,29 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
 
     private void Rebuild(bool statusKept = false)
     {
-        _spacers.Clear();
+        _spacers.Clear(); _isAligned = false; _alignLeft = _alignRight = null;
+        _leftItems = new(ReferenceEqualityComparer.Instance); _rightItems = new(ReferenceEqualityComparer.Instance);
         LeftSelected = null; RightSelected = null;
         LeftRoots.Clear(); RightRoots.Clear();
         var pairs = NodeComparer.PairRoots(Left?.Root, Right?.Root);
-        var status = new Dictionary<CompareNode, CompareStatus>(ReferenceEqualityComparer.Instance);
+        _pairs = new(ReferenceEqualityComparer.Instance);
         foreach (var pair in pairs.SelectMany(FlattenPairs))
         {
-            if (pair.Left is not null) status[pair.Left] = pair.Status;
-            if (pair.Right is not null) status[pair.Right] = pair.Status;
+            if (pair.Left is not null) _pairs[pair.Left] = pair;
+            if (pair.Right is not null) _pairs[pair.Right] = pair;
         }
-        if (Left?.Root is { } leftRoot) Build(leftRoot, "", LeftRoots, status, _collapsedLeft);
-        if (Right?.Root is { } rightRoot) Build(rightRoot, "", RightRoots, status, _collapsedRight);
+        if (Left?.Root is { } leftRoot) Build(leftRoot, "", LeftRoots, true);
+        if (Right?.Root is { } rightRoot) Build(rightRoot, "", RightRoots, false);
         if (!statusKept) Status = Left is null || Right is null ? "Choose a root on each side." : Summarize(pairs);
     }
 
-    private void Build(CompareNode node, string parentPath, ObservableCollection<CompareTreeItem> into,
-        Dictionary<CompareNode, CompareStatus> statuses, HashSet<string> collapsed)
+    private void Build(CompareNode node, string parentPath, ObservableCollection<CompareTreeItem> into, bool left)
     {
-        var itemStatus = statuses.TryGetValue(node, out var s) ? s : CompareStatus.Unknown;
+        var itemStatus = _pairs.TryGetValue(node, out var pair) ? pair.Status : CompareStatus.Unknown;
         var path = parentPath + "/" + node.Key;
-        var item = new CompareTreeItem(node, itemStatus, path, into, !collapsed.Contains(path),
-            changed => { if (changed.IsExpanded) collapsed.Remove(changed.Path); else collapsed.Add(changed.Path); });
-        foreach (var child in node.Children) Build(child, path, item.Children, statuses, collapsed);
+        var collapsed = left ? _collapsedLeft : _collapsedRight;
+        var item = new CompareTreeItem(node, itemStatus, path, into, !collapsed.Contains(path), changed => OnExpansionChanged(left, changed));
+        foreach (var child in node.Children) Build(child, path, item.Children, left);
         // A node stays if it passes the filter itself or any descendant does, so the path to a match is never hidden.
         var shown = Filter switch
         {
@@ -222,7 +263,9 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
             CompareRowFilter.Diffs => itemStatus != CompareStatus.Same || item.Children.Count > 0,
             _ => itemStatus == CompareStatus.Same || item.Children.Count > 0
         };
-        if (shown) into.Add(item);
+        if (!shown) return;
+        into.Add(item);
+        (left ? _leftItems : _rightItems)[node] = item;
     }
 
     private static int RowIndex(IEnumerable<CompareTreeItem> roots, CompareTreeItem target)
