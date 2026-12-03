@@ -224,12 +224,24 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
         int pl = 0, pr = 0;
         foreach (var (i, j) in matched.Append((ls.Count, rs.Count)))
         {
-            // Rows only the left has go first (blank rows opposite them on the right), then rows only the right has (blanks on the left).
-            var (gl, gr) = (i - pl, j - pr);
-            if (gl > 0) Pad(rs, RightRoots, pr, gl);
-            if (gr > 0) Pad(ls, LeftRoots, i, gr);
+            // Rows with no partner: first the ones finishing the current profile (left's, then right's), then the ones starting another profile, so a
+            // component is never pushed below the next profile of the other side. Each sits opposite blank rows.
+            var (leftHead, rightHead) = (HeadLength(ls, pl, i), HeadLength(rs, pr, j));
+            var (leftTail, rightTail) = (i - pl - leftHead, j - pr - rightHead);
+            if (leftHead > 0) Pad(rs, RightRoots, pr, leftHead);
+            if (rightHead > 0) Pad(ls, LeftRoots, pl + leftHead, rightHead);
+            if (leftTail > 0) Pad(rs, RightRoots, pr + rightHead, leftTail);
+            if (rightTail > 0) Pad(ls, LeftRoots, i, rightTail);
             (pl, pr) = (i + 1, j + 1);
         }
+    }
+
+    /// <summary>The number of component rows at the start of rows[from..to): those still belonging to the profile above.</summary>
+    private static int HeadLength(List<CompareTreeItem> rows, int from, int to)
+    {
+        var length = 0;
+        while (from + length < to && rows[from + length].Node?.Kind == CompareNodeKind.Component) length++;
+        return length;
     }
 
     /// <summary>Inserts <paramref name="count"/> blank rows before row <paramref name="at"/> (or at the end of the tree when it is past the last row).</summary>
