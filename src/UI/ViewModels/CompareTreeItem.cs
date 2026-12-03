@@ -18,8 +18,11 @@ public sealed partial class CompareTreeItem : ObservableObject
     }
 
     /// <summary>Creates a blank spacer row.</summary>
-    public static CompareTreeItem Spacer(ObservableCollection<CompareTreeItem> siblings) =>
-        new(null, CompareStatus.Same, "", siblings, false, null);
+    public static CompareTreeItem Spacer(ObservableCollection<CompareTreeItem> siblings, CompareTreeItem? parent) =>
+        new(null, CompareStatus.Same, "", siblings, false, null) { Parent = parent };
+
+    /// <summary>Gets the item this one is a child of; null for a root. Used to draw the connector lines.</summary>
+    public CompareTreeItem? Parent { get; init; }
 
     /// <summary>Gets the node behind the row; null for a spacer.</summary>
     public CompareNode? Node { get; }

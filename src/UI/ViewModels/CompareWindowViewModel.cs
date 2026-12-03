@@ -318,7 +318,7 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
     {
         for (var n = 0; n < count; n++)
         {
-            var spacer = CompareTreeItem.Spacer(list);
+            var spacer = CompareTreeItem.Spacer(list, before?.Parent);
             var at = before is null ? list.Count : list.IndexOf(before);
             list.Insert(at < 0 ? list.Count : at, spacer);
             _spacers.Add(spacer);
@@ -375,19 +375,19 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
         var pairs = NodeComparer.PairRoots(Left?.Root, Right?.Root);
         _pairs = new(ReferenceEqualityComparer.Instance);
         Register(pairs.SelectMany(FlattenPairs));
-        if (Left?.Root is { } leftRoot) Build(leftRoot, "", LeftRoots, true);
-        if (Right?.Root is { } rightRoot) Build(rightRoot, "", RightRoots, false);
+        if (Left?.Root is { } leftRoot) Build(leftRoot, "", LeftRoots, true, null);
+        if (Right?.Root is { } rightRoot) Build(rightRoot, "", RightRoots, false, null);
         AlignCommand.NotifyCanExecuteChanged();
         if (!statusKept) Status = Left is null || Right is null ? "Choose a root on each side." : Summarize(pairs);
     }
 
-    private void Build(CompareNode node, string parentPath, ObservableCollection<CompareTreeItem> into, bool left)
+    private void Build(CompareNode node, string parentPath, ObservableCollection<CompareTreeItem> into, bool left, CompareTreeItem? parent)
     {
         var itemStatus = _pairs.TryGetValue(node, out var pair) ? pair.Status : CompareStatus.Unknown;
         var path = parentPath + "/" + node.Key;
         var collapsed = left ? _collapsedLeft : _collapsedRight;
-        var item = new CompareTreeItem(node, itemStatus, path, into, !collapsed.Contains(path), changed => OnExpansionChanged(left, changed));
-        foreach (var child in node.Children) Build(child, path, item.Children, left);
+        var item = new CompareTreeItem(node, itemStatus, path, into, !collapsed.Contains(path), changed => OnExpansionChanged(left, changed)) { Parent = parent };
+        foreach (var child in node.Children) Build(child, path, item.Children, left, item);
         // A node stays if it passes the filter itself or any descendant does, so the path to a match is never hidden.
         var shown = Filter switch
         {
