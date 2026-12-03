@@ -318,6 +318,7 @@ return AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont()
                 Console.WriteLine("RIGHT: " + string.Join(", ", rightRows.Select(r => r.IsSpacer ? "·" : r.Name)));
                 Check(leftRows.IndexOf(lDefault) == rightRows.IndexOf(rDefault) && leftRows.IndexOf(lMarks) == rightRows.IndexOf(rMarks) && leftRows.Count == rightRows.Count,
                     "Align lines up every counterpart row and both sides end with equal length");
+                Check(rightRows.FindIndex(r => r.Name == "Settings") < leftRows.FindIndex(r => r.Name == "Profile 1"), "a component of a profile is not pushed below the next profile of the other side");
                 Check(rightRows.Any(r => r.IsSpacer) && leftRows.Any(r => r.IsSpacer), "blank rows were added on both sides where one side has extra rows");
                 var leftDefault = All(compareModel.LeftRoots).First(r => r.Name == "Default"); var rightDefault = All(compareModel.RightRoots).First(r => r.Name == "Default");
                 leftDefault.IsExpanded = false; await Task.Delay(100);

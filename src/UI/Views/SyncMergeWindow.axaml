@@ -25,6 +25,24 @@
         <Style Selector="Border.row.same TextBlock"><Setter Property="Opacity" Value="0.6" /></Style>
         <Style Selector="Button.chevron"><Setter Property="Padding" Value="0" /><Setter Property="Width" Value="18" /><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /></Style>
         <Style Selector="Button.tool"><Setter Property="Padding" Value="10,4" /></Style>
+        <!-- Boxed +/- expander instead of the Fluent chevron. -->
+        <Style Selector="TreeViewItem /template/ ToggleButton#PART_ExpandCollapseChevron">
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="Transparent" Width="16" Height="16">
+                        <Border Width="11" Height="11" BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseMediumBrush}" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Panel>
+                                <Rectangle Width="5" Height="1" Fill="{DynamicResource SystemControlForegroundBaseHighBrush}" />
+                                <Rectangle Name="Vertical" Width="1" Height="5" Fill="{DynamicResource SystemControlForegroundBaseHighBrush}" />
+                            </Panel>
+                        </Border>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="TreeViewItem /template/ ToggleButton#PART_ExpandCollapseChevron:checked /template/ Rectangle#Vertical">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
     </Window.Styles>
     <DockPanel Margin="8">
         <Border DockPanel.Dock="Bottom" BorderThickness="0,1,0,0" BorderBrush="#40808080" Padding="6,4">
