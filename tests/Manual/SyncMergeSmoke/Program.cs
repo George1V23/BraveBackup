@@ -65,16 +65,20 @@ async Task RunAsync()
     Check(Rows(model.LeftRoots).Any(r => r.Status == CompareStatus.Differs), "differing bookmarks are flagged");
     model.LeftSelected = Part(leftDefault, "Bookmarks"); await Task.Delay(100);
     Check(model.RightSelected is null, "selecting on one side leaves the other side unselected");
-    await Align(null, null);
-    foreach (var name in new[] { "Bookmarks", "Settings" })
-        Check(Row(model.LeftRoots, Part(leftDefault, name)) == Row(model.RightRoots, Part(rightDefault, name)), "Default " + name + " lines up");
-    Check(Rows(model.LeftRoots).Count == Rows(model.RightRoots).Count, "both sides end with equal length");
+    Check(!model.AlignCommand.CanExecute(null), "Align needs a node selected on each side");
+    model.RightSelected = Part(rightDefault, "Settings"); await Task.Delay(100);
+    Check(!model.AlignCommand.CanExecute(null), "different components (Bookmarks and Settings) cannot be aligned");
+    model.RightSelected = rightDefault; await Task.Delay(100);
+    Check(!model.AlignCommand.CanExecute(null), "a component cannot be aligned with a profile");
+    var settingsLeft = Part(leftDefault, "Settings"); var settingsRight = Part(rightDefault, "Settings");
+    await Align(settingsLeft, settingsRight);
+    Check(Row(model.LeftRoots, settingsLeft) == Row(model.RightRoots, settingsRight), "the chosen Settings line up");
     leftDefault.IsExpanded = false; await Task.Delay(100);
     Check(!rightDefault.IsExpanded, "while aligned, collapsing a node collapses its counterpart");
-    var shot = Path.Combine(repo, "docs", "screenshots", "sync-merge-window.png");
     await Task.Delay(200); Save(window, Path.Combine(Path.GetTempPath(), "sync-merge-collapsed.png"));
     leftDefault.IsExpanded = true; await Task.Delay(300);
     Check(rightDefault.IsExpanded, "expanding it again expands the counterpart");
+    var shot = Path.Combine(repo, "docs", "screenshots", "sync-merge-window.png");
     Save(window, shot);
     window.FindControl<TreeView>("LeftTree")!.MaxHeight = 100; window.FindControl<TreeView>("RightTree")!.MaxHeight = 100; await Task.Delay(400);
     var scrollers = window.GetVisualDescendants().OfType<ScrollViewer>().Where(v => v.Extent.Height > v.Viewport.Height).ToList();
@@ -83,31 +87,35 @@ async Task RunAsync()
     Check(Math.Abs(scrollers[1].Offset.Y - scrollers[0].Offset.Y) < 1, "scrolling one tree scrolls the other");
     window.FindControl<TreeView>("LeftTree")!.MaxHeight = double.PositiveInfinity; window.FindControl<TreeView>("RightTree")!.MaxHeight = double.PositiveInfinity;
 
-    // Installation against a single profile.
+    // Aligning Bookmarks moves only that Bookmarks and what follows it on one side; nothing else gets blank rows.
+    await Load("Brave Stable  (all", "Brave Beta / Default");
+    var stableDefault = Profile(model.LeftRoots, "Default"); var betaRoot = model.RightRoots[0];
+    var (lMarks, rMarks) = (Part(stableDefault, "Bookmarks"), Part(betaRoot, "Bookmarks"));
+    var (before, beforeRight) = (Row(model.LeftRoots, lMarks), Row(model.RightRoots, rMarks));
+    await Align(lMarks, rMarks);
+    Check(Row(model.LeftRoots, lMarks) == Row(model.RightRoots, rMarks), "the chosen Bookmarks share a row");
+    var spacers = Rows(model.LeftRoots).Count(r => r.IsSpacer) + Rows(model.RightRoots).Count(r => r.IsSpacer);
+    Check(spacers == Math.Abs(before - beforeRight), "only the rows needed to line them up were added (" + spacers + ")");
+    var rightRows = Rows(model.RightRoots);
+    Check(rightRows.IndexOf(Part(betaRoot, "Settings")) == rightRows.IndexOf(rMarks) + 1, "the next component stays right under the aligned one");
+    Check(Rows(model.LeftRoots).Take(Row(model.LeftRoots, lMarks)).All(r => !r.IsSpacer), "rows above the chosen ones are untouched");
+
+    // A profile of an installation against a profile root: only rows above the root are added.
     await Load("Brave Stable  (all", "Brave Beta / Default");
     var (profileOne, profileRoot) = (Profile(model.LeftRoots, "Profile 1"), model.RightRoots[0]);
     await Align(profileOne, profileRoot);
     Check(Row(model.LeftRoots, profileOne) == Row(model.RightRoots, profileRoot), "a profile lines up with a profile root");
+    Check(Rows(model.LeftRoots).All(r => !r.IsSpacer), "only the root's side got blank rows (above it)");
 
-    // A hand-picked pair that crosses profiles.
+    // Crossing profiles.
     await Load("Brave Beta  (all", "Brave Stable  (all");
-    await Align(null, null);
     var betaMarks = Part(Profile(model.LeftRoots, "Default"), "Bookmarks");
     var otherMarks = Part(Profile(model.RightRoots, "Profile 1"), "Bookmarks");
     await Align(betaMarks, otherMarks);
-    Check(Row(model.LeftRoots, betaMarks) == Row(model.RightRoots, otherMarks), "the two chosen Bookmarks share a row");
+    Check(Row(model.LeftRoots, betaMarks) == Row(model.RightRoots, otherMarks), "Bookmarks of different profiles can be lined up");
     Check(Rows(model.LeftRoots)[Row(model.LeftRoots, betaMarks) + 1].Name == "Settings", "Settings stays right under its Bookmarks");
-    Check(Row(model.LeftRoots, Profile(model.LeftRoots, "Default")) == Row(model.RightRoots, Profile(model.RightRoots, "Profile 1")), "the two profiles of the chosen Bookmarks are paired and share a row");
-    // An installation against a profile; aligning one Bookmarks must line up every other component of the two profiles, with no stray blank rows.
-    await Load("Brave Stable  (all", "Brave Beta / Default");
-    var stableDefault = Profile(model.LeftRoots, "Default"); var betaRoot = model.RightRoots[0];
-    await Align(Part(stableDefault, "Bookmarks"), Part(betaRoot, "Bookmarks"));
-    Check(Row(model.LeftRoots, stableDefault) == Row(model.RightRoots, betaRoot), "the profile root lines up with the paired profile");
-    foreach (var name in new[] { "Bookmarks", "Settings" })
-        Check(Row(model.LeftRoots, Part(stableDefault, name)) == Row(model.RightRoots, Part(betaRoot, name)), name + " lines up with its counterpart");
-    var (lRows, rRows) = (Rows(model.LeftRoots), Rows(model.RightRoots));
-    Check(Enumerable.Range(0, lRows.Count).All(i => !(lRows[i].IsSpacer && rRows[i].Status == CompareStatus.Same) && !(rRows[i].IsSpacer && lRows[i].Status == CompareStatus.Same)),
-        "no blank row sits opposite a row that has an identical counterpart");
+    model.ClearAlignmentCommand.Execute(null); await Task.Delay(100);
+    Check(Rows(model.LeftRoots).Concat(Rows(model.RightRoots)).All(r => !r.IsSpacer), "Clear alignment removes every blank row");
     window.Close();
     Console.WriteLine("SCREENSHOT " + shot);
 }
