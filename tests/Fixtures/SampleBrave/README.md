@@ -1,18 +1,31 @@
 # Sample Brave data for manual testing
 
-Synthetic user-data folders (no real browsing data, no real credentials) that look like two Brave installations:
+Synthetic data (no real browsing data, no real credentials) that looks like two Brave installations plus backups and exports made from them.
 
-| Folder | Profiles | Notes |
-|---|---|---|
-| `Stable/` | `Default` (Bookmarks, Preferences, Login Data, Sessions), `Profile 1` (Bookmarks) | the "left" side |
-| `Beta/` | `Default` (Bookmarks that differ from Stable's, Preferences), `Profile 2` (Bookmarks) | the "right" side |
+| Folder | Content |
+|---|---|
+| `Stable/` | user-data folder: `Default` (Bookmarks, Preferences, Login Data, Sessions) and `Profile 1` (Bookmarks) |
+| `Beta/` | user-data folder: `Default` (Bookmarks that differ from Stable's, Preferences) and `Profile 2` (Bookmarks) |
+| `Backups/Stable.bravebackup` | plain backup of Stable (Bookmarks, Settings) |
+| `Backups/Beta-protected.bravebackup` | encrypted backup of Beta (Bookmarks); password `sample-password` |
+| `Exports/Stable-Default/`, `Exports/Beta-Default/` | `Bookmarks.html` and `Bookmarks.json` exports of each `Default` profile |
 
-Run Sync & Merge on a throw-away copy of this data, so nothing in the repository (and no real Brave) can be modified:
+(Profile folders must be `Default` or `Profile N` for Brave detection to see them.)
+
+## Where it shows up
+
+The Sync & Merge window offers these next to the real installations, labelled `[sample]`, so you can try it without touching a real browser.
+The sample is **copied to a temporary folder** when the window opens and deleted when it closes; the files here are never modified.
+Backups and exports appear as roots once the Sync & Merge backup/export roots exist (plan task 5); the files are ready for them.
+
+**The switch** is `SampleData.Enabled` (`src/Backup/Compare/SampleData.cs`): on in Debug builds, **off in Release builds**, where no sample entries exist.
+In Debug it can be turned off with the environment variable `BRAVEBACKUP_SAMPLE_DATA=0`.
+
+## Commands (from the repository root)
 
 ```
-dotnet run --project src/SyncMerge -- --sample
+dotnet run --project src/SyncMerge                  # the window; sample + real installations (Debug)
+dotnet run --project src/SyncMerge -- --sample      # the window; only the sample
+dotnet run --project tests/Manual/SyncMergeSmoke    # automated window checks + screenshot (about 12 s)
+dotnet run --project tests/Manual/SampleDataGenerator   # rebuild Backups/ and Exports/ from Stable/ and Beta/
 ```
-
-`--sample` copies this folder to a temporary directory on start and deletes the copy on exit.
-
-Checks for the window alone (no main window), run from the repository root: `dotnet run --project tests/Manual/SyncMergeSmoke`.

@@ -15,13 +15,7 @@ using BraveBackup.UI.Views;
 var repo = Path.GetFullPath(args.Length == 1 ? args[0] : Directory.GetCurrentDirectory());
 var fixtures = Path.Combine(repo, "tests", "Fixtures", "SampleBrave");
 if (!Directory.Exists(fixtures)) throw new ArgumentException("Run from the repository root or pass its absolute path.");
-var root = Path.Combine(Path.GetTempPath(), "bravebackup-syncmerge-smoke-" + Guid.NewGuid().ToString("N"));
-foreach (var file in Directory.GetFiles(fixtures, "*", SearchOption.AllDirectories))
-{
-    var target = Path.Combine(root, Path.GetRelativePath(fixtures, file));
-    Directory.CreateDirectory(Path.GetDirectoryName(target)!); File.Copy(file, target);
-}
-BraveAppInfo App(BraveAppChannel channel) => new(channel, "sample", "sample", Path.Combine(root, channel.ToString()));
+SampleData.OnlySamples = true; // the window offers the sample installations itself (Debug builds)
 
 try
 {
@@ -38,14 +32,14 @@ try
             });
         }).StartWithClassicDesktopLifetime([]);
 }
-finally { Directory.Delete(root, true); }
+finally { }
 
 async Task RunAsync()
 {
-    var window = new SyncMergeWindow([App(BraveAppChannel.Stable), App(BraveAppChannel.Beta)]) { Width = 1000, Height = 520 };
+    var window = new SyncMergeWindow([]) { Width = 1000, Height = 520 };
     window.Show();
     var model = (CompareWindowViewModel)window.DataContext!;
-    CompareRootChoice Choice(string text) => model.RootChoices.First(c => c.Label.Trim().StartsWith(text, StringComparison.Ordinal));
+    CompareRootChoice Choice(string text) => model.RootChoices.First(c => c.Label.Contains(text, StringComparison.Ordinal));
 
     async Task Load(string left, string right)
     {
@@ -62,6 +56,8 @@ async Task RunAsync()
     int Row(IEnumerable<CompareTreeItem> roots, CompareTreeItem item) => Rows(roots).IndexOf(item);
     CompareTreeItem Profile(IEnumerable<CompareTreeItem> roots, string name) => Rows(roots).First(r => r.Name == name);
     CompareTreeItem Part(CompareTreeItem profile, string name) => profile.Children.First(c => c.Name == name);
+
+    Check(model.RootChoices.Any(c => c.Label.Contains("[sample]")), "the sample installations are offered in the root pickers");
 
     // Installation against installation.
     await Load("Brave Stable  (all", "Brave Beta  (all");
@@ -101,7 +97,17 @@ async Task RunAsync()
     await Align(betaMarks, otherMarks);
     Check(Row(model.LeftRoots, betaMarks) == Row(model.RightRoots, otherMarks), "the two chosen Bookmarks share a row");
     Check(Rows(model.LeftRoots)[Row(model.LeftRoots, betaMarks) + 1].Name == "Settings", "Settings stays right under its Bookmarks");
-    Check(Row(model.LeftRoots, Profile(model.LeftRoots, "Default")) == Row(model.RightRoots, Profile(model.RightRoots, "Default")), "rows above stay aligned");
+    Check(Row(model.LeftRoots, Profile(model.LeftRoots, "Default")) == Row(model.RightRoots, Profile(model.RightRoots, "Profile 1")), "the two profiles of the chosen Bookmarks are paired and share a row");
+    // An installation against a profile; aligning one Bookmarks must line up every other component of the two profiles, with no stray blank rows.
+    await Load("Brave Stable  (all", "Brave Beta / Default");
+    var stableDefault = Profile(model.LeftRoots, "Default"); var betaRoot = model.RightRoots[0];
+    await Align(Part(stableDefault, "Bookmarks"), Part(betaRoot, "Bookmarks"));
+    Check(Row(model.LeftRoots, stableDefault) == Row(model.RightRoots, betaRoot), "the profile root lines up with the paired profile");
+    foreach (var name in new[] { "Bookmarks", "Settings" })
+        Check(Row(model.LeftRoots, Part(stableDefault, name)) == Row(model.RightRoots, Part(betaRoot, name)), name + " lines up with its counterpart");
+    var (lRows, rRows) = (Rows(model.LeftRoots), Rows(model.RightRoots));
+    Check(Enumerable.Range(0, lRows.Count).All(i => !(lRows[i].IsSpacer && rRows[i].Status == CompareStatus.Same) && !(rRows[i].IsSpacer && lRows[i].Status == CompareStatus.Same)),
+        "no blank row sits opposite a row that has an identical counterpart");
     window.Close();
     Console.WriteLine("SCREENSHOT " + shot);
 }
