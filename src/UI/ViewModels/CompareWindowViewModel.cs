@@ -35,7 +35,7 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
     private readonly List<CompareTreeItem> _spacers = new();
     private bool _swapping;
     private bool _mirroring;
-    private bool _isAligned;
+    private readonly List<(CompareTreeItem Left, CompareTreeItem Right)> _alignments = new();
     private Dictionary<CompareNode, PairedNode> _pairs = new(ReferenceEqualityComparer.Instance);
     private Dictionary<CompareNode, CompareTreeItem> _leftItems = new(ReferenceEqualityComparer.Instance);
     private Dictionary<CompareNode, CompareTreeItem> _rightItems = new(ReferenceEqualityComparer.Instance);
@@ -57,8 +57,6 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
         foreach (var app in installations)
         {
             RootChoices.Add(new CompareRootChoice(prefix + InstalledBraveSource.Describe(app) + "  (all profiles)", ws => InstalledBraveSource.ForInstallation(app, ws)));
-            foreach (var profile in BraveProfileFinder.FindProfiles(app))
-                RootChoices.Add(new CompareRootChoice("    " + prefix + InstalledBraveSource.Describe(app) + " / " + profile.ProfileName, ws => InstalledBraveSource.ForProfile(app, profile, ws)));
         }
     }
 
@@ -101,6 +99,7 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
     /// <summary>Gets the explanation under the Align button: what is selected and whether it can be aligned.</summary>
     public string AlignText => LeftSelected is null || RightSelected is null ? "Select a node on each side to line them up."
         : !HasAnchorPair() ? "Different kinds of item (or different components) cannot be aligned."
+        : CrossesExisting() ? "This would cross an alignment you already made."
         : LeftSelected.Name + "\n⇄ " + RightSelected.Name;
 
     partial void OnLeftChoiceChanged(CompareRootChoice? value) { if (!_swapping) _ = LoadAsync(left: true, value); }
@@ -151,8 +150,24 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
         await LoadAsync(true, left); await LoadAsync(false, right);
     }
 
-    /// <summary>Align needs a node selected on each side, of the same kind and, for components, the same category.</summary>
-    private bool CanAlign() => HasAnchorPair();
+    /// <summary>
+    /// Align needs a node selected on each side, of the same kind and, for components, the same category, and it must not cross an alignment made
+    /// earlier (two nodes above each other on one side cannot sit in the opposite order on the other).
+    /// </summary>
+    private bool CanAlign() => HasAnchorPair() && !CrossesExisting();
+
+    private bool CrossesExisting()
+    {
+        var (l, r) = (RowIndex(LeftRoots, LeftSelected!), RowIndex(RightRoots, RightSelected!));
+        foreach (var (el, er) in _alignments)
+        {
+            if (ReferenceEquals(el, LeftSelected) || ReferenceEquals(er, RightSelected)) continue;
+            int a = RowIndex(LeftRoots, el), b = RowIndex(RightRoots, er);
+            if (a < 0 || b < 0 || l < 0 || r < 0) continue;
+            if (Math.Sign(l - a) != Math.Sign(r - b)) return true;
+        }
+        return false;
+    }
 
     /// <summary>Whether the two selected nodes are the same kind and category, so the user may line them up even when they are not counterparts.</summary>
     private bool HasAnchorPair() =>
@@ -160,26 +175,23 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
 
     /// <summary>
     /// Lines up the two selected nodes (same kind and category) by inserting blank rows above the one that sits higher; only that node and the rows after it
-    /// move down, nothing else changes. While aligned, expanding or collapsing a node does the same to its counterpart and the offset is recomputed.
-    /// Clear alignment (or choosing other roots) ends it.
+    /// move down. Alignments accumulate: aligning another pair keeps the earlier ones, and aligning a node again replaces its earlier partner.
+    /// While aligned, expanding or collapsing an aligned node does the same to its partner. Clear alignment (or choosing other roots) ends all of them.
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanAlign))]
     private void Align()
     {
-        _isAligned = true;
-        _alignLeft = LeftSelected; _alignRight = RightSelected;
+        _alignments.RemoveAll(a => ReferenceEquals(a.Left, LeftSelected) || ReferenceEquals(a.Right, RightSelected));
+        _alignments.Add((LeftSelected!, RightSelected!));
         Realign();
-        Status = "Aligned: " + _alignLeft!.Name + " ⇄ " + _alignRight!.Name + (_spacers.Count > 0 ? " (" + _spacers.Count + " blank rows added)." : ".");
+        Status = "Aligned " + _alignments.Count + (_alignments.Count == 1 ? " pair" : " pairs") + ": " + LeftSelected!.Name + " ⇄ " + RightSelected!.Name + ".";
     }
-
-    private CompareTreeItem? _alignLeft;
-    private CompareTreeItem? _alignRight;
 
     /// <summary>Removes the blank rows inserted by Align and stops mirroring expansion.</summary>
     [RelayCommand]
     private void ClearAlignment()
     {
-        _isAligned = false; _alignLeft = _alignRight = null;
+        _alignments.Clear();
         RemoveSpacers();
         ApplyPairs(NodeComparer.PairRoots(Left?.Root, Right?.Root));
     }
@@ -193,11 +205,15 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
     private void Realign()
     {
         RemoveSpacers();
-        if (!_isAligned || _alignLeft is null || _alignRight is null) return;
-        var (li, ri) = (RowIndex(LeftRoots, _alignLeft), RowIndex(RightRoots, _alignRight));
-        if (li < 0 || ri < 0 || li == ri) return;
-        var (higher, count) = li < ri ? (_alignLeft, ri - li) : (_alignRight, li - ri);
-        Pad(higher.Siblings, higher, count);
+        // Top to bottom, so padding for a later pair never moves an earlier, already aligned one (Align refuses pairs that would cross).
+        foreach (var (left, right) in _alignments.OrderBy(a => RowIndex(LeftRoots, a.Left)))
+        {
+            var (li, ri) = (RowIndex(LeftRoots, left), RowIndex(RightRoots, right));
+            if (li < 0 || ri < 0 || li == ri) continue;
+            var (higher, count) = li < ri ? (left, ri - li) : (right, li - ri);
+            Pad(higher.Siblings, higher, count);
+        }
+        AlignCommand.NotifyCanExecuteChanged();
     }
 
     /// <summary>The 0-based line of <paramref name="target"/> counting only visible rows, or -1 when it is hidden.</summary>
@@ -261,11 +277,12 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
     {
         var collapsed = left ? _collapsedLeft : _collapsedRight;
         if (item.IsExpanded) collapsed.Remove(item.Path); else collapsed.Add(item.Path);
-        if (!_isAligned || _mirroring) return;
+        if (_alignments.Count == 0 || _mirroring) return;
         _mirroring = true;
         try
         {
-            var counterpart = ReferenceEquals(item, _alignLeft) ? _alignRight : ReferenceEquals(item, _alignRight) ? _alignLeft : CounterpartOf(item, left);
+            var pair = _alignments.FirstOrDefault(a => ReferenceEquals(a.Left, item) || ReferenceEquals(a.Right, item));
+            var counterpart = pair.Left is null ? CounterpartOf(item, left) : ReferenceEquals(pair.Left, item) ? pair.Right : pair.Left;
             if (counterpart is not null) counterpart.IsExpanded = item.IsExpanded;
             Realign();
         }
@@ -294,7 +311,7 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
 
     private void Rebuild(bool statusKept = false)
     {
-        _spacers.Clear(); _isAligned = false; _alignLeft = _alignRight = null;
+        _spacers.Clear(); _alignments.Clear();
         _leftItems = new(ReferenceEqualityComparer.Instance); _rightItems = new(ReferenceEqualityComparer.Instance);
         LeftSelected = null; RightSelected = null;
         LeftRoots.Clear(); RightRoots.Clear();

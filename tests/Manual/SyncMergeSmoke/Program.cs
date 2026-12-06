@@ -87,35 +87,30 @@ async Task RunAsync()
     Check(Math.Abs(scrollers[1].Offset.Y - scrollers[0].Offset.Y) < 1, "scrolling one tree scrolls the other");
     window.FindControl<TreeView>("LeftTree")!.MaxHeight = double.PositiveInfinity; window.FindControl<TreeView>("RightTree")!.MaxHeight = double.PositiveInfinity;
 
-    // Aligning Bookmarks moves only that Bookmarks and what follows it on one side; nothing else gets blank rows.
-    await Load("Brave Stable  (all", "Brave Beta / Default");
-    var stableDefault = Profile(model.LeftRoots, "Default"); var betaRoot = model.RightRoots[0];
-    var (lMarks, rMarks) = (Part(stableDefault, "Bookmarks"), Part(betaRoot, "Bookmarks"));
-    var (before, beforeRight) = (Row(model.LeftRoots, lMarks), Row(model.RightRoots, rMarks));
-    await Align(lMarks, rMarks);
-    Check(Row(model.LeftRoots, lMarks) == Row(model.RightRoots, rMarks), "the chosen Bookmarks share a row");
-    var spacers = Rows(model.LeftRoots).Count(r => r.IsSpacer) + Rows(model.RightRoots).Count(r => r.IsSpacer);
-    Check(spacers == Math.Abs(before - beforeRight), "only the rows needed to line them up were added (" + spacers + ")");
-    var rightRows = Rows(model.RightRoots);
-    Check(rightRows.IndexOf(Part(betaRoot, "Settings")) == rightRows.IndexOf(rMarks) + 1, "the next component stays right under the aligned one");
-    Check(Rows(model.LeftRoots).Take(Row(model.LeftRoots, lMarks)).All(r => !r.IsSpacer), "rows above the chosen ones are untouched");
+    // Only whole installations are offered for installed Brave (profiles are children), never a single profile as a root.
+    Check(model.RootChoices.All(c => c.Label.Contains("(all profiles)")), "installed Brave can only be picked as a whole installation");
 
-    // A profile of an installation against a profile root: only rows above the root are added.
-    await Load("Brave Stable  (all", "Brave Beta / Default");
-    var (profileOne, profileRoot) = (Profile(model.LeftRoots, "Profile 1"), model.RightRoots[0]);
-    await Align(profileOne, profileRoot);
-    Check(Row(model.LeftRoots, profileOne) == Row(model.RightRoots, profileRoot), "a profile lines up with a profile root");
-    Check(Rows(model.LeftRoots).All(r => !r.IsSpacer), "only the root's side got blank rows (above it)");
-
-    // Crossing profiles.
-    await Load("Brave Beta  (all", "Brave Stable  (all");
-    var betaMarks = Part(Profile(model.LeftRoots, "Default"), "Bookmarks");
-    var otherMarks = Part(Profile(model.RightRoots, "Profile 1"), "Bookmarks");
-    await Align(betaMarks, otherMarks);
-    Check(Row(model.LeftRoots, betaMarks) == Row(model.RightRoots, otherMarks), "Bookmarks of different profiles can be lined up");
-    Check(Rows(model.LeftRoots)[Row(model.LeftRoots, betaMarks) + 1].Name == "Settings", "Settings stays right under its Bookmarks");
+    // Alignments accumulate: aligning another category keeps the earlier one.
+    await Load("Brave Stable  (all", "Brave Beta  (all");
+    var (sDefault, bDefault) = (Profile(model.LeftRoots, "Default"), Profile(model.RightRoots, "Default"));
+    var (sSettings, bSettings) = (Part(sDefault, "Settings"), Part(bDefault, "Settings"));
+    var (sMarks, bMarks) = (Part(sDefault, "Bookmarks"), Part(bDefault, "Bookmarks"));
+    await Align(sSettings, bSettings);
+    await Align(sMarks, bMarks);
+    Check(Row(model.LeftRoots, sSettings) == Row(model.RightRoots, bSettings), "the earlier alignment (Settings) is kept");
+    Check(Row(model.LeftRoots, sMarks) == Row(model.RightRoots, bMarks), "and the new one (Bookmarks) is aligned too");
+    var (sOne, bTwo) = (Profile(model.LeftRoots, "Profile 1"), Profile(model.RightRoots, "Profile 2"));
+    await Align(Part(sOne, "Bookmarks"), Part(bTwo, "Bookmarks"));
+    Check(Row(model.LeftRoots, sSettings) == Row(model.RightRoots, bSettings) && Row(model.LeftRoots, sMarks) == Row(model.RightRoots, bMarks)
+          && Row(model.LeftRoots, Part(sOne, "Bookmarks")) == Row(model.RightRoots, Part(bTwo, "Bookmarks")), "three alignments hold at the same time");
+    Check(Rows(model.LeftRoots).Concat(Rows(model.RightRoots)).Count(r => r.IsSpacer) == 2, "no blank rows beyond the ones needed (" + Rows(model.LeftRoots).Concat(Rows(model.RightRoots)).Count(r => r.IsSpacer) + ")");
     model.ClearAlignmentCommand.Execute(null); await Task.Delay(100);
     Check(Rows(model.LeftRoots).Concat(Rows(model.RightRoots)).All(r => !r.IsSpacer), "Clear alignment removes every blank row");
+
+    // An alignment that would cross an earlier one is refused.
+    await Align(Part(sDefault, "Bookmarks"), Part(Profile(model.RightRoots, "Profile 2"), "Bookmarks"));
+    model.LeftSelected = Part(Profile(model.LeftRoots, "Profile 1"), "Bookmarks"); model.RightSelected = bMarks; await Task.Delay(100);
+    Check(!model.AlignCommand.CanExecute(null), "an alignment that would cross an earlier one is refused");
     window.Close();
     Console.WriteLine("SCREENSHOT " + shot);
 }
