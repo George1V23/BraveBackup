@@ -99,7 +99,6 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
     /// <summary>Gets the explanation under the Align button: what is selected and whether it can be aligned.</summary>
     public string AlignText => LeftSelected is null || RightSelected is null ? "Select a node on each side to line them up."
         : !HasAnchorPair() ? "Different kinds of item (or different components) cannot be aligned."
-        : CrossesExisting() ? "This would cross an alignment you already made."
         : LeftSelected.Name + "\n⇄ " + RightSelected.Name;
 
     partial void OnLeftChoiceChanged(CompareRootChoice? value) { if (!_swapping) _ = LoadAsync(left: true, value); }
@@ -150,22 +149,12 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
         await LoadAsync(true, left); await LoadAsync(false, right);
     }
 
-    /// <summary>
-    /// Align needs a node selected on each side, of the same kind and, for components, the same category, and it must not cross an alignment made
-    /// earlier (two nodes above each other on one side cannot sit in the opposite order on the other).
-    /// </summary>
-    private bool CanAlign() => HasAnchorPair() && !CrossesExisting();
+    /// <summary>Align needs a node selected on each side, of the same kind and, for components, the same category (from any profile).</summary>
+    private bool CanAlign() => HasAnchorPair();
 
-    private bool CrossesExisting()
+    private static bool IsSelfOrDescendant(CompareTreeItem item, CompareTreeItem ancestor)
     {
-        var (l, r) = (RowIndex(LeftRoots, LeftSelected!), RowIndex(RightRoots, RightSelected!));
-        foreach (var (el, er) in _alignments)
-        {
-            if (ReferenceEquals(el, LeftSelected) || ReferenceEquals(er, RightSelected)) continue;
-            int a = RowIndex(LeftRoots, el), b = RowIndex(RightRoots, er);
-            if (a < 0 || b < 0 || l < 0 || r < 0) continue;
-            if (Math.Sign(l - a) != Math.Sign(r - b)) return true;
-        }
+        for (var node = item; node is not null; node = node.Parent) if (ReferenceEquals(node, ancestor)) return true;
         return false;
     }
 
@@ -174,17 +163,27 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
         LeftSelected?.Node is { } l && RightSelected?.Node is { } r && l.Kind == r.Kind && l.Category == r.Category;
 
     /// <summary>
-    /// Lines up the two selected nodes (same kind and category) by inserting blank rows above the one that sits higher; only that node and the rows after it
-    /// move down. Alignments accumulate: aligning another pair keeps the earlier ones, and aligning a node again replaces its earlier partner.
+    /// Lines up the two selected nodes (same kind and category, from any profile) by inserting blank rows above the one that sits higher; only that node and
+    /// the rows after it move down. Alignments accumulate. Aligning nodes clears the earlier alignments of those nodes and of their children, and an earlier
+    /// alignment that would cross the new one (the two nodes in the opposite order on the other side) is dropped, because both cannot hold on one screen.
     /// While aligned, expanding or collapsing an aligned node does the same to its partner. Clear alignment (or choosing other roots) ends all of them.
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanAlign))]
     private void Align()
     {
-        _alignments.RemoveAll(a => ReferenceEquals(a.Left, LeftSelected) || ReferenceEquals(a.Right, RightSelected));
-        _alignments.Add((LeftSelected!, RightSelected!));
+        RemoveSpacers();
+        var (left, right) = (LeftSelected!, RightSelected!);
+        _alignments.RemoveAll(a => IsSelfOrDescendant(a.Left, left) || IsSelfOrDescendant(a.Right, right));
+        var (l, r) = (RowIndex(LeftRoots, left), RowIndex(RightRoots, right));
+        var crossing = _alignments.RemoveAll(a =>
+        {
+            int x = RowIndex(LeftRoots, a.Left), y = RowIndex(RightRoots, a.Right);
+            return x >= 0 && y >= 0 && l >= 0 && r >= 0 && Math.Sign(l - x) != Math.Sign(r - y);
+        });
+        _alignments.Add((left, right));
         Realign();
-        Status = "Aligned " + _alignments.Count + (_alignments.Count == 1 ? " pair" : " pairs") + ": " + LeftSelected!.Name + " ⇄ " + RightSelected!.Name + ".";
+        Status = "Aligned " + _alignments.Count + (_alignments.Count == 1 ? " pair" : " pairs") + ": " + left.Name + " ⇄ " + right.Name + "."
+            + (crossing > 0 ? " " + crossing + " earlier alignment(s) that crossed it were cleared." : "");
     }
 
     /// <summary>Removes the blank rows inserted by Align and stops mirroring expansion.</summary>
