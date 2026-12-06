@@ -107,10 +107,19 @@ async Task RunAsync()
     model.ClearAlignmentCommand.Execute(null); await Task.Delay(100);
     Check(Rows(model.LeftRoots).Concat(Rows(model.RightRoots)).All(r => !r.IsSpacer), "Clear alignment removes every blank row");
 
-    // An alignment that would cross an earlier one is refused.
+    // Cross alignment: components of different profiles can be lined up; the new alignment wins over an earlier one it crosses.
     await Align(Part(sDefault, "Bookmarks"), Part(Profile(model.RightRoots, "Profile 2"), "Bookmarks"));
-    model.LeftSelected = Part(Profile(model.LeftRoots, "Profile 1"), "Bookmarks"); model.RightSelected = bMarks; await Task.Delay(100);
-    Check(!model.AlignCommand.CanExecute(null), "an alignment that would cross an earlier one is refused");
+    var (crossL, crossR) = (Part(Profile(model.LeftRoots, "Profile 1"), "Bookmarks"), bMarks);
+    await Align(crossL, crossR);
+    Check(Row(model.LeftRoots, crossL) == Row(model.RightRoots, crossR), "Bookmarks of different profiles can be cross-aligned (the newest alignment holds)");
+
+    // Aligning nodes clears the earlier alignments of their children.
+    model.ClearAlignmentCommand.Execute(null); await Task.Delay(100);
+    await Align(sSettings, bSettings);
+    Check(Rows(model.LeftRoots).Concat(Rows(model.RightRoots)).Any(r => r.IsSpacer), "Settings alignment added blank rows");
+    await Align(sDefault, bDefault);
+    Check(Row(model.LeftRoots, sDefault) == Row(model.RightRoots, bDefault), "the two profiles line up");
+    Check(Rows(model.LeftRoots).Concat(Rows(model.RightRoots)).All(r => !r.IsSpacer), "the earlier alignment of the profiles' children was cleared");
     window.Close();
     Console.WriteLine("SCREENSHOT " + shot);
 }
