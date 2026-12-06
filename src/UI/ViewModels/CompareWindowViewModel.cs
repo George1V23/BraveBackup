@@ -43,13 +43,23 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
     /// <summary>Creates the window model from the installations discovered by the shell.</summary>
     public CompareWindowViewModel(IReadOnlyList<BraveAppInfo> installations)
     {
+        _sample = SampleData.Create();
+        if (!SampleData.OnlySamples || _sample is null) AddInstallations(installations, "");
+        if (_sample is not null) AddInstallations(_sample.Installations, SamplePrefix);
+        Status = RootChoices.Count == 0 ? "No Brave installation was found." : "Choose a root on each side.";
+    }
+
+    private const string SamplePrefix = "[sample] ";
+    private readonly SampleData? _sample;
+
+    private void AddInstallations(IReadOnlyList<BraveAppInfo> installations, string prefix)
+    {
         foreach (var app in installations)
         {
-            RootChoices.Add(new CompareRootChoice(InstalledBraveSource.Describe(app) + "  (all profiles)", ws => InstalledBraveSource.ForInstallation(app, ws)));
+            RootChoices.Add(new CompareRootChoice(prefix + InstalledBraveSource.Describe(app) + "  (all profiles)", ws => InstalledBraveSource.ForInstallation(app, ws)));
             foreach (var profile in BraveProfileFinder.FindProfiles(app))
-                RootChoices.Add(new CompareRootChoice("    " + InstalledBraveSource.Describe(app) + " / " + profile.ProfileName, ws => InstalledBraveSource.ForProfile(app, profile, ws)));
+                RootChoices.Add(new CompareRootChoice("    " + prefix + InstalledBraveSource.Describe(app) + " / " + profile.ProfileName, ws => InstalledBraveSource.ForProfile(app, profile, ws)));
         }
-        Status = RootChoices.Count == 0 ? "No Brave installation was found." : "Choose a root on each side.";
     }
 
     /// <summary>Gets the roots that can be picked for either side.</summary>
@@ -192,7 +202,14 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
         ApplyPairs(NodeComparer.PairRoots(Left?.Root, Right?.Root));
         if (!_isAligned) return;
         var anchored = _alignLeft is not null && _alignRight is not null;
-        if (anchored) RePair(_alignLeft!, _alignRight!);
+        if (anchored)
+        {
+            // Pair the two chosen nodes and, above them, their parents (component -> profile -> installation), so every other component of the two
+            // profiles lines up with its own counterpart too.
+            var chain = new List<(CompareTreeItem L, CompareTreeItem R)>();
+            for (CompareTreeItem? l = _alignLeft, r = _alignRight; l is not null && r is not null; l = l.Parent, r = r.Parent) chain.Add((l, r));
+            for (var k = chain.Count - 1; k >= 0; k--) RePair(chain[k].L, chain[k].R);
+        }
         AlignRows(anchored ? _alignLeft : null, anchored ? _alignRight : null);
     }
 
@@ -416,5 +433,6 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
     {
         Left?.Dispose(); Right?.Dispose();
         _workspace.Dispose();
+        _sample?.Dispose();
     }
 }
