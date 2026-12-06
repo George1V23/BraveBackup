@@ -1,2 +1,3 @@
 # Test vectors compare exact bytes (including CRLF); never normalize line endings.
 tests/Fixtures/Passwords/Passwords.synthetic.*.csv -text whitespace=cr-at-eol
+tests/Fixtures/SampleBrave/** -text
