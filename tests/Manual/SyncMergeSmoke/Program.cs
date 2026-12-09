@@ -47,40 +47,92 @@ async Task RunAsync()
         model.LeftChoice = Choice(left); model.RightChoice = Choice(right);
         await Task.Delay(1200);
     }
-    async Task Align(CompareTreeItem? left, CompareTreeItem? right)
+    async Task Pair(CompareTreeItem? left, CompareTreeItem? right)
     {
         model.LeftSelected = left; model.RightSelected = right; await Task.Delay(100);
         model.AlignCommand.Execute(null); await Task.Delay(300);
-        Console.WriteLine("LEFT : " + string.Join(", ", Rows(model.LeftRoots).Select(r => r.IsSpacer ? "·" : r.Name)));
-        Console.WriteLine("RIGHT: " + string.Join(", ", Rows(model.RightRoots).Select(r => r.IsSpacer ? "·" : r.Name)));
     }
-    int Row(IEnumerable<CompareTreeItem> roots, CompareTreeItem item) => Rows(roots).IndexOf(item);
-    CompareTreeItem Profile(IEnumerable<CompareTreeItem> roots, string name) => Rows(roots).First(r => r.Name == name);
+    void Dump()
+    {
+        Console.WriteLine("LEFT : " + string.Join(", ", Rows(model.LeftRoots).Select(r => r.IsSpacer ? "·x" + r.GhostRows : r.Name)));
+        Console.WriteLine("RIGHT: " + string.Join(", ", Rows(model.RightRoots).Select(r => r.IsSpacer ? "·x" + r.GhostRows : r.Name)));
+    }
+    CompareTreeItem Find(IEnumerable<CompareTreeItem> roots, string name) => Rows(roots).First(r => r.Name == name);
     CompareTreeItem Part(CompareTreeItem profile, string name) => profile.Children.First(c => c.Name == name);
+    bool Facing(CompareTreeItem l, CompareTreeItem r) => model.RowPairs.Any(p => p.Left == l && p.Right == r);
 
     Check(model.RootChoices.Any(c => c.Label.Contains("[sample]")), "the sample installations are offered in the root pickers");
+    Check(model.RootChoices.All(c => c.Label.Contains("(all profiles)")), "installed Brave can only be picked as a whole installation");
 
-    // Installation against installation.
+    // Two installations: children are matched by name, folders first, then files by name.
     await Load("Brave Stable  (all", "Brave Beta  (all");
-    var (leftDefault, rightDefault) = (Profile(model.LeftRoots, "Default"), Profile(model.RightRoots, "Default"));
+    Dump();
+    var (sDefault, bDefault) = (Find(model.LeftRoots, "Default"), Find(model.RightRoots, "Default"));
+    var (sProfile1, bProfile2) = (Find(model.LeftRoots, "Profile 1"), Find(model.RightRoots, "Profile 2"));
+    Check(Facing(model.LeftRoots[0], model.RightRoots[0]), "two installations face each other");
+    Check(Facing(sDefault, bDefault), "profiles with the same name face each other");
+    Check(sDefault.Children.Select(c => c.Name).SequenceEqual(["Bookmarks", "Passwords", "Sessions", "Settings"]), "components are ordered by name");
+    Check(Facing(Part(sDefault, "Bookmarks"), Part(bDefault, "Bookmarks")) && Facing(Part(sDefault, "Settings"), Part(bDefault, "Settings")), "components with the same name face each other");
+    var rightGhosts = bDefault.Children.Where(c => c.IsSpacer).ToList();
+    Check(rightGhosts.Count == 2 && rightGhosts.All(g => g.Partner is { } p && p.Parent == sDefault), "components missing on the right face blank placeholders");
+    Check(Rows(model.LeftRoots).Count(r => !r.IsSpacer) > 0 && model.RightRoots[0].Children.Any(c => c.IsSpacer && c.Partner == sProfile1 && c.GhostRows == 2), "an unmatched profile faces one placeholder as tall as its subtree");
     Check(Rows(model.LeftRoots).Any(r => r.Status == CompareStatus.Differs), "differing bookmarks are flagged");
-    model.LeftSelected = Part(leftDefault, "Bookmarks"); await Task.Delay(100);
+    Check(model.RowPairs.Any(p => p.Status == CompareStatus.Differs) && model.RowPairs.All(p => !p.Manual), "facing rows carry a comparison sign, none paired by hand yet");
+
+    // Selection is independent per side; Align (pair by hand) has the rules of Beyond Compare's Align With.
+    model.LeftSelected = Part(sDefault, "Bookmarks"); await Task.Delay(100);
     Check(model.RightSelected is null, "selecting on one side leaves the other side unselected");
     Check(!model.AlignCommand.CanExecute(null), "Align needs a node selected on each side");
-    model.RightSelected = Part(rightDefault, "Settings"); await Task.Delay(100);
-    Check(!model.AlignCommand.CanExecute(null), "different components (Bookmarks and Settings) cannot be aligned");
-    model.RightSelected = rightDefault; await Task.Delay(100);
-    Check(!model.AlignCommand.CanExecute(null), "a component cannot be aligned with a profile");
-    var settingsLeft = Part(leftDefault, "Settings"); var settingsRight = Part(rightDefault, "Settings");
-    await Align(settingsLeft, settingsRight);
-    Check(Row(model.LeftRoots, settingsLeft) == Row(model.RightRoots, settingsRight), "the chosen Settings line up");
-    leftDefault.IsExpanded = false; await Task.Delay(100);
-    Check(!rightDefault.IsExpanded, "while aligned, collapsing a node collapses its counterpart");
+    model.RightSelected = Part(bDefault, "Settings"); await Task.Delay(100);
+    Check(!model.AlignCommand.CanExecute(null), "different components (Bookmarks and Settings) cannot be paired");
+    model.RightSelected = bDefault; await Task.Delay(100);
+    Check(!model.AlignCommand.CanExecute(null), "a component cannot be paired with a profile");
+    model.LeftSelected = sProfile1; model.RightSelected = Part(bProfile2, "Bookmarks"); await Task.Delay(100);
+    Check(!model.AlignCommand.CanExecute(null), "a profile cannot be paired with a component");
+    model.LeftSelected = Part(sProfile1, "Bookmarks"); await Task.Delay(100);
+    Check(!model.AlignCommand.CanExecute(null) && model.AlignText.Contains("parents"), "components of profiles that are not paired are refused: pair the parents first");
+
+    // Pair two profiles with different names by hand: they face each other and their children are matched by name.
+    await Pair(sProfile1, bProfile2);
+    Dump();
+    (sProfile1, bProfile2) = (Find(model.LeftRoots, "Profile 1"), Find(model.RightRoots, "Profile 2"));
+    Check(model.RowPairs.Any(p => p.Left == sProfile1 && p.Right == bProfile2 && p.Manual), "two profiles can be paired by hand");
+    Check(Facing(Part(sProfile1, "Bookmarks"), Part(bProfile2, "Bookmarks")), "their Bookmarks now face each other");
+    Check(!Rows(model.LeftRoots).Concat(Rows(model.RightRoots)).Any(r => r.IsSpacer && (r.Partner == sProfile1 || r.Partner == bProfile2)), "no placeholder is left for the paired profiles");
+    // Now two components under paired profiles can be compared in detail.
+    model.LeftSelected = Part(sProfile1, "Bookmarks"); model.RightSelected = Part(bProfile2, "Bookmarks"); await Task.Delay(100);
+    Check(model.CompareBookmarksCommand.CanExecute(null), "two Bookmarks components can be opened side by side");
+    model.LeftSelected = sProfile1; model.RightSelected = bProfile2; await Task.Delay(100);
+    Check(model.UnpairCommand.CanExecute(null), "a manual pairing can be undone");
+    model.UnpairCommand.Execute(null); await Task.Delay(200);
+    Check(model.RowPairs.All(p => !p.Manual), "Unpair goes back to matching by name");
+    (sDefault, bDefault) = (Find(model.LeftRoots, "Default"), Find(model.RightRoots, "Default"));
+    await Pair(Find(model.LeftRoots, "Profile 1"), Find(model.RightRoots, "Profile 2"));
+    model.ClearAlignmentCommand.Execute(null); await Task.Delay(200);
+    Check(model.RowPairs.All(p => !p.Manual), "Clear alignment removes every manual pairing");
+    (sDefault, bDefault) = (Find(model.LeftRoots, "Default"), Find(model.RightRoots, "Default"));
+
+    // Expanding or collapsing a row does the same to the row facing it and resizes the placeholders.
+    var ghost = model.RightRoots[0].Children.First(c => c.IsSpacer && c.Partner?.Name == "Profile 1");
+    var profile1 = ghost.Partner!;
+    profile1.IsExpanded = false; await Task.Delay(100);
+    Check(ghost.GhostRows == 1, "collapsing an unmatched row shrinks its placeholder");
+    profile1.IsExpanded = true; await Task.Delay(100);
+    Check(ghost.GhostRows == 2, "expanding it grows the placeholder again");
+    sDefault.IsExpanded = false; await Task.Delay(100);
+    Check(!bDefault.IsExpanded, "collapsing a row collapses the row facing it");
     await Task.Delay(200); Save(window, Path.Combine(Path.GetTempPath(), "sync-merge-collapsed.png"));
-    leftDefault.IsExpanded = true; await Task.Delay(300);
-    Check(rightDefault.IsExpanded, "expanding it again expands the counterpart");
+    sDefault.IsExpanded = true; await Task.Delay(300);
+    Check(bDefault.IsExpanded, "expanding it again expands the row facing it");
     var shot = Path.Combine(repo, "docs", "screenshots", "sync-merge-window.png");
     Save(window, shot);
+
+    // Filters hide rows on both sides together.
+    model.ShowDiffsCommand.Execute(null); await Task.Delay(300);
+    Check(Rows(model.LeftRoots).Concat(Rows(model.RightRoots)).All(r => r.IsSpacer || r.Status != CompareStatus.Same || r.Children.Count > 0), "the Diffs filter hides identical rows");
+    model.ShowAllCommand.Execute(null); await Task.Delay(300);
+
+    // Both trees scroll together.
     window.FindControl<TreeView>("LeftTree")!.MaxHeight = 100; window.FindControl<TreeView>("RightTree")!.MaxHeight = 100; await Task.Delay(400);
     var scrollers = window.GetVisualDescendants().OfType<ScrollViewer>().Where(v => v.Extent.Height > v.Viewport.Height).ToList();
     Check(scrollers.Count == 2, "both trees scroll when they are short");
@@ -88,64 +140,10 @@ async Task RunAsync()
     Check(Math.Abs(scrollers[1].Offset.Y - scrollers[0].Offset.Y) < 1, "scrolling one tree scrolls the other");
     window.FindControl<TreeView>("LeftTree")!.MaxHeight = double.PositiveInfinity; window.FindControl<TreeView>("RightTree")!.MaxHeight = double.PositiveInfinity;
 
-    // Only whole installations are offered for installed Brave (profiles are children), never a single profile as a root.
-    Check(model.RootChoices.All(c => c.Label.Contains("(all profiles)")), "installed Brave can only be picked as a whole installation");
-
-    // Alignments accumulate: aligning another category keeps the earlier one.
-    await Load("Brave Stable  (all", "Brave Beta  (all");
-    var (sDefault, bDefault) = (Profile(model.LeftRoots, "Default"), Profile(model.RightRoots, "Default"));
-    var (sSettings, bSettings) = (Part(sDefault, "Settings"), Part(bDefault, "Settings"));
-    var (sMarks, bMarks) = (Part(sDefault, "Bookmarks"), Part(bDefault, "Bookmarks"));
-    await Align(sSettings, bSettings);
-    await Align(sMarks, bMarks);
-    Check(Row(model.LeftRoots, sSettings) == Row(model.RightRoots, bSettings), "the earlier alignment (Settings) is kept");
-    Check(Row(model.LeftRoots, sMarks) == Row(model.RightRoots, bMarks), "and the new one (Bookmarks) is aligned too");
-    var (sOne, bTwo) = (Profile(model.LeftRoots, "Profile 1"), Profile(model.RightRoots, "Profile 2"));
-    await Align(Part(sOne, "Bookmarks"), Part(bTwo, "Bookmarks"));
-    Check(Row(model.LeftRoots, sSettings) == Row(model.RightRoots, bSettings) && Row(model.LeftRoots, sMarks) == Row(model.RightRoots, bMarks)
-          && Row(model.LeftRoots, Part(sOne, "Bookmarks")) == Row(model.RightRoots, Part(bTwo, "Bookmarks")), "three alignments hold at the same time");
-    Check(Rows(model.LeftRoots).Concat(Rows(model.RightRoots)).Count(r => r.IsSpacer) == 2, "no blank rows beyond the ones needed (" + Rows(model.LeftRoots).Concat(Rows(model.RightRoots)).Count(r => r.IsSpacer) + ")");
-    model.ClearAlignmentCommand.Execute(null); await Task.Delay(100);
-    Check(Rows(model.LeftRoots).Concat(Rows(model.RightRoots)).All(r => !r.IsSpacer), "Clear alignment removes every blank row");
-
-    // Cross alignment: components of different profiles can be lined up; the new alignment wins over an earlier one it crosses.
-    await Align(Part(sDefault, "Bookmarks"), Part(Profile(model.RightRoots, "Profile 2"), "Bookmarks"));
-    var (crossL, crossR) = (Part(Profile(model.LeftRoots, "Profile 1"), "Bookmarks"), bMarks);
-    await Align(crossL, crossR);
-    Check(Row(model.LeftRoots, crossL) == Row(model.RightRoots, crossR), "Bookmarks of different profiles can be cross-aligned (the newest alignment holds)");
-
-    // Earlier alignments are kept when their parents (or children) are aligned afterwards (recorded example 3).
-    model.ClearAlignmentCommand.Execute(null); await Task.Delay(100);
-    await Align(sSettings, bSettings);
-    Check(sDefault.Children.Select(c => c.Name).SequenceEqual(["Bookmarks", "Settings", "Sessions", "Passwords"]), "example 3: Settings moved up beside the other Settings");
-    await Align(sDefault, bDefault);
-    Check(Row(model.LeftRoots, sDefault) == Row(model.RightRoots, bDefault), "the two profiles line up");
-    Check(model.Alignments.Count == 2 && Row(model.LeftRoots, sSettings) == Row(model.RightRoots, bSettings), "example 3: the first alignment was not cleared");
-
-    // Recorded example 4: children of two profiles that cannot be brought together by reordering get blank rows above the higher one.
-    model.ClearAlignmentCommand.Execute(null); await Task.Delay(100);
-    await Align(sSettings, bSettings);
-    var (p1Marks, p2Marks) = (Part(Profile(model.LeftRoots, "Profile 1"), "Bookmarks"), Part(Profile(model.RightRoots, "Profile 2"), "Bookmarks"));
-    await Align(p1Marks, p2Marks);
-    Check(Row(model.LeftRoots, p1Marks) == Row(model.RightRoots, p2Marks) && Row(model.LeftRoots, sSettings) == Row(model.RightRoots, bSettings), "example 4: both alignments hold");
-    Check(Rows(model.RightRoots).Count(r => r.IsSpacer) == 2 && Rows(model.LeftRoots).All(r => !r.IsSpacer), "example 4: two blank rows above the right Bookmarks, none on the left");
-
-    // Recorded examples (docs/alignment-examples): nodes switch places among their siblings instead of blank rows.
-    model.ClearAlignmentCommand.Execute(null); await Task.Delay(100);
-    var bProfile2 = Profile(model.RightRoots, "Profile 2");
-    await Align(sDefault, bProfile2);
-    Check(Row(model.LeftRoots, sDefault) == Row(model.RightRoots, bProfile2), "example 1: the profiles line up");
-    Check(Rows(model.RightRoots)[1] == bProfile2, "example 1: Profile 2 switched places with Default and moved to the top");
-    Check(Rows(model.LeftRoots).Concat(Rows(model.RightRoots)).All(r => !r.IsSpacer), "example 1: no blank rows");
-    var (xMarks, yMarks) = (Part(sDefault, "Bookmarks"), Part(bDefault, "Bookmarks"));
-    await Align(xMarks, yMarks);
-    Check(Row(model.LeftRoots, xMarks) == Row(model.RightRoots, yMarks), "example 2: the two Bookmarks line up");
-    Check(Row(model.LeftRoots, sDefault) == Row(model.RightRoots, bProfile2), "example 2: the profiles stay lined up");
-    Check(sDefault.Children.Select(c => c.Name).SequenceEqual(["Sessions", "Passwords", "Bookmarks", "Settings"]), "example 2: Bookmarks switched places downward among its siblings");
-    Check(Rows(model.LeftRoots).Concat(Rows(model.RightRoots)).All(r => !r.IsSpacer), "example 2: no blank rows");
+    // Two profiles of different installations as the compared pair (profile level).
+    (sDefault, bDefault) = (Find(model.LeftRoots, "Default"), Find(model.RightRoots, "Default"));
 
     // Bookmarks leaf window: compare, abort leaves the target untouched, apply writes through the restore engine, rollback restores it exactly.
-    model.ClearAlignmentCommand.Execute(null); await Task.Delay(100);
     var (aMarks, cMarks) = (Part(sDefault, "Bookmarks"), Part(bDefault, "Bookmarks"));
     model.LeftSelected = aMarks; model.RightSelected = cMarks; await Task.Delay(100);
     Check(model.CompareBookmarksCommand.CanExecute(null), "Compare bookmarks is available for two Bookmarks components");
@@ -174,7 +172,7 @@ async Task RunAsync()
     for (var i = 0; i < 100 && leaf.Phase != BraveBackup.Application.Restore.RestorePhase.RolledBack; i++) await Task.Delay(200);
     Check(HashOf(live) == hashBefore, "Rollback restores the target byte-identical");
     leaf.Dispose();
-    // A target that changed after it was compared is refused and nothing is written.
+    // A target changed after the comparison is refused and nothing is written.
     var stale = new BookmarksCompareViewModel(aMarks.Node!, cMarks.Node!, "a", "b", safety) { ObserveBrowserState = () => BraveBackup.Platform.Processes.ProcessPresence.Stopped };
     var original = File.ReadAllBytes(live);
     File.WriteAllBytes(live, [.. original, (byte)'\n']);
@@ -186,28 +184,10 @@ async Task RunAsync()
     stale.Dispose();
     try { Directory.Delete(safety, true); } catch (IOException) { }
 
-    // Hand-arrange mode: blank rows by hand, then record the example to a file.
-    model.ClearAlignmentCommand.Execute(null); await Task.Delay(100);
-    model.LeftSelected = sDefault; model.RightSelected = bDefault;
-    model.IsTeaching = true;
-    var before = Rows(model.LeftRoots).Count;
-    model.TeachInsertBlank(sDefault);
-    Check(Rows(model.LeftRoots).Count == before + 1, "hand-arrange: a blank row can be inserted above the selected row");
-    model.TeachPlaceSign();
-    Check(model.Alignments.Count == 1 && model.Alignments[0].Left == sDefault, "hand-arrange: the sign can be placed between the selected rows");
-    model.TeachNote = "smoke";
-    model.RecordAlignmentBehaviourCommand.Execute(null);
-    var recorded = model.Status.Replace("Recorded alignment example: ", "");
-    Check(File.Exists(recorded) && File.ReadAllText(recorded).Contains("## After") && File.ReadAllText(recorded).Contains("⇄"), "the example was recorded: " + recorded);
-    File.Delete(recorded);
-    model.IsTeaching = false;
-    Check(Rows(model.LeftRoots).All(r => !r.IsSpacer), "leaving hand-arrange mode restores the automatic rows");
     if (pause)
     {
-        // Show the last example again and wait for the user: Arrange by hand + Record alignment behaviour writes docs/alignment-examples.
-        model.ClearAlignmentCommand.Execute(null); await Task.Delay(100);
-        await Align(sSettings, bSettings);
-        await Align(p1Marks, p2Marks);
+        // Leave the window open on a pairing made by hand so the result can be checked.
+        await Pair(Find(model.LeftRoots, "Profile 1"), Find(model.RightRoots, "Profile 2"));
         window.Width = 1150; window.Height = 700;
         Console.WriteLine("PAUSED: the window is open; close it when done.");
         var closed = new TaskCompletionSource();

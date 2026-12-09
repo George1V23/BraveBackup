@@ -1,46 +1,58 @@
 namespace BraveBackup.Backup.Compare;
 
 /// <summary>A left/right pair of nodes with their relation and the paired children.</summary>
-public sealed record PairedNode(CompareNode? Left, CompareNode? Right, CompareStatus Status, IReadOnlyList<PairedNode> Children);
+/// <param name="Manual">True when the user paired the two nodes by hand (Beyond Compare's "Align With") instead of by name.</param>
+public sealed record PairedNode(CompareNode? Left, CompareNode? Right, CompareStatus Status, IReadOnlyList<PairedNode> Children, bool Manual = false);
 
-/// <summary>Pairs the trees of two sources into aligned rows.</summary>
+/// <summary>
+/// Pairs the trees of two sources into aligned rows, the way the folder compare tools do: below a pair of folders the children are matched by name
+/// (a folder only with a folder, a file only with a file), rows run folders first and then files, each by name, and an item without a partner
+/// stands alone. The user can override the name matching for two nodes of the same kind (see <c>docs/sync-merge-alignment.md</c>).
+/// </summary>
 public static class NodeComparer
 {
     /// <summary>
     /// Pairs two roots. Roots of the same kind are compared with each other whatever their names (so any two installations or profiles can be
     /// compared); roots of different kinds are shown as two one-sided rows. Below the roots, children pair by <see cref="CompareNode.Key"/>.
     /// </summary>
-    public static IReadOnlyList<PairedNode> PairRoots(CompareNode? left, CompareNode? right)
+    public static IReadOnlyList<PairedNode> PairRoots(CompareNode? left, CompareNode? right, IReadOnlyList<(CompareNode Left, CompareNode Right)>? overrides = null)
     {
         if (left is null && right is null) return [];
-        if (left is not null && right is not null && left.Kind == right.Kind) return [Pair(left, right)];
+        if (left is not null && right is not null && left.Kind == right.Kind) return [Pair(left, right, overrides)];
         var rows = new List<PairedNode>();
-        if (left is not null) rows.Add(Pair(left, null));
-        if (right is not null) rows.Add(Pair(null, right));
+        if (left is not null) rows.Add(Pair(left, null, overrides));
+        if (right is not null) rows.Add(Pair(null, right, overrides));
         return rows;
     }
 
     /// <summary>Pairs two nodes and, recursively, their children.</summary>
-    public static PairedNode Pair(CompareNode? left, CompareNode? right)
+    public static PairedNode Pair(CompareNode? left, CompareNode? right, IReadOnlyList<(CompareNode Left, CompareNode Right)>? overrides = null, bool manual = false)
     {
-        var children = PairChildren(left?.Children ?? [], right?.Children ?? []);
-        return new PairedNode(left, right, StatusOf(left, right, children), children);
+        var children = PairChildren(left?.Children ?? [], right?.Children ?? [], overrides ?? []);
+        return new PairedNode(left, right, StatusOf(left, right, children), children, manual);
     }
 
-    private static IReadOnlyList<PairedNode> PairChildren(IReadOnlyList<CompareNode> left, IReadOnlyList<CompareNode> right)
+    private static bool IsFolder(CompareNode node) => node.Kind != CompareNodeKind.Component;
+
+    private static IReadOnlyList<PairedNode> PairChildren(IReadOnlyList<CompareNode> left, IReadOnlyList<CompareNode> right, IReadOnlyList<(CompareNode Left, CompareNode Right)> overrides)
     {
-        var rightByKey = right.ToDictionary(n => n.Key, StringComparer.OrdinalIgnoreCase);
-        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var rows = new List<PairedNode>();
+        var rows = new List<(PairedNode Pair, string SortName, bool Folder)>();
+        var usedRight = new HashSet<CompareNode>(ReferenceEqualityComparer.Instance);
         foreach (var l in left)
         {
-            rightByKey.TryGetValue(l.Key, out var r);
-            if (r is not null) used.Add(r.Key);
-            rows.Add(Pair(l, r));
+            var manual = overrides.FirstOrDefault(o => ReferenceEquals(o.Left, l) && right.Contains(o.Right));
+            var r = manual.Right ?? right.FirstOrDefault(x => !usedRight.Contains(x) && x.Kind == l.Kind && string.Equals(x.Key, l.Key, StringComparison.OrdinalIgnoreCase)
+                                                              && !overrides.Any(o => ReferenceEquals(o.Right, x)));
+            if (r is not null) usedRight.Add(r);
+            rows.Add((Pair(l, r, overrides, manual.Right is not null), l.Name, IsFolder(l)));
         }
-        rows.AddRange(right.Where(r => !used.Contains(r.Key)).Select(r => Pair(null, r)));
-        return rows;
+        foreach (var r in right.Where(x => !usedRight.Contains(x))) rows.Add((Pair(null, r, overrides), r.Name, IsFolder(r)));
+        return rows.OrderBy(x => x.Folder ? 0 : 1).ThenBy(x => x.SortName, StringComparer.OrdinalIgnoreCase).Select(x => x.Pair).ToList();
     }
+
+    /// <summary>Orders nodes the way paired rows are ordered: folders first, then files, each by name.</summary>
+    public static IReadOnlyList<CompareNode> Order(IEnumerable<CompareNode> nodes) =>
+        nodes.OrderBy(n => IsFolder(n) ? 0 : 1).ThenBy(n => n.Name, StringComparer.OrdinalIgnoreCase).ToList();
 
     private static CompareStatus StatusOf(CompareNode? left, CompareNode? right, IReadOnlyList<PairedNode> children)
     {

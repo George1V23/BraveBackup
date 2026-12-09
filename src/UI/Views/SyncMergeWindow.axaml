@@ -8,7 +8,7 @@
         WindowStartupLocation="CenterOwner">
     <Window.Resources>
         <TreeDataTemplate x:Key="NodeTemplate" x:DataType="vm:CompareTreeItem" ItemsSource="{Binding Children}">
-            <Border Classes="row" Classes.differs="{Binding IsDiffers}" Classes.onesided="{Binding IsOneSided}" Classes.same="{Binding IsSame}" Classes.unknown="{Binding IsUnknown}" MinHeight="22" HorizontalAlignment="Stretch">
+            <Border Classes="row" Classes.ghost="{Binding IsSpacer}" Classes.differs="{Binding IsDiffers}" Classes.onesided="{Binding IsOneSided}" Classes.same="{Binding IsSame}" Classes.unknown="{Binding IsUnknown}" Height="{Binding RowHeight}" HorizontalAlignment="Stretch">
                 <Panel>
                 <views:TreeLines />
                 <StackPanel Orientation="Horizontal" Spacing="8">
@@ -23,12 +23,13 @@
         <Style Selector="TreeViewItem" x:DataType="vm:CompareTreeItem"><Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" /><Setter Property="MinHeight" Value="0" /><Setter Property="Padding" Value="0" /></Style>
         <Style Selector="TreeViewItem /template/ ContentPresenter#PART_HeaderPresenter"><Setter Property="HorizontalContentAlignment" Value="Stretch" /></Style>
         <Style Selector="Border.row"><Setter Property="Padding" Value="4,2" /></Style>
+        <Style Selector="Border.row.ghost"><Setter Property="Background" Value="#14808080" /></Style>
         <Style Selector="Border.row.differs"><Setter Property="Background" Value="#33D9534F" /></Style>
         <Style Selector="Border.row.onesided"><Setter Property="Background" Value="#335B8DEF" /></Style>
         <Style Selector="Border.row.unknown"><Setter Property="Background" Value="#33E6A23C" /></Style>
         <Style Selector="Border.row.same TextBlock"><Setter Property="Opacity" Value="0.6" /></Style>
         <Style Selector="Button.chevron"><Setter Property="Padding" Value="0" /><Setter Property="Width" Value="18" /><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /></Style>
-        <Style Selector="Button.tool"><Setter Property="Padding" Value="10,4" /></Style>
+        <Style Selector="Button.tool"><Setter Property="Padding" Value="10,4" /><Setter Property="Margin" Value="0,0,4,4" /></Style>
         <!-- Boxed +/- expander instead of the Fluent chevron. -->
         <Style Selector="TreeViewItem /template/ ToggleButton#PART_ExpandCollapseChevron">
             <Setter Property="Template">
@@ -55,7 +56,7 @@
                 <TextBlock Text="{Binding Status}" Opacity="0.8" TextTrimming="CharacterEllipsis" />
             </DockPanel>
         </Border>
-        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="4" Margin="0,0,0,6">
+        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
             <Button Classes="tool" Content="Swap" Command="{Binding SwapCommand}" />
             <Border Width="10" />
             <Button Classes="tool" Content="All" Command="{Binding ShowAllCommand}" />
@@ -68,41 +69,13 @@
             <Button Classes="tool" Content="Refresh" Command="{Binding RefreshCommand}" />
             <Border Width="10" />
             <Button Classes="tool" Content="Align selected  ⇄" Command="{Binding AlignCommand}" />
+            <Button Classes="tool" Content="Unpair" Command="{Binding UnpairCommand}" />
             <Button Classes="tool" Content="Clear alignment" Command="{Binding ClearAlignmentCommand}" />
             <Button Classes="tool" Content="Compare bookmarks…" Command="{Binding CompareBookmarksCommand}" />
-            <Border Width="10" />
-            <ToggleButton Classes="tool" Content="Arrange by hand" IsChecked="{Binding IsTeaching}" IsVisible="{Binding CanTeach}" />
-        </StackPanel>
-        <StackPanel DockPanel.Dock="Top" IsVisible="{Binding IsTeaching}" Margin="0,0,0,6" Spacing="4">
-            <Grid ColumnDefinitions="*,40,*">
-                <StackPanel Orientation="Horizontal" Spacing="4">
-                    <TextBlock Text="Left row:" VerticalAlignment="Center" />
-                    <Button Classes="tool" Content="+ blank above" Click="LeftBlank" />
-                    <Button Classes="tool" Content="− blank above" Click="LeftUnblank" />
-                    <Button Classes="tool" Content="Up" Click="LeftUp" />
-                    <Button Classes="tool" Content="Down" Click="LeftDown" />
-                </StackPanel>
-                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4">
-                    <TextBlock Text="Right row:" VerticalAlignment="Center" />
-                    <Button Classes="tool" Content="+ blank above" Click="RightBlank" />
-                    <Button Classes="tool" Content="− blank above" Click="RightUnblank" />
-                    <Button Classes="tool" Content="Up" Click="RightUp" />
-                    <Button Classes="tool" Content="Down" Click="RightDown" />
-                </StackPanel>
-            </Grid>
-            <StackPanel Orientation="Horizontal" Spacing="4">
-                <TextBlock Text="Sign between the selected rows:" VerticalAlignment="Center" />
-                <Button Classes="tool" Content="Place ⇄" Click="PlaceSign" />
-                <Button Classes="tool" Content="Remove ⇄" Click="RemoveSign" />
-            </StackPanel>
-            <DockPanel>
-                <Button DockPanel.Dock="Right" Classes="tool" Content="Record alignment behaviour" Command="{Binding RecordAlignmentBehaviourCommand}" Margin="6,0,0,0" />
-                <TextBox Text="{Binding TeachNote}" Watermark="What should the alignment look like, and why? (saved with the example)" />
-            </DockPanel>
-        </StackPanel>
+        </WrapPanel>
         <Grid DockPanel.Dock="Top" ColumnDefinitions="*,40,*" Margin="0,0,0,6">
             <ComboBox ItemsSource="{Binding RootChoices}" SelectedItem="{Binding LeftChoice}" PlaceholderText="Choose a Brave installation or profile" HorizontalAlignment="Stretch" />
-                        <ComboBox Grid.Column="2" ItemsSource="{Binding RootChoices}" SelectedItem="{Binding RightChoice}" PlaceholderText="Choose a Brave installation or profile" HorizontalAlignment="Stretch" />
+            <ComboBox Grid.Column="2" ItemsSource="{Binding RootChoices}" SelectedItem="{Binding RightChoice}" PlaceholderText="Choose a Brave installation or profile" HorizontalAlignment="Stretch" />
         </Grid>
         <Grid ColumnDefinitions="*,40,*">
             <Border BorderBrush="#40808080" BorderThickness="1">
