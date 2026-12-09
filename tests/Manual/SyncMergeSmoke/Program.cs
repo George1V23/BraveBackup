@@ -57,6 +57,7 @@ async Task RunAsync()
         Console.WriteLine("LEFT : " + string.Join(", ", Rows(model.LeftRoots).Select(r => r.IsSpacer ? "·x" + r.GhostRows : r.Name)));
         Console.WriteLine("RIGHT: " + string.Join(", ", Rows(model.RightRoots).Select(r => r.IsSpacer ? "·x" + r.GhostRows : r.Name)));
     }
+    TreeView TreeOf(string name) => window.GetVisualDescendants().OfType<TreeView>().First(t => t.Name == name);
     CompareTreeItem Find(IEnumerable<CompareTreeItem> roots, string name) => Rows(roots).First(r => r.Name == name);
     CompareTreeItem Part(CompareTreeItem profile, string name) => profile.Children.First(c => c.Name == name);
     bool Facing(CompareTreeItem l, CompareTreeItem r) => model.RowPairs.Any(p => p.Left == l && p.Right == r);
@@ -133,12 +134,12 @@ async Task RunAsync()
     model.ShowAllCommand.Execute(null); await Task.Delay(300);
 
     // Both trees scroll together.
-    window.FindControl<TreeView>("LeftTree")!.MaxHeight = 100; window.FindControl<TreeView>("RightTree")!.MaxHeight = 100; await Task.Delay(400);
+    TreeOf("LeftTree").MaxHeight = 100; TreeOf("RightTree").MaxHeight = 100; await Task.Delay(400);
     var scrollers = window.GetVisualDescendants().OfType<ScrollViewer>().Where(v => v.Extent.Height > v.Viewport.Height).ToList();
     Check(scrollers.Count == 2, "both trees scroll when they are short");
     scrollers[0].Offset = new Vector(0, 40); await Task.Delay(200);
     Check(Math.Abs(scrollers[1].Offset.Y - scrollers[0].Offset.Y) < 1, "scrolling one tree scrolls the other");
-    window.FindControl<TreeView>("LeftTree")!.MaxHeight = double.PositiveInfinity; window.FindControl<TreeView>("RightTree")!.MaxHeight = double.PositiveInfinity;
+    TreeOf("LeftTree").MaxHeight = double.PositiveInfinity; TreeOf("RightTree").MaxHeight = double.PositiveInfinity;
 
     // Two profiles of different installations as the compared pair (profile level).
     (sDefault, bDefault) = (Find(model.LeftRoots, "Default"), Find(model.RightRoots, "Default"));
@@ -155,6 +156,24 @@ async Task RunAsync()
     var hashBefore = HashOf(live);
     var leaf = new BookmarksCompareViewModel(aMarks.Node!, cMarks.Node!, "Stable › Default", "Beta › Default", safety) { ObserveBrowserState = () => BraveBackup.Platform.Processes.ProcessPresence.Stopped };
     Check(leaf.Rows.Count > 0 && leaf.HasSummary, "the leaf window lists the differences (" + leaf.Rows.Count + ")");
+    Console.WriteLine("BOOKMARKS LEFT : " + string.Join(", ", Rows(leaf.LeftRoots).Select(r => r.IsSpacer ? "·x" + r.GhostRows : r.Name + (r.IsExpanded ? "" : "+"))));
+    Console.WriteLine("BOOKMARKS RIGHT: " + string.Join(", ", Rows(leaf.RightRoots).Select(r => r.IsSpacer ? "·x" + r.GhostRows : r.Name + (r.IsExpanded ? "" : "+"))));
+    Check(leaf.LeftRoots.Count == leaf.RightRoots.Count && leaf.LeftRoots.All(r => r.Node?.Kind == BraveBackup.Backup.Compare.CompareNodeKind.Folder), "the bookmarks windows starts with the main folders side by side");
+    Check(leaf.LeftRoots.Where(r => !r.IsSpacer).All(r => !r.IsExpanded || r.Children.Count == 0), "the main folders start collapsed");
+    leaf.ExpandAllCommand.Execute(null); await Task.Delay(200);
+    var folderNames = leaf.LeftRoots.SelectMany(r => r.Children).Concat(leaf.LeftRoots.SelectMany(r => r.Children).SelectMany(c => c.Children)).Where(c => !c.IsSpacer && c.Node!.Kind == BraveBackup.Backup.Compare.CompareNodeKind.Folder).ToList();
+    bool FoldersFirst(IEnumerable<CompareTreeItem> kids) { var list = kids.Where(k => !k.IsSpacer).Select(k => k.Node!.Kind == BraveBackup.Backup.Compare.CompareNodeKind.Folder ? 0 : 1).ToList(); return list.SequenceEqual(list.Order()); }
+    Check(leaf.LeftRoots.All(r => FoldersFirst(r.Children)), "inside a folder the folders come before the bookmarks");
+    leaf.CollapseAllCommand.Execute(null); await Task.Delay(200);
+    {
+        var shown = new BookmarksCompareViewModel(aMarks.Node!, cMarks.Node!, "Stable › Default", "Beta › Default", safety);
+        var leafWindow = new BookmarksCompareWindow(shown) { Width = 1000, Height = 560 };
+        leafWindow.Show(); await Task.Delay(600);
+        Save(leafWindow, Path.Combine(repo, "docs", "screenshots", "bookmarks-compare-collapsed.png"));
+        shown.ExpandAllCommand.Execute(null); await Task.Delay(500);
+        Save(leafWindow, Path.Combine(repo, "docs", "screenshots", "bookmarks-compare-window.png"));
+        leafWindow.Close();
+    }
     leaf.LeftToRight = false;
     Check(leaf.Rows.Count >= 0 && leaf.DirectionText.Contains('←'), "the direction can be reversed");
     leaf.LeftToRight = true;

@@ -4,7 +4,7 @@ using BraveBackup.Platform.Files;
 namespace BraveBackup.Backup.Compare;
 
 /// <summary>The level of a node in a compare tree.</summary>
-public enum CompareNodeKind { Installation, Profile, Component }
+public enum CompareNodeKind { Installation, Profile, Component, Folder, Bookmark }
 
 /// <summary>How the two sides of a paired row relate.</summary>
 public enum CompareStatus
@@ -36,6 +36,9 @@ public sealed record CompareNode(
 
     /// <summary>The profile this node belongs to when the source is an installed Brave (needed to write back).</summary>
     public BraveProfileInfo? Profile { get; init; }
+
+    /// <summary>For a <see cref="CompareNodeKind.Bookmark"/> node: the bookmark entry (root, folders, title, address) it stands for.</summary>
+    public BraveBackup.Backup.Categories.Bookmarks.BookmarkEntry? Entry { get; init; }
 
     /// <summary>The real file behind the component, for the Apply-time check that it still matches <see cref="Staged"/>.</summary>
     public string? LivePath { get; init; }

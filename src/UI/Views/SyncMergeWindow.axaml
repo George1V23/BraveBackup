@@ -6,48 +6,8 @@
         xmlns:views="using:BraveBackup.UI.Views"
         Title="Sync &amp; Merge" Width="1100" Height="680" MinWidth="720" MinHeight="400"
         WindowStartupLocation="CenterOwner">
-    <Window.Resources>
-        <TreeDataTemplate x:Key="NodeTemplate" x:DataType="vm:CompareTreeItem" ItemsSource="{Binding Children}">
-            <Border Classes="row" Classes.ghost="{Binding IsSpacer}" Classes.differs="{Binding IsDiffers}" Classes.onesided="{Binding IsOneSided}" Classes.same="{Binding IsSame}" Classes.unknown="{Binding IsUnknown}" Height="{Binding RowHeight}" HorizontalAlignment="Stretch">
-                <Panel>
-                <views:TreeLines />
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                    <TextBlock Text="{Binding Summary}" Opacity="0.6" VerticalAlignment="Center" />
-                </StackPanel>
-                </Panel>
-            </Border>
-        </TreeDataTemplate>
-    </Window.Resources>
     <Window.Styles>
-        <Style Selector="TreeViewItem" x:DataType="vm:CompareTreeItem"><Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" /><Setter Property="MinHeight" Value="0" /><Setter Property="Padding" Value="0" /></Style>
-        <Style Selector="TreeViewItem /template/ ContentPresenter#PART_HeaderPresenter"><Setter Property="HorizontalContentAlignment" Value="Stretch" /></Style>
-        <Style Selector="Border.row"><Setter Property="Padding" Value="4,2" /></Style>
-        <Style Selector="Border.row.ghost"><Setter Property="Background" Value="#14808080" /></Style>
-        <Style Selector="Border.row.differs"><Setter Property="Background" Value="#33D9534F" /></Style>
-        <Style Selector="Border.row.onesided"><Setter Property="Background" Value="#335B8DEF" /></Style>
-        <Style Selector="Border.row.unknown"><Setter Property="Background" Value="#33E6A23C" /></Style>
-        <Style Selector="Border.row.same TextBlock"><Setter Property="Opacity" Value="0.6" /></Style>
-        <Style Selector="Button.chevron"><Setter Property="Padding" Value="0" /><Setter Property="Width" Value="18" /><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /></Style>
         <Style Selector="Button.tool"><Setter Property="Padding" Value="10,4" /><Setter Property="Margin" Value="0,0,4,4" /></Style>
-        <!-- Boxed +/- expander instead of the Fluent chevron. -->
-        <Style Selector="TreeViewItem /template/ ToggleButton#PART_ExpandCollapseChevron">
-            <Setter Property="Template">
-                <ControlTemplate>
-                    <Border Background="Transparent" Width="16" Height="16">
-                        <Border Width="11" Height="11" BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseMediumBrush}" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <Panel>
-                                <Rectangle Width="5" Height="1" Fill="{DynamicResource SystemControlForegroundBaseHighBrush}" />
-                                <Rectangle Name="Vertical" Width="1" Height="5" Fill="{DynamicResource SystemControlForegroundBaseHighBrush}" />
-                            </Panel>
-                        </Border>
-                    </Border>
-                </ControlTemplate>
-            </Setter>
-        </Style>
-        <Style Selector="TreeViewItem /template/ ToggleButton#PART_ExpandCollapseChevron:checked /template/ Rectangle#Vertical">
-            <Setter Property="IsVisible" Value="False" />
-        </Style>
     </Window.Styles>
     <DockPanel Margin="8">
         <Border DockPanel.Dock="Bottom" BorderThickness="0,1,0,0" BorderBrush="#40808080" Padding="6,4">
@@ -77,14 +37,6 @@
             <ComboBox ItemsSource="{Binding RootChoices}" SelectedItem="{Binding LeftChoice}" PlaceholderText="Choose a Brave installation or profile" HorizontalAlignment="Stretch" />
             <ComboBox Grid.Column="2" ItemsSource="{Binding RootChoices}" SelectedItem="{Binding RightChoice}" PlaceholderText="Choose a Brave installation or profile" HorizontalAlignment="Stretch" />
         </Grid>
-        <Grid ColumnDefinitions="*,40,*">
-            <Border BorderBrush="#40808080" BorderThickness="1">
-                <TreeView x:Name="LeftTree" ItemsSource="{Binding LeftRoots}" SelectedItem="{Binding LeftSelected}" ItemTemplate="{StaticResource NodeTemplate}" Padding="0" />
-            </Border>
-            <views:AlignmentMarks x:Name="Marks" Grid.Column="1" />
-            <Border Grid.Column="2" BorderBrush="#40808080" BorderThickness="1">
-                <TreeView x:Name="RightTree" ItemsSource="{Binding RightRoots}" SelectedItem="{Binding RightSelected}" ItemTemplate="{StaticResource NodeTemplate}" Padding="0" />
-            </Border>
-        </Grid>
+        <views:AlignedTreesView />
     </DockPanel>
 </Window>

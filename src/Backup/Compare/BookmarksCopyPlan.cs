@@ -31,6 +31,10 @@ public sealed class BookmarksCopyPlan
     /// <summary>Gets whether the target is a live Brave profile that Apply may write (backups and exports are written by a later step).</summary>
     public bool CanWrite => To.App is not null && To.Profile is not null && To.LivePath is not null;
 
+    /// <summary>Parses the working copy of a Bookmarks component. Reads only.</summary>
+    /// <exception cref="InvalidOperationException">The node has no working copy of its bookmarks.</exception>
+    public static BraveBookmarksFile Read(CompareNode node) => Parse(File.ReadAllBytes(Copy(node).Path));
+
     /// <summary>Compares the working copies of two Bookmarks components. Reads only.</summary>
     /// <exception cref="InvalidOperationException">A node has no working copy of its bookmarks.</exception>
     public static BookmarksCopyPlan Build(CompareNode from, CompareNode to) =>

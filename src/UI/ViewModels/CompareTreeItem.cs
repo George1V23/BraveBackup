@@ -1,5 +1,6 @@
 using System;
 using System.Collections.ObjectModel;
+using Avalonia.Media;
 using BraveBackup.Backup.Compare;
 using CommunityToolkit.Mvvm.ComponentModel;
 
@@ -57,6 +58,23 @@ public sealed partial class CompareTreeItem : ObservableObject
 
     /// <summary>Gets whether this row is a blank spacer (not selectable).</summary>
     public bool IsSpacer => Node is null;
+
+    private static readonly Geometry FolderIcon = Geometry.Parse("M20,18H4V8H20M20,6H12L10,4H4C2.89,4 2,4.89 2,6V18A2,2 0 0,0 4,20H20A2,2 0 0,0 22,18V8C22,6.89 21.1,6 20,6Z");
+    private static readonly Geometry SiteIcon = Geometry.Parse("M12,2A10,10 0 1,0 12,22A10,10 0 1,0 12,2M12,4A8,8 0 1,1 12,20A8,8 0 1,1 12,4M4,11H20V13H4M12,4C14.5,6.5 15.5,9.2 15.5,12C15.5,14.8 14.5,17.5 12,20C9.5,17.5 8.5,14.8 8.5,12C8.5,9.2 9.5,6.5 12,4Z");
+
+    /// <summary>Gets the small icon in front of the name: a folder for folders, a globe for bookmarks; none for the other nodes.</summary>
+    public Geometry? Icon => Node?.Kind switch
+    {
+        CompareNodeKind.Folder => FolderIcon,
+        CompareNodeKind.Bookmark => SiteIcon,
+        _ => null
+    };
+
+    /// <summary>Gets whether the row shows an icon.</summary>
+    public bool HasIcon => Icon is not null;
+
+    /// <summary>Gets whether the row is a bookmark (shown in regular weight, folders in bold).</summary>
+    public bool IsBookmark => Node?.Kind == CompareNodeKind.Bookmark;
 
     /// <summary>Gets the display name.</summary>
     public string Name => Node?.Name ?? "";
