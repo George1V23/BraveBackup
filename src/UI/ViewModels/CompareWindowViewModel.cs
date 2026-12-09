@@ -154,7 +154,7 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>Align needs a node selected on each side, of the same kind and, for components, the same category (from any profile).</summary>
-    private bool CanAlign() => HasAnchorPair();
+    private bool CanAlign() => !IsTeaching && HasAnchorPair();
 
     private static bool IsSelfOrDescendant(CompareTreeItem item, CompareTreeItem ancestor)
     {
@@ -188,6 +188,94 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
         Realign();
         Status = "Aligned " + _alignments.Count + (_alignments.Count == 1 ? " pair" : " pairs") + ": " + left.Name + " ⇄ " + right.Name + "."
             + (crossing > 0 ? " " + crossing + " earlier alignment(s) that crossed it were cleared." : "");
+    }
+
+    /// <summary>Gets whether the hand-arrange tool (a Debug-only developer aid) is offered.</summary>
+    public bool CanTeach => SampleData.Enabled;
+
+    /// <summary>Gets or sets whether rows are being arranged by hand to record an alignment example. Automatic alignment is paused meanwhile.</summary>
+    [ObservableProperty] private bool _isTeaching;
+
+    /// <summary>Gets or sets the free-text description saved with a recorded example.</summary>
+    [ObservableProperty] private string _teachNote = "";
+
+    private string _teachBefore = "";
+
+    partial void OnIsTeachingChanged(bool value)
+    {
+        if (value) _teachBefore = Describe();
+        else Realign(); // leaving: the automatic algorithm takes over again
+        AlignCommand.NotifyCanExecuteChanged();
+        RecordAlignmentBehaviourCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>Inserts one blank row above <paramref name="item"/> (hand-arrange mode).</summary>
+    public void TeachInsertBlank(CompareTreeItem? item) { if (IsTeaching && item is not null) Pad(item.Siblings, item, 1); }
+
+    /// <summary>Removes the blank row directly above <paramref name="item"/>, if there is one (hand-arrange mode).</summary>
+    public void TeachRemoveBlank(CompareTreeItem? item)
+    {
+        if (!IsTeaching || item is null) return;
+        var at = item.Siblings.IndexOf(item);
+        if (at > 0 && item.Siblings[at - 1] is { IsSpacer: true } spacer) { item.Siblings.RemoveAt(at - 1); _spacers.Remove(spacer); }
+    }
+
+    /// <summary>Moves <paramref name="item"/> one place up or down among its siblings (hand-arrange mode); undone when leaving the mode.</summary>
+    public void TeachMove(CompareTreeItem? item, int delta)
+    {
+        if (!IsTeaching || item is null) return;
+        var at = item.Siblings.IndexOf(item);
+        var to = at + delta;
+        if (at < 0 || to < 0 || to >= item.Siblings.Count) return;
+        _moved.Add((item, at));
+        item.Siblings.Move(at, to);
+    }
+
+    /// <summary>
+    /// Saves the current hand-arranged rows as a Markdown example under <c>docs/alignment-examples</c> (next to the solution file when found): the nodes that
+    /// were selected, the alignments in place, the rows before and after, and the note. The examples are the specification for the alignment algorithm.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(IsTeaching))]
+    private void RecordAlignmentBehaviour()
+    {
+        var folder = ExamplesFolder();
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, "example-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".md");
+        string PathOf(CompareTreeItem? i) { var parts = new List<string>(); for (var n = i; n is not null; n = n.Parent) parts.Insert(0, n.Name); return i is null ? "(none)" : string.Join(" > ", parts); }
+        var text = "# Alignment example\n\n"
+            + "Note: " + (string.IsNullOrWhiteSpace(TeachNote) ? "(none)" : TeachNote.Trim()) + "\n\n"
+            + "Selected left : " + PathOf(LeftSelected) + "\nSelected right: " + PathOf(RightSelected) + "\n\n"
+            + "Alignments in place when arranging started:\n" + (_alignments.Count == 0 ? "  (none)\n" : string.Concat(_alignments.Select(a => "  " + PathOf(a.Left) + "  <->  " + PathOf(a.Right) + "\n"))) + "\n"
+            + "## Before (rows side by side; ► = selected, · = blank row)\n\n```\n" + _teachBefore + "```\n\n"
+            + "## After (arranged by hand)\n\n```\n" + Describe() + "```\n";
+        File.WriteAllText(path, text);
+        Status = "Recorded alignment example: " + path;
+    }
+
+    private static string ExamplesFolder()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+            if (File.Exists(Path.Combine(dir.FullName, "BraveBackup.slnx"))) return Path.Combine(dir.FullName, "docs", "alignment-examples");
+        return Path.Combine(Path.GetTempPath(), "BraveBackup-alignment-examples");
+    }
+
+    /// <summary>The visible rows of both trees side by side, one line per row; indentation is the depth.</summary>
+    private string Describe()
+    {
+        List<string> Side(IEnumerable<CompareTreeItem> roots, CompareTreeItem? selected)
+        {
+            var lines = new List<string>();
+            void Walk(CompareTreeItem item, int depth)
+            {
+                lines.Add(new string(' ', depth * 2) + (item.IsSpacer ? "·" : (ReferenceEquals(item, selected) ? "► " : "") + item.Name + " [" + item.Node?.Kind + "]"));
+                if (item.IsExpanded) foreach (var child in item.Children) Walk(child, depth + 1);
+            }
+            foreach (var root in roots) Walk(root, 0);
+            return lines;
+        }
+        var (l, r) = (Side(LeftRoots, LeftSelected), Side(RightRoots, RightSelected));
+        var width = l.Count == 0 ? 0 : l.Max(x => x.Length) + 4;
+        return string.Concat(Enumerable.Range(0, Math.Max(l.Count, r.Count)).Select(i => (i < l.Count ? l[i] : "").PadRight(width) + "| " + (i < r.Count ? r[i] : "") + "\n"));
     }
 
     /// <summary>Removes the blank rows inserted by Align and stops mirroring expansion.</summary>
@@ -309,7 +397,7 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
     {
         var collapsed = left ? _collapsedLeft : _collapsedRight;
         if (item.IsExpanded) collapsed.Remove(item.Path); else collapsed.Add(item.Path);
-        if (_alignments.Count == 0 || _mirroring) return;
+        if (_alignments.Count == 0 || _mirroring || IsTeaching) return;
         _mirroring = true;
         try
         {
