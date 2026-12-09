@@ -120,6 +120,15 @@ async Task RunAsync()
     await Align(sDefault, bDefault);
     Check(Row(model.LeftRoots, sDefault) == Row(model.RightRoots, bDefault), "the two profiles line up");
     Check(Rows(model.LeftRoots).Concat(Rows(model.RightRoots)).All(r => !r.IsSpacer), "the earlier alignment of the profiles' children was cleared");
+
+    // A child of an aligned node aligned with a child of another (not aligned) node goes to the bottom of its parent's children.
+    var (xMarks, yMarks) = (Part(sDefault, "Bookmarks"), Part(Profile(model.RightRoots, "Profile 2"), "Bookmarks"));
+    await Align(xMarks, yMarks);
+    Check(Row(model.LeftRoots, sDefault) == Row(model.RightRoots, bDefault), "the aligned profiles stay on one row");
+    Check(Row(model.LeftRoots, xMarks) == Row(model.RightRoots, yMarks), "the child is aligned with the child of the other profile");
+    Check(sDefault.Children.Last(c => !c.IsSpacer) == xMarks, "and it sits at the bottom of its parent's children");
+    model.ClearAlignmentCommand.Execute(null); await Task.Delay(100);
+    Check(sDefault.Children.First() == xMarks, "Clear alignment puts it back in its place");
     window.Close();
     Console.WriteLine("SCREENSHOT " + shot);
 }
