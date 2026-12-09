@@ -28,6 +28,8 @@ public partial class SyncMergeWindow : Window
     }
 
     private CompareWindowViewModel Model => (CompareWindowViewModel)DataContext!;
+    private void PlaceSign(object? s, Avalonia.Interactivity.RoutedEventArgs e) => Model.TeachPlaceSign();
+    private void RemoveSign(object? s, Avalonia.Interactivity.RoutedEventArgs e) => Model.TeachRemoveSign();
     private void LeftBlank(object? s, Avalonia.Interactivity.RoutedEventArgs e) => Model.TeachInsertBlank(Model.LeftSelected);
     private void RightBlank(object? s, Avalonia.Interactivity.RoutedEventArgs e) => Model.TeachInsertBlank(Model.RightSelected);
     private void LeftUnblank(object? s, Avalonia.Interactivity.RoutedEventArgs e) => Model.TeachRemoveBlank(Model.LeftSelected);

@@ -39,7 +39,10 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
     private readonly List<(CompareTreeItem Item, int Index)> _moved = new();
 
     /// <summary>Gets the established alignments (left row, right row); the middle strip draws a sign for each.</summary>
-    public IReadOnlyList<(CompareTreeItem Left, CompareTreeItem Right)> Alignments => _alignments;
+    public IReadOnlyList<(CompareTreeItem Left, CompareTreeItem Right)> Alignments => IsTeaching ? _signs : _alignments;
+
+    // Signs placed by hand in hand-arrange mode (start as a copy of the automatic alignments).
+    private readonly List<(CompareTreeItem Left, CompareTreeItem Right)> _signs = new();
     private Dictionary<CompareNode, PairedNode> _pairs = new(ReferenceEqualityComparer.Instance);
     private Dictionary<CompareNode, CompareTreeItem> _leftItems = new(ReferenceEqualityComparer.Instance);
     private Dictionary<CompareNode, CompareTreeItem> _rightItems = new(ReferenceEqualityComparer.Instance);
@@ -203,7 +206,7 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
 
     partial void OnIsTeachingChanged(bool value)
     {
-        if (value) _teachBefore = Describe();
+        if (value) { _teachBefore = Describe(); _signs.Clear(); _signs.AddRange(_alignments); }
         else Realign(); // leaving: the automatic algorithm takes over again
         AlignCommand.NotifyCanExecuteChanged();
         RecordAlignmentBehaviourCommand.NotifyCanExecuteChanged();
@@ -211,6 +214,23 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
 
     /// <summary>Inserts one blank row above <paramref name="item"/> (hand-arrange mode).</summary>
     public void TeachInsertBlank(CompareTreeItem? item) { if (IsTeaching && item is not null) Pad(item.Siblings, item, 1); }
+
+    /// <summary>Places the alignment sign between the two selected rows, wherever they currently are (hand-arrange mode).</summary>
+    public void TeachPlaceSign()
+    {
+        if (!IsTeaching || LeftSelected is null || RightSelected is null) return;
+        _signs.RemoveAll(a => ReferenceEquals(a.Left, LeftSelected) || ReferenceEquals(a.Right, RightSelected));
+        _signs.Add((LeftSelected, RightSelected));
+        OnPropertyChanged(nameof(Alignments));
+    }
+
+    /// <summary>Removes the sign attached to either selected row (hand-arrange mode).</summary>
+    public void TeachRemoveSign()
+    {
+        if (!IsTeaching) return;
+        _signs.RemoveAll(a => ReferenceEquals(a.Left, LeftSelected) || ReferenceEquals(a.Right, RightSelected));
+        OnPropertyChanged(nameof(Alignments));
+    }
 
     /// <summary>Removes the blank row directly above <paramref name="item"/>, if there is one (hand-arrange mode).</summary>
     public void TeachRemoveBlank(CompareTreeItem? item)
@@ -259,23 +279,34 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
         return Path.Combine(Path.GetTempPath(), "BraveBackup-alignment-examples");
     }
 
-    /// <summary>The visible rows of both trees side by side, one line per row; indentation is the depth.</summary>
+    /// <summary>
+    /// The visible rows of both trees side by side, one line per row; indentation is the depth. A row pair joined by an alignment sign shows ⇄ between the
+    /// columns, otherwise |; signs joining rows on different lines are listed under the rows.
+    /// </summary>
     private string Describe()
     {
-        List<string> Side(IEnumerable<CompareTreeItem> roots, CompareTreeItem? selected)
+        List<(string Text, CompareTreeItem Item)> Side(IEnumerable<CompareTreeItem> roots, CompareTreeItem? selected)
         {
-            var lines = new List<string>();
+            var lines = new List<(string, CompareTreeItem)>();
             void Walk(CompareTreeItem item, int depth)
             {
-                lines.Add(new string(' ', depth * 2) + (item.IsSpacer ? "·" : (ReferenceEquals(item, selected) ? "► " : "") + item.Name + " [" + item.Node?.Kind + "]"));
+                lines.Add((new string(' ', depth * 2) + (item.IsSpacer ? "·" : (ReferenceEquals(item, selected) ? "► " : "") + item.Name + " [" + item.Node?.Kind + "]"), item));
                 if (item.IsExpanded) foreach (var child in item.Children) Walk(child, depth + 1);
             }
             foreach (var root in roots) Walk(root, 0);
             return lines;
         }
         var (l, r) = (Side(LeftRoots, LeftSelected), Side(RightRoots, RightSelected));
-        var width = l.Count == 0 ? 0 : l.Max(x => x.Length) + 4;
-        return string.Concat(Enumerable.Range(0, Math.Max(l.Count, r.Count)).Select(i => (i < l.Count ? l[i] : "").PadRight(width) + "| " + (i < r.Count ? r[i] : "") + "\n"));
+        var signs = Alignments;
+        var width = l.Count == 0 ? 0 : l.Max(x => x.Text.Length) + 4;
+        var rows = string.Concat(Enumerable.Range(0, Math.Max(l.Count, r.Count)).Select(i =>
+        {
+            var sign = i < l.Count && i < r.Count && signs.Any(a => ReferenceEquals(a.Left, l[i].Item) && ReferenceEquals(a.Right, r[i].Item));
+            return (i < l.Count ? l[i].Text : "").PadRight(width) + (sign ? "⇄ " : "| ") + (i < r.Count ? r[i].Text : "") + "\n";
+        }));
+        var slanted = signs.Where(a => { var x = l.FindIndex(e => ReferenceEquals(e.Item, a.Left)); var y = r.FindIndex(e => ReferenceEquals(e.Item, a.Right)); return x != y; })
+            .Select(a => "  sign: " + a.Left.Name + " (left row " + l.FindIndex(e => ReferenceEquals(e.Item, a.Left)) + ")  ⇄  " + a.Right.Name + " (right row " + r.FindIndex(e => ReferenceEquals(e.Item, a.Right)) + ")\n");
+        return rows + string.Concat(slanted);
     }
 
     /// <summary>Removes the blank rows inserted by Align and stops mirroring expansion.</summary>
