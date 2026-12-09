@@ -50,9 +50,12 @@
     </Window.Styles>
     <DockPanel Margin="8">
         <Border DockPanel.Dock="Bottom" BorderThickness="0,1,0,0" BorderBrush="#40808080" Padding="6,4">
-            <TextBlock Text="{Binding Status}" Opacity="0.8" />
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding AlignText}" Opacity="0.6" Margin="12,0,0,0" />
+                <TextBlock Text="{Binding Status}" Opacity="0.8" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
         </Border>
-        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="4" Margin="0,0,0,6">
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="4" Margin="0,0,0,6" HorizontalAlignment="Right">
             <Button Classes="tool" Content="Swap" Command="{Binding SwapCommand}" />
             <Border Width="10" />
             <Button Classes="tool" Content="All" Command="{Binding ShowAllCommand}" />
@@ -63,21 +66,19 @@
             <Button Classes="tool" Content="Collapse" Command="{Binding CollapseAllCommand}" />
             <Border Width="10" />
             <Button Classes="tool" Content="Refresh" Command="{Binding RefreshCommand}" />
+            <Border Width="10" />
+            <Button Classes="tool" Content="Align selected  ⇄" Command="{Binding AlignCommand}" />
+            <Button Classes="tool" Content="Clear alignment" Command="{Binding ClearAlignmentCommand}" />
         </StackPanel>
-        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,150,*" Margin="0,0,0,6">
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,40,*" Margin="0,0,0,6">
             <ComboBox ItemsSource="{Binding RootChoices}" SelectedItem="{Binding LeftChoice}" PlaceholderText="Choose a Brave installation or profile" HorizontalAlignment="Stretch" />
-            <TextBlock Grid.Column="1" Text="⇄" HorizontalAlignment="Center" VerticalAlignment="Center" />
-            <ComboBox Grid.Column="2" ItemsSource="{Binding RootChoices}" SelectedItem="{Binding RightChoice}" PlaceholderText="Choose a Brave installation or profile" HorizontalAlignment="Stretch" />
+                        <ComboBox Grid.Column="2" ItemsSource="{Binding RootChoices}" SelectedItem="{Binding RightChoice}" PlaceholderText="Choose a Brave installation or profile" HorizontalAlignment="Stretch" />
         </Grid>
-        <Grid ColumnDefinitions="*,150,*">
+        <Grid ColumnDefinitions="*,40,*">
             <Border BorderBrush="#40808080" BorderThickness="1">
                 <TreeView x:Name="LeftTree" ItemsSource="{Binding LeftRoots}" SelectedItem="{Binding LeftSelected}" ItemTemplate="{StaticResource NodeTemplate}" Padding="0" />
             </Border>
-            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="6" Margin="8,0">
-                <Button Content="Align selected  ⇄" Command="{Binding AlignCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
-                <Button Content="Clear alignment" Command="{Binding ClearAlignmentCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
-                <TextBlock Text="{Binding AlignText}" FontSize="11" Opacity="0.7" TextWrapping="Wrap" TextAlignment="Center" />
-            </StackPanel>
+            <views:AlignmentMarks x:Name="Marks" Grid.Column="1" />
             <Border Grid.Column="2" BorderBrush="#40808080" BorderThickness="1">
                 <TreeView x:Name="RightTree" ItemsSource="{Binding RightRoots}" SelectedItem="{Binding RightSelected}" ItemTemplate="{StaticResource NodeTemplate}" Padding="0" />
             </Border>

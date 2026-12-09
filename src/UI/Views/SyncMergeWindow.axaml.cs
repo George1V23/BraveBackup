@@ -22,6 +22,9 @@ public partial class SyncMergeWindow : Window
         DataContext = model;
         Closed += (_, _) => model.Dispose();
         Opened += (_, _) => SynchronizeScrolling(this.FindControl<TreeView>("LeftTree")!, this.FindControl<TreeView>("RightTree")!);
+        var marks = this.FindControl<AlignmentMarks>("Marks")!;
+        marks.LeftTree = this.FindControl<TreeView>("LeftTree");
+        marks.RightTree = this.FindControl<TreeView>("RightTree");
     }
 
     /// <summary>Keeps the vertical scroll position of the two trees equal, so aligned rows stay side by side while scrolling.</summary>
