@@ -135,6 +135,48 @@ async Task RunAsync()
     Check(sDefault.Children.Select(c => c.Name).SequenceEqual(["Sessions", "Passwords", "Bookmarks", "Settings"]), "example 2: Bookmarks switched places downward among its siblings");
     Check(Rows(model.LeftRoots).Concat(Rows(model.RightRoots)).All(r => !r.IsSpacer), "example 2: no blank rows");
 
+    // Bookmarks leaf window: compare, abort leaves the target untouched, apply writes through the restore engine, rollback restores it exactly.
+    model.ClearAlignmentCommand.Execute(null); await Task.Delay(100);
+    var (aMarks, cMarks) = (Part(sDefault, "Bookmarks"), Part(bDefault, "Bookmarks"));
+    model.LeftSelected = aMarks; model.RightSelected = cMarks; await Task.Delay(100);
+    Check(model.CompareBookmarksCommand.CanExecute(null), "Compare bookmarks is available for two Bookmarks components");
+    model.LeftSelected = Part(sDefault, "Settings"); await Task.Delay(100);
+    Check(!model.CompareBookmarksCommand.CanExecute(null), "Compare bookmarks is not available for other components");
+    string HashOf(string path) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)));
+    var safety = Path.Combine(Path.GetTempPath(), "sync-merge-smoke-safety-" + Guid.NewGuid().ToString("N"));
+    var live = cMarks.Node!.LivePath!;
+    var hashBefore = HashOf(live);
+    var leaf = new BookmarksCompareViewModel(aMarks.Node!, cMarks.Node!, "Stable › Default", "Beta › Default", safety) { ObserveBrowserState = () => BraveBackup.Platform.Processes.ProcessPresence.Stopped };
+    Check(leaf.Rows.Count > 0 && leaf.HasSummary, "the leaf window lists the differences (" + leaf.Rows.Count + ")");
+    leaf.LeftToRight = false;
+    Check(leaf.Rows.Count >= 0 && leaf.DirectionText.Contains('←'), "the direction can be reversed");
+    leaf.LeftToRight = true;
+    var leafClosed = false; leaf.Close = () => leafClosed = true;
+    leaf.AbortCommand.Execute(null);
+    Check(leafClosed && HashOf(live) == hashBefore, "Abort closes and leaves the target file byte-identical");
+    Check(leaf.ApplyCommand.CanExecute(null), "Apply is available for a live profile with differences");
+    foreach (var row in leaf.Rows) row.Selected = row.Options.First(o => o.Value is BraveBackup.Backup.Categories.Bookmarks.BookmarkResolution.Add or BraveBackup.Backup.Categories.Bookmarks.BookmarkResolution.TakeSource);
+    await leaf.ApplyCommand.ExecuteAsync(null);
+    for (var i = 0; i < 100 && !leaf.IsFinished; i++) await Task.Delay(200);
+    Console.WriteLine("APPLY: " + leaf.Title + " | " + leaf.Message);
+    Check(leaf.IsFinished && HashOf(live) != hashBefore, "Apply wrote the merged bookmarks into the target");
+    leaf.OfferRollbackCommand.Execute(null); await Task.Delay(200);
+    await leaf.RollBackCommand.ExecuteAsync(null);
+    for (var i = 0; i < 100 && leaf.Phase != BraveBackup.Application.Restore.RestorePhase.RolledBack; i++) await Task.Delay(200);
+    Check(HashOf(live) == hashBefore, "Rollback restores the target byte-identical");
+    leaf.Dispose();
+    // A target that changed after it was compared is refused and nothing is written.
+    var stale = new BookmarksCompareViewModel(aMarks.Node!, cMarks.Node!, "a", "b", safety) { ObserveBrowserState = () => BraveBackup.Platform.Processes.ProcessPresence.Stopped };
+    var original = File.ReadAllBytes(live);
+    File.WriteAllBytes(live, [.. original, (byte)'\n']);
+    foreach (var row in stale.Rows) row.Selected = row.Options.First(o => o.Value is BraveBackup.Backup.Categories.Bookmarks.BookmarkResolution.Add or BraveBackup.Backup.Categories.Bookmarks.BookmarkResolution.TakeSource);
+    var changedHash = HashOf(live);
+    await stale.ApplyCommand.ExecuteAsync(null);
+    Check(stale.Message.Contains("changed since") && HashOf(live) == changedHash && !stale.IsOperationOpen, "a target changed after the comparison is refused and not written");
+    File.WriteAllBytes(live, original);
+    stale.Dispose();
+    try { Directory.Delete(safety, true); } catch (IOException) { }
+
     // Hand-arrange mode: blank rows by hand, then record the example to a file.
     model.ClearAlignmentCommand.Execute(null); await Task.Delay(100);
     model.LeftSelected = sDefault; model.RightSelected = bDefault;
