@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
@@ -14,15 +15,18 @@ using CommunityToolkit.Mvvm.Input;
 namespace BraveBackup.UI.ViewModels;
 
 /// <summary>
-/// The bookmarks leaf of Sync &amp; Merge: compares the working copies of two Bookmarks components and copies the differences one way or the other.
+/// The bookmarks window of Sync &amp; Merge: the working copies of two Bookmarks components as two aligned trees (main folders, folders, bookmarks;
+/// folders first, then bookmarks, each by name) and a way to copy the differences one way or the other.
 /// Choosing a direction and resolutions changes nothing; only <see cref="ApplyCommand"/> writes, and only into a live profile, through the restore engine
 /// (Brave closed, automatic safety backup, exact rollback). <see cref="AbortCommand"/> discards the pending result and leaves everything untouched.
 /// </summary>
-public sealed partial class BookmarksCompareViewModel : ViewModelBase, IDisposable
+public sealed partial class BookmarksCompareViewModel : AlignedTreesViewModel, IDisposable
 {
     private const int MaximumRows = 500;
     private readonly CompareNode _left, _right;
     private readonly RestoreSafetyOptionsViewModel _safety;
+    private readonly CompareNode _leftTree, _rightTree;
+    private Dictionary<string, MergeRow> _decisions = new();
     private BookmarksCopyPlan? _plan;
     private RestoreOperation? _operation;
     private bool _disposed;
@@ -36,8 +40,33 @@ public sealed partial class BookmarksCompareViewModel : ViewModelBase, IDisposab
     {
         _left = left; _right = right; LeftTitle = leftTitle; RightTitle = rightTitle;
         _safety = new RestoreSafetyOptionsViewModel(safetyFolder);
+        (_leftTree, _rightTree) = (BookmarkTree.Build(BookmarksCopyPlan.Read(left), leftTitle), BookmarkTree.Build(BookmarksCopyPlan.Read(right), rightTitle));
+        Rebuild();
+        CollapseAllNow(); // starts as the main folders side by side
         Build();
     }
+
+    /// <inheritdoc />
+    protected override CompareNode? LeftRootNode => _leftTree;
+
+    /// <inheritdoc />
+    protected override CompareNode? RightRootNode => _rightTree;
+
+    /// <inheritdoc />
+    protected override bool HideRoot => true;
+
+    /// <summary>Gets the decision (what a copy does) for the bookmark selected in either tree; null when the selection is not a difference.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasDecision))] private MergeRow? _selectedDecision;
+
+    /// <summary>Gets whether the selected row is a difference the user can decide on.</summary>
+    public bool HasDecision => SelectedDecision is not null;
+
+    private static string KeyOf(BookmarkEntry e) => e.Root + "\u0002" + string.Join("\u0001", e.Folders) + "\u0002" + e.Title + "\u0002" + e.Url;
+
+    private MergeRow? DecisionOf(CompareTreeItem? item) => item?.Node?.Entry is { } entry && _decisions.TryGetValue(KeyOf(entry), out var row) ? row : null;
+
+    /// <inheritdoc />
+    protected override void OnSelectionChanged() => SelectedDecision = DecisionOf(LeftSelected) ?? DecisionOf(RightSelected);
 
     /// <summary>Gets the left side's description.</summary>
     public string LeftTitle { get; }
@@ -122,7 +151,7 @@ public sealed partial class BookmarksCompareViewModel : ViewModelBase, IDisposab
     /// <summary>Compares the working copies in the current direction and lists what a copy would add or has to ask about. Reads only.</summary>
     private void Build()
     {
-        Rows.Clear(); Summary = string.Empty; Message = string.Empty; _plan = null;
+        Rows.Clear(); Summary = string.Empty; Message = string.Empty; _plan = null; _decisions = new();
         try
         {
             var plan = BookmarksCopyPlan.Build(Source, Target);
@@ -136,10 +165,18 @@ public sealed partial class BookmarksCompareViewModel : ViewModelBase, IDisposab
                       $"{comparison.Count(BookmarkDifference.OnlyInSource)} only on the sending side (a copy adds them) · {comparison.Count(BookmarkDifference.OnlyInTarget)} only on the receiving side (kept)." +
                       (actionable.Count > MaximumRows ? $" The first {MaximumRows} differences are listed; the others keep their defaults (add, keep the receiving side)." : string.Empty);
             _plan = plan;
+            _decisions = new();
+            foreach (var row in Rows)
+            {
+                if (row.Item.Source is { } a) _decisions[KeyOf(a)] = row;
+                if (row.Item.Target is { } b) _decisions[KeyOf(b)] = row;
+            }
         }
         catch (Exception error) when (error is IOException or JsonException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException)
         { Summary = "A Bookmarks working copy could not be read or is not valid."; }
         Changed();
+        if (Summary.Length > 0) Status = Summary;
+        SelectedDecision = DecisionOf(LeftSelected) ?? DecisionOf(RightSelected);
     }
 
     /// <summary>Copies the sending side's differences into the receiving live profile: safety backup, write, verification, exact rollback available afterwards.</summary>

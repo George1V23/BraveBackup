@@ -25,3 +25,7 @@ The pairing only changes what is shown; the working copies and the real data are
 ## Code
 
 `NodeComparer` (Backup) does the pairing and ordering; `CompareWindowViewModel.BuildPair/BuildSolo` builds both item trees with placeholders; `AlignmentMarks` draws the signs.
+
+## Bookmarks window
+
+**Compare bookmarks…** opens the same two aligned trees on the bookmarks of two Bookmarks components (`BookmarkTree`): the main folders (Bookmarks bar, Other bookmarks, Mobile bookmarks) side by side and collapsed; opening a folder shows its subfolders first and then its bookmarks, each by name. Folders pair by name, bookmarks by address; a bookmark whose title differs is a difference, one with no partner faces a blank placeholder. Selecting a difference shows what a copy does with it and lets the user change that; **Apply** writes into the receiving live profile (see `docs/sync-merge.md`), **Abort** closes without writing.

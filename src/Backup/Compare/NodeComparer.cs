@@ -32,7 +32,9 @@ public static class NodeComparer
         return new PairedNode(left, right, StatusOf(left, right, children), children, manual);
     }
 
-    private static bool IsFolder(CompareNode node) => node.Kind != CompareNodeKind.Component;
+    private static bool IsLeaf(CompareNode node) => node.Kind is CompareNodeKind.Component or CompareNodeKind.Bookmark;
+
+    private static bool IsFolder(CompareNode node) => !IsLeaf(node);
 
     private static IReadOnlyList<PairedNode> PairChildren(IReadOnlyList<CompareNode> left, IReadOnlyList<CompareNode> right, IReadOnlyList<(CompareNode Left, CompareNode Right)> overrides)
     {
@@ -58,7 +60,7 @@ public static class NodeComparer
     {
         if (left is null) return CompareStatus.OnlyRight;
         if (right is null) return CompareStatus.OnlyLeft;
-        if (left.Kind == CompareNodeKind.Component)
+        if (IsLeaf(left))
             return left.Digest is null || right.Digest is null ? CompareStatus.Unknown
                 : left.Digest == right.Digest ? CompareStatus.Same : CompareStatus.Differs;
         if (children.Any(c => c.Status is CompareStatus.Differs or CompareStatus.OnlyLeft or CompareStatus.OnlyRight)) return CompareStatus.Differs;
