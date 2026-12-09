@@ -114,12 +114,21 @@ async Task RunAsync()
     await Align(crossL, crossR);
     Check(Row(model.LeftRoots, crossL) == Row(model.RightRoots, crossR), "Bookmarks of different profiles can be cross-aligned (the newest alignment holds)");
 
-    // Aligning nodes clears the earlier alignments of their children.
+    // Earlier alignments are kept when their parents (or children) are aligned afterwards (recorded example 3).
     model.ClearAlignmentCommand.Execute(null); await Task.Delay(100);
     await Align(sSettings, bSettings);
+    Check(sDefault.Children.Select(c => c.Name).SequenceEqual(["Bookmarks", "Settings", "Sessions", "Passwords"]), "example 3: Settings moved up beside the other Settings");
     await Align(sDefault, bDefault);
     Check(Row(model.LeftRoots, sDefault) == Row(model.RightRoots, bDefault), "the two profiles line up");
-    Check(model.Alignments.Count == 1, "the earlier alignment of the profiles' children was cleared");
+    Check(model.Alignments.Count == 2 && Row(model.LeftRoots, sSettings) == Row(model.RightRoots, bSettings), "example 3: the first alignment was not cleared");
+
+    // Recorded example 4: children of two profiles that cannot be brought together by reordering get blank rows above the higher one.
+    model.ClearAlignmentCommand.Execute(null); await Task.Delay(100);
+    await Align(sSettings, bSettings);
+    var (p1Marks, p2Marks) = (Part(Profile(model.LeftRoots, "Profile 1"), "Bookmarks"), Part(Profile(model.RightRoots, "Profile 2"), "Bookmarks"));
+    await Align(p1Marks, p2Marks);
+    Check(Row(model.LeftRoots, p1Marks) == Row(model.RightRoots, p2Marks) && Row(model.LeftRoots, sSettings) == Row(model.RightRoots, bSettings), "example 4: both alignments hold");
+    Check(Rows(model.RightRoots).Count(r => r.IsSpacer) == 2 && Rows(model.LeftRoots).All(r => !r.IsSpacer), "example 4: two blank rows above the right Bookmarks, none on the left");
 
     // Recorded examples (docs/alignment-examples): nodes switch places among their siblings instead of blank rows.
     model.ClearAlignmentCommand.Execute(null); await Task.Delay(100);
@@ -197,8 +206,8 @@ async Task RunAsync()
     {
         // Show the last example again and wait for the user: Arrange by hand + Record alignment behaviour writes docs/alignment-examples.
         model.ClearAlignmentCommand.Execute(null); await Task.Delay(100);
-        await Align(sDefault, bProfile2);
-        await Align(Part(sDefault, "Bookmarks"), Part(bDefault, "Bookmarks"));
+        await Align(sSettings, bSettings);
+        await Align(p1Marks, p2Marks);
         window.Width = 1150; window.Height = 700;
         Console.WriteLine("PAUSED: the window is open; close it when done.");
         var closed = new TaskCompletionSource();
