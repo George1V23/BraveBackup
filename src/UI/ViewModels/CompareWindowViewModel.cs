@@ -36,6 +36,7 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
     private bool _swapping;
     private bool _mirroring;
     private readonly List<(CompareTreeItem Left, CompareTreeItem Right)> _alignments = new();
+    private readonly List<(CompareTreeItem Item, int Index)> _moved = new();
 
     /// <summary>Gets the established alignments (left row, right row); the middle strip draws a sign for each.</summary>
     public IReadOnlyList<(CompareTreeItem Left, CompareTreeItem Right)> Alignments => _alignments;
@@ -202,11 +203,40 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
     {
         foreach (var spacer in _spacers) spacer.Siblings.Remove(spacer);
         _spacers.Clear();
+        // Put rows that were moved to the bottom of their parent back where they were (last moved first).
+        for (var i = _moved.Count - 1; i >= 0; i--)
+        {
+            var (item, index) = _moved[i];
+            if (item.Siblings.Remove(item)) item.Siblings.Insert(Math.Min(index, item.Siblings.Count), item);
+        }
+        _moved.Clear();
+    }
+
+    /// <summary>
+    /// A node whose parent is aligned with another node, but which is itself aligned with a node of a different parent, moves to the bottom of its
+    /// siblings, after the children that line up with the partner parent's children. Display order only; undone by <see cref="RemoveSpacers"/>.
+    /// </summary>
+    private void MoveCrossAlignedToBottom()
+    {
+        bool ParentAligned(CompareTreeItem? parent) => parent is not null && _alignments.Any(a => ReferenceEquals(a.Left, parent) || ReferenceEquals(a.Right, parent));
+        foreach (var (left, right) in _alignments)
+        {
+            if (_alignments.Any(a => ReferenceEquals(a.Left, left.Parent) && ReferenceEquals(a.Right, right.Parent))) continue;
+            foreach (var item in new[] { left, right })
+            {
+                if (!ParentAligned(item.Parent)) continue;
+                var index = item.Siblings.IndexOf(item);
+                if (index < 0 || index == item.Siblings.Count - 1) continue;
+                _moved.Add((item, index));
+                item.Siblings.Move(index, item.Siblings.Count - 1);
+            }
+        }
     }
 
     private void Realign()
     {
         RemoveSpacers();
+        MoveCrossAlignedToBottom();
         // Top to bottom, so padding for a later pair never moves an earlier, already aligned one (Align refuses pairs that would cross).
         foreach (var (left, right) in _alignments.OrderBy(a => RowIndex(LeftRoots, a.Left)))
         {
@@ -313,7 +343,7 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
 
     private void Rebuild(bool statusKept = false)
     {
-        _spacers.Clear(); _alignments.Clear();
+        _spacers.Clear(); _moved.Clear(); _alignments.Clear();
         _leftItems = new(ReferenceEqualityComparer.Instance); _rightItems = new(ReferenceEqualityComparer.Instance);
         LeftSelected = null; RightSelected = null;
         LeftRoots.Clear(); RightRoots.Clear();
