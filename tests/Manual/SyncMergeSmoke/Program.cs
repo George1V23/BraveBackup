@@ -12,7 +12,8 @@ using BraveBackup.UI;
 using BraveBackup.UI.ViewModels;
 using BraveBackup.UI.Views;
 
-var repo = Path.GetFullPath(args.Length == 1 ? args[0] : Directory.GetCurrentDirectory());
+var pause = args.Contains("--pause"); // leave the window open at the end so the result can be checked by hand
+var repo = Path.GetFullPath(args.FirstOrDefault(a => a != "--pause") ?? Directory.GetCurrentDirectory());
 var fixtures = Path.Combine(repo, "tests", "Fixtures", "SampleBrave");
 if (!Directory.Exists(fixtures)) throw new ArgumentException("Run from the repository root or pass its absolute path.");
 SampleData.OnlySamples = true; // the window offers the sample installations itself (Debug builds)
@@ -116,21 +117,26 @@ async Task RunAsync()
     // Aligning nodes clears the earlier alignments of their children.
     model.ClearAlignmentCommand.Execute(null); await Task.Delay(100);
     await Align(sSettings, bSettings);
-    Check(Rows(model.LeftRoots).Concat(Rows(model.RightRoots)).Any(r => r.IsSpacer), "Settings alignment added blank rows");
     await Align(sDefault, bDefault);
     Check(Row(model.LeftRoots, sDefault) == Row(model.RightRoots, bDefault), "the two profiles line up");
-    Check(Rows(model.LeftRoots).Concat(Rows(model.RightRoots)).All(r => !r.IsSpacer), "the earlier alignment of the profiles' children was cleared");
+    Check(model.Alignments.Count == 1, "the earlier alignment of the profiles' children was cleared");
 
-    // A child of an aligned node aligned with a child of another (not aligned) node goes to the bottom of its parent's children.
-    var (xMarks, yMarks) = (Part(sDefault, "Bookmarks"), Part(Profile(model.RightRoots, "Profile 2"), "Bookmarks"));
-    await Align(xMarks, yMarks);
-    Check(Row(model.LeftRoots, sDefault) == Row(model.RightRoots, bDefault), "the aligned profiles stay on one row");
-    Check(Row(model.LeftRoots, xMarks) == Row(model.RightRoots, yMarks), "the child is aligned with the child of the other profile");
-    Check(sDefault.Children.Last(c => !c.IsSpacer) == xMarks, "and it sits at the bottom of its parent's children");
+    // Recorded examples (docs/alignment-examples): nodes switch places among their siblings instead of blank rows.
     model.ClearAlignmentCommand.Execute(null); await Task.Delay(100);
-    Check(sDefault.Children.First() == xMarks, "Clear alignment puts it back in its place");
+    var bProfile2 = Profile(model.RightRoots, "Profile 2");
+    await Align(sDefault, bProfile2);
+    Check(Row(model.LeftRoots, sDefault) == Row(model.RightRoots, bProfile2), "example 1: the profiles line up");
+    Check(Rows(model.RightRoots)[1] == bProfile2, "example 1: Profile 2 switched places with Default and moved to the top");
+    Check(Rows(model.LeftRoots).Concat(Rows(model.RightRoots)).All(r => !r.IsSpacer), "example 1: no blank rows");
+    var (xMarks, yMarks) = (Part(sDefault, "Bookmarks"), Part(bDefault, "Bookmarks"));
+    await Align(xMarks, yMarks);
+    Check(Row(model.LeftRoots, xMarks) == Row(model.RightRoots, yMarks), "example 2: the two Bookmarks line up");
+    Check(Row(model.LeftRoots, sDefault) == Row(model.RightRoots, bProfile2), "example 2: the profiles stay lined up");
+    Check(sDefault.Children.Select(c => c.Name).SequenceEqual(["Sessions", "Passwords", "Bookmarks", "Settings"]), "example 2: Bookmarks switched places downward among its siblings");
+    Check(Rows(model.LeftRoots).Concat(Rows(model.RightRoots)).All(r => !r.IsSpacer), "example 2: no blank rows");
 
     // Hand-arrange mode: blank rows by hand, then record the example to a file.
+    model.ClearAlignmentCommand.Execute(null); await Task.Delay(100);
     model.LeftSelected = sDefault; model.RightSelected = bDefault;
     model.IsTeaching = true;
     var before = Rows(model.LeftRoots).Count;
@@ -145,6 +151,19 @@ async Task RunAsync()
     File.Delete(recorded);
     model.IsTeaching = false;
     Check(Rows(model.LeftRoots).All(r => !r.IsSpacer), "leaving hand-arrange mode restores the automatic rows");
+    if (pause)
+    {
+        // Show the last example again and wait for the user: Arrange by hand + Record alignment behaviour writes docs/alignment-examples.
+        model.ClearAlignmentCommand.Execute(null); await Task.Delay(100);
+        await Align(sDefault, bProfile2);
+        await Align(Part(sDefault, "Bookmarks"), Part(bDefault, "Bookmarks"));
+        window.Width = 1150; window.Height = 700;
+        Console.WriteLine("PAUSED: the window is open; close it when done.");
+        var closed = new TaskCompletionSource();
+        window.Closed += (_, _) => closed.TrySetResult();
+        await closed.Task;
+        return;
+    }
     window.Close();
     Console.WriteLine("SCREENSHOT " + shot);
 }

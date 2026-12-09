@@ -170,27 +170,34 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
         LeftSelected?.Node is { } l && RightSelected?.Node is { } r && l.Kind == r.Kind && l.Category == r.Category;
 
     /// <summary>
-    /// Lines up the two selected nodes (same kind and category, from any profile) by inserting blank rows above the one that sits higher; only that node and
-    /// the rows after it move down. Alignments accumulate. Aligning nodes clears the earlier alignments of those nodes and of their children, and an earlier
-    /// alignment that would cross the new one (the two nodes in the opposite order on the other side) is dropped, because both cannot hold on one screen.
-    /// While aligned, expanding or collapsing an aligned node does the same to its partner. Clear alignment (or choosing other roots) ends all of them.
+    /// Lines up the two selected nodes (same kind and category, from any profile) the way the recorded examples in <c>docs/alignment-examples</c> show:
+    /// a node switches position with its siblings (it is moved up or down, the siblings it passes shift the other way) until it sits on the same row as its
+    /// partner, so no blank rows are needed. Blank rows are only the fallback when no reordering can bring the two rows together. Alignments accumulate and
+    /// are applied oldest first; a move that would break an earlier alignment is not used. Aligning nodes clears the earlier alignments of those nodes and of
+    /// their children. While aligned, expanding or collapsing an aligned node does the same to its partner. Clear alignment (or other roots) ends all of them.
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanAlign))]
     private void Align()
     {
-        RemoveSpacers();
         var (left, right) = (LeftSelected!, RightSelected!);
+        RemoveSpacers();
         _alignments.RemoveAll(a => IsSelfOrDescendant(a.Left, left) || IsSelfOrDescendant(a.Right, right));
-        var (l, r) = (RowIndex(LeftRoots, left), RowIndex(RightRoots, right));
-        var crossing = _alignments.RemoveAll(a =>
-        {
-            int x = RowIndex(LeftRoots, a.Left), y = RowIndex(RightRoots, a.Right);
-            return x >= 0 && y >= 0 && l >= 0 && r >= 0 && Math.Sign(l - x) != Math.Sign(r - y);
-        });
         _alignments.Add((left, right));
         Realign();
+        var dropped = DropBrokenAlignments();
+        LeftSelected = left; RightSelected = right; // moving rows around clears the tree selections
         Status = "Aligned " + _alignments.Count + (_alignments.Count == 1 ? " pair" : " pairs") + ": " + left.Name + " ⇄ " + right.Name + "."
-            + (crossing > 0 ? " " + crossing + " earlier alignment(s) that crossed it were cleared." : "");
+            + (dropped > 0 ? " " + dropped + " earlier alignment(s) could not be kept together with it and were cleared." : "");
+    }
+
+    /// <summary>After realigning, removes earlier alignments that ended up on different rows (the newest always stays) and realigns once more.</summary>
+    private int DropBrokenAlignments()
+    {
+        var newest = _alignments.Count - 1;
+        var broken = _alignments.Where((a, k) => k != newest && RowIndex(LeftRoots, a.Left) is var x && RowIndex(RightRoots, a.Right) is var y && x >= 0 && y >= 0 && x != y).ToList();
+        foreach (var a in broken) _alignments.Remove(a);
+        if (broken.Count > 0) Realign();
+        return broken.Count;
     }
 
     /// <summary>Gets whether the hand-arrange tool (a Debug-only developer aid) is offered.</summary>
@@ -331,41 +338,92 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
         _moved.Clear();
     }
 
-    /// <summary>
-    /// A node whose parent is aligned with another node, but which is itself aligned with a node of a different parent, moves to the bottom of its
-    /// siblings, after the children that line up with the partner parent's children. Display order only; undone by <see cref="RemoveSpacers"/>.
-    /// </summary>
-    private void MoveCrossAlignedToBottom()
-    {
-        bool ParentAligned(CompareTreeItem? parent) => parent is not null && _alignments.Any(a => ReferenceEquals(a.Left, parent) || ReferenceEquals(a.Right, parent));
-        foreach (var (left, right) in _alignments)
-        {
-            if (_alignments.Any(a => ReferenceEquals(a.Left, left.Parent) && ReferenceEquals(a.Right, right.Parent))) continue;
-            foreach (var item in new[] { left, right })
-            {
-                if (!ParentAligned(item.Parent)) continue;
-                var index = item.Siblings.IndexOf(item);
-                if (index < 0 || index == item.Siblings.Count - 1) continue;
-                _moved.Add((item, index));
-                item.Siblings.Move(index, item.Siblings.Count - 1);
-            }
-        }
-    }
-
     private void Realign()
     {
+        var (selectedLeft, selectedRight) = (LeftSelected, RightSelected);
         RemoveSpacers();
-        MoveCrossAlignedToBottom();
-        // Top to bottom, so padding for a later pair never moves an earlier, already aligned one (Align refuses pairs that would cross).
-        foreach (var (left, right) in _alignments.OrderBy(a => RowIndex(LeftRoots, a.Left)))
+        var done = new List<(CompareTreeItem Left, CompareTreeItem Right)>();
+        foreach (var pair in _alignments.ToList())
         {
-            var (li, ri) = (RowIndex(LeftRoots, left), RowIndex(RightRoots, right));
-            if (li < 0 || ri < 0 || li == ri) continue;
-            var (higher, count) = li < ri ? (left, ri - li) : (right, li - ri);
-            Pad(higher.Siblings, higher, count);
+            LineUp(pair.Left, pair.Right, done);
+            done.Add(pair);
         }
+        if (selectedLeft is not null) LeftSelected = selectedLeft;
+        if (selectedRight is not null) RightSelected = selectedRight;
         AlignCommand.NotifyCanExecuteChanged();
     }
+
+    /// <summary>
+    /// Brings two nodes onto one row: first by moving the right node to the left node's row, then the left to the right's, then both to the highest row
+    /// they can both reach among their siblings; a move is skipped when it would break an alignment already in <paramref name="done"/>. When no reordering
+    /// works, blank rows go above the node that sits higher.
+    /// </summary>
+    private void LineUp(CompareTreeItem left, CompareTreeItem right, List<(CompareTreeItem Left, CompareTreeItem Right)> done)
+    {
+        var (li, ri) = (RowIndex(LeftRoots, left), RowIndex(RightRoots, right));
+        if (li < 0 || ri < 0 || li == ri) return;
+        if (TryMove(done, (right, li)) || TryMove(done, (left, ri))) return;
+        var common = Reachable(left).Intersect(Reachable(right)).OrderBy(r => r).Select(r => (int?)r).FirstOrDefault();
+        if (common is { } row && TryMove(done, (left, row), (right, row))) return;
+        var (higher, count) = li < ri ? (left, ri - li) : (right, li - ri);
+        Pad(higher.Siblings, higher, count);
+    }
+
+    /// <summary>Applies the moves (item → target row) and keeps them only if every alignment in <paramref name="done"/> still holds; otherwise undoes them.</summary>
+    private bool TryMove(List<(CompareTreeItem Left, CompareTreeItem Right)> done, params (CompareTreeItem Item, int Row)[] moves)
+    {
+        var mark = _moved.Count;
+        foreach (var (item, row) in moves)
+        {
+            var index = IndexForRow(item, row);
+            if (index is null) { UndoMoves(mark); return false; }
+            var at = item.Siblings.IndexOf(item);
+            if (index == at) continue;
+            _moved.Add((item, at));
+            item.Siblings.Move(at, index.Value);
+        }
+        if (done.All(a => RowIndex(LeftRoots, a.Left) == RowIndex(RightRoots, a.Right))) return true;
+        UndoMoves(mark);
+        return false;
+    }
+
+    private void UndoMoves(int mark)
+    {
+        for (var i = _moved.Count - 1; i >= mark; i--)
+        {
+            var (item, index) = _moved[i];
+            if (item.Siblings.Remove(item)) item.Siblings.Insert(Math.Min(index, item.Siblings.Count), item);
+        }
+        _moved.RemoveRange(mark, _moved.Count - mark);
+    }
+
+    private IEnumerable<CompareTreeItem> RootsOf(CompareTreeItem item)
+    {
+        var top = item;
+        while (top.Parent is not null) top = top.Parent;
+        return LeftRoots.Contains(top) ? LeftRoots : RightRoots;
+    }
+
+    /// <summary>Number of rows a node takes while its subtree is shown.</summary>
+    private static int Size(CompareTreeItem item) => 1 + (item.IsExpanded ? item.Children.Sum(Size) : 0);
+
+    /// <summary>The rows <paramref name="item"/> could take by changing its place among its siblings (nothing else moves), keyed by the insertion index.</summary>
+    private List<(int Index, int Row)> Positions(CompareTreeItem item)
+    {
+        var others = item.Siblings.Where(s => !ReferenceEquals(s, item)).ToList();
+        var row = item.Parent is null ? 0 : RowIndex(RootsOf(item), item.Parent) + 1;
+        var positions = new List<(int, int)>();
+        for (var k = 0; k <= others.Count; k++)
+        {
+            positions.Add((k, row));
+            if (k < others.Count) row += Size(others[k]);
+        }
+        return positions;
+    }
+
+    private IEnumerable<int> Reachable(CompareTreeItem item) => Positions(item).Select(p => p.Row);
+
+    private int? IndexForRow(CompareTreeItem item, int row) => Positions(item).Where(p => p.Row == row).Select(p => (int?)p.Index).FirstOrDefault();
 
     /// <summary>The 0-based line of <paramref name="target"/> counting only visible rows, or -1 when it is hidden.</summary>
     private static int RowIndex(IEnumerable<CompareTreeItem> roots, CompareTreeItem target)
