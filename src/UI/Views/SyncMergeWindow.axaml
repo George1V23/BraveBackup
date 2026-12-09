@@ -89,6 +89,11 @@
                     <Button Classes="tool" Content="Down" Click="RightDown" />
                 </StackPanel>
             </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="4">
+                <TextBlock Text="Sign between the selected rows:" VerticalAlignment="Center" />
+                <Button Classes="tool" Content="Place ⇄" Click="PlaceSign" />
+                <Button Classes="tool" Content="Remove ⇄" Click="RemoveSign" />
+            </StackPanel>
             <DockPanel>
                 <Button DockPanel.Dock="Right" Classes="tool" Content="Record alignment behaviour" Command="{Binding RecordAlignmentBehaviourCommand}" Margin="6,0,0,0" />
                 <TextBox Text="{Binding TeachNote}" Watermark="What should the alignment look like, and why? (saved with the example)" />

@@ -136,10 +136,12 @@ async Task RunAsync()
     var before = Rows(model.LeftRoots).Count;
     model.TeachInsertBlank(sDefault);
     Check(Rows(model.LeftRoots).Count == before + 1, "hand-arrange: a blank row can be inserted above the selected row");
+    model.TeachPlaceSign();
+    Check(model.Alignments.Count == 1 && model.Alignments[0].Left == sDefault, "hand-arrange: the sign can be placed between the selected rows");
     model.TeachNote = "smoke";
     model.RecordAlignmentBehaviourCommand.Execute(null);
     var recorded = model.Status.Replace("Recorded alignment example: ", "");
-    Check(File.Exists(recorded) && File.ReadAllText(recorded).Contains("## After"), "the example was recorded: " + recorded);
+    Check(File.Exists(recorded) && File.ReadAllText(recorded).Contains("## After") && File.ReadAllText(recorded).Contains("⇄"), "the example was recorded: " + recorded);
     File.Delete(recorded);
     model.IsTeaching = false;
     Check(Rows(model.LeftRoots).All(r => !r.IsSpacer), "leaving hand-arrange mode restores the automatic rows");
