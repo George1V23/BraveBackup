@@ -114,7 +114,25 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
     partial void OnLeftSelectedChanged(CompareTreeItem? value) { if (value?.IsSpacer == true) LeftSelected = null; SelectionChanged(); }
     partial void OnRightSelectedChanged(CompareTreeItem? value) { if (value?.IsSpacer == true) RightSelected = null; SelectionChanged(); }
 
-    private void SelectionChanged() { OnPropertyChanged(nameof(AlignText)); AlignCommand.NotifyCanExecuteChanged(); }
+    private void SelectionChanged() { OnPropertyChanged(nameof(AlignText)); AlignCommand.NotifyCanExecuteChanged(); CompareBookmarksCommand.NotifyCanExecuteChanged(); }
+
+    /// <summary>Opens the bookmarks leaf window for two bookmarks components (left node, right node, left title, right title); set by the window.</summary>
+    public Action<CompareNode, CompareNode, string, string>? OpenBookmarks { get; set; }
+
+    private static bool IsStagedBookmarks(CompareTreeItem? item) => item?.Node is { Category: "bookmarks", Staged: not null };
+
+    private static string PathOf(CompareTreeItem item)
+    {
+        var parts = new List<string>();
+        for (var n = item; n is not null; n = n.Parent) parts.Insert(0, n.Name);
+        return string.Join(" › ", parts);
+    }
+
+    /// <summary>Compares the two selected Bookmarks components in detail and lets the user copy differences either way.</summary>
+    [RelayCommand(CanExecute = nameof(CanCompareBookmarks))]
+    private void CompareBookmarks() => OpenBookmarks?.Invoke(LeftSelected!.Node!, RightSelected!.Node!, PathOf(LeftSelected), PathOf(RightSelected));
+
+    private bool CanCompareBookmarks() => IsStagedBookmarks(LeftSelected) && IsStagedBookmarks(RightSelected);
 
     /// <summary>Shows every node.</summary>
     [RelayCommand] private void ShowAll() => Filter = CompareRowFilter.All;

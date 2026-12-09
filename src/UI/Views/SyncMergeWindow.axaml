@@ -69,6 +69,7 @@
             <Border Width="10" />
             <Button Classes="tool" Content="Align selected  ⇄" Command="{Binding AlignCommand}" />
             <Button Classes="tool" Content="Clear alignment" Command="{Binding ClearAlignmentCommand}" />
+            <Button Classes="tool" Content="Compare bookmarks…" Command="{Binding CompareBookmarksCommand}" />
             <Border Width="10" />
             <ToggleButton Classes="tool" Content="Arrange by hand" IsChecked="{Binding IsTeaching}" IsVisible="{Binding CanTeach}" />
         </StackPanel>

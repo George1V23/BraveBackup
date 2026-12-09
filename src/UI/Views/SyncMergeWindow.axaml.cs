@@ -20,6 +20,8 @@ public partial class SyncMergeWindow : Window
         InitializeComponent();
         var model = new CompareWindowViewModel(installations);
         DataContext = model;
+        model.OpenBookmarks = (left, right, leftTitle, rightTitle) =>
+            new BookmarksCompareWindow(new BookmarksCompareViewModel(left, right, leftTitle, rightTitle)).Show(this);
         Closed += (_, _) => model.Dispose();
         Opened += (_, _) => SynchronizeScrolling(this.FindControl<TreeView>("LeftTree")!, this.FindControl<TreeView>("RightTree")!);
         var marks = this.FindControl<AlignmentMarks>("Marks")!;

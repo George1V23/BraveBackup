@@ -1,0 +1,64 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:BraveBackup.UI.ViewModels"
+        x:Class="BraveBackup.UI.Views.BookmarksCompareWindow"
+        x:DataType="vm:BookmarksCompareViewModel"
+        Title="Compare bookmarks" Width="900" Height="640" MinWidth="640" MinHeight="400"
+        WindowStartupLocation="CenterOwner">
+    <DockPanel Margin="12">
+        <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,0,8">
+            <StackPanel Orientation="Horizontal" Spacing="16">
+                <RadioButton GroupName="Direction" Content="Copy left → right" IsChecked="{Binding LeftToRight}" IsEnabled="{Binding CanChange}" />
+                <RadioButton GroupName="Direction" Content="Copy right → left" IsChecked="{Binding !LeftToRight}" IsEnabled="{Binding CanChange}" />
+            </StackPanel>
+            <TextBlock Text="{Binding DirectionText}" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" />
+            <TextBlock Text="Nothing is ever removed from the receiving side. Items only on the sending side are added unless you leave them out; where an address exists on both sides with a different title or folder you choose. Nothing is written until you press Apply." Opacity="0.7" FontSize="11" TextWrapping="Wrap" />
+        </StackPanel>
+        <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,8,0,0">
+            <TextBlock Text="{Binding ApplyHint}" IsVisible="{Binding HasHint}" Opacity="0.8" TextWrapping="Wrap" />
+            <TextBlock Text="Brave must be closed on the receiving profile. Its current bookmarks are saved automatically first (in an app-managed folder only you can read), so the copy can be undone." Opacity="0.7" FontSize="11" TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal" Spacing="10">
+                <Button Content="Apply" Command="{Binding ApplyCommand}" Classes="accent" />
+                <Button Content="Abort" Command="{Binding AbortCommand}" />
+            </StackPanel>
+            <TextBlock Text="{Binding Message}" TextWrapping="Wrap" IsVisible="{Binding HasMessage}" />
+        </StackPanel>
+        <Border DockPanel.Dock="Bottom" IsVisible="{Binding IsOperationOpen}" BorderThickness="0,1,0,0" BorderBrush="#40808080" Padding="0,8">
+            <StackPanel Spacing="8">
+                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                <ItemsControl ItemsSource="{Binding Checklist}">
+                    <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><TextBlock Text="{Binding}" /></DataTemplate></ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <ProgressBar Minimum="0" Maximum="100" Value="{Binding Progress}" />
+                <StackPanel Spacing="8" IsVisible="{Binding RollbackPromptVisible}">
+                    <TextBlock Text="Undo this copy using the verified safety backup?" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <Button Content="Roll back" Command="{Binding RollBackCommand}" />
+                        <Button Content="Not now" Command="{Binding NotNowCommand}" />
+                    </StackPanel>
+                </StackPanel>
+                <Button Content="Undo this copy…" Command="{Binding OfferRollbackCommand}" HorizontalAlignment="Left" IsVisible="{Binding CanOfferRollback}" />
+                <StackPanel Spacing="8" IsVisible="{Binding IsFinished}">
+                    <SelectableTextBlock Text="{Binding Report}" TextWrapping="Wrap" FontSize="11" />
+                    <WrapPanel>
+                        <Button Content="Done" Command="{Binding DoneCommand}" Margin="0,0,10,8" />
+                        <Button Content="Delete safety backup and finish" Command="{Binding DoneAndDeleteCommand}" Margin="0,0,10,8" IsVisible="{Binding CanDeleteSafetyBackup}" />
+                    </WrapPanel>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+        <ScrollViewer>
+            <ItemsControl ItemsSource="{Binding Rows}" IsEnabled="{Binding CanChange}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:MergeRow">
+                        <Grid ColumnDefinitions="*,240" Margin="0,4">
+                            <SelectableTextBlock Text="{Binding Text}" TextWrapping="Wrap" FontSize="12" VerticalAlignment="Center" />
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding Options}" SelectedItem="{Binding Selected}" Margin="10,0,0,0" HorizontalAlignment="Stretch" />
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+    </DockPanel>
+</Window>
