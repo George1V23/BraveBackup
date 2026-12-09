@@ -129,6 +129,20 @@ async Task RunAsync()
     Check(sDefault.Children.Last(c => !c.IsSpacer) == xMarks, "and it sits at the bottom of its parent's children");
     model.ClearAlignmentCommand.Execute(null); await Task.Delay(100);
     Check(sDefault.Children.First() == xMarks, "Clear alignment puts it back in its place");
+
+    // Hand-arrange mode: blank rows by hand, then record the example to a file.
+    model.LeftSelected = sDefault; model.RightSelected = bDefault;
+    model.IsTeaching = true;
+    var before = Rows(model.LeftRoots).Count;
+    model.TeachInsertBlank(sDefault);
+    Check(Rows(model.LeftRoots).Count == before + 1, "hand-arrange: a blank row can be inserted above the selected row");
+    model.TeachNote = "smoke";
+    model.RecordAlignmentBehaviourCommand.Execute(null);
+    var recorded = model.Status.Replace("Recorded alignment example: ", "");
+    Check(File.Exists(recorded) && File.ReadAllText(recorded).Contains("## After"), "the example was recorded: " + recorded);
+    File.Delete(recorded);
+    model.IsTeaching = false;
+    Check(Rows(model.LeftRoots).All(r => !r.IsSpacer), "leaving hand-arrange mode restores the automatic rows");
     window.Close();
     Console.WriteLine("SCREENSHOT " + shot);
 }
