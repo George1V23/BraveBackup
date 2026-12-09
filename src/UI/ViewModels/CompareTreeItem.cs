@@ -5,7 +5,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace BraveBackup.UI.ViewModels;
 
-/// <summary>One row of a Sync &amp; Merge tree: a node of that side, or a blank spacer inserted by Align.</summary>
+/// <summary>One row of a Sync &amp; Merge tree: a node of that side, or a blank placeholder facing a node that exists only on the other side.</summary>
 public sealed partial class CompareTreeItem : ObservableObject
 {
     private readonly Action<CompareTreeItem>? _expansionChanged;
@@ -17,9 +17,23 @@ public sealed partial class CompareTreeItem : ObservableObject
         Node = node; _status = status; Path = path; Siblings = siblings; _isExpanded = expanded; _expansionChanged = expansionChanged;
     }
 
-    /// <summary>Creates a blank spacer row.</summary>
-    public static CompareTreeItem Spacer(ObservableCollection<CompareTreeItem> siblings, CompareTreeItem? parent) =>
-        new(null, CompareStatus.Same, "", siblings, false, null) { Parent = parent };
+    /// <summary>Creates the blank placeholder that faces <paramref name="partner"/>, a node present only on the other side.</summary>
+    public static CompareTreeItem Ghost(ObservableCollection<CompareTreeItem> siblings, CompareTreeItem? parent, CompareTreeItem partner) =>
+        new(null, CompareStatus.Same, "", siblings, false, null) { Parent = parent, Partner = partner };
+
+    /// <summary>The height of one row in device-independent pixels; a placeholder is as tall as the rows it faces.</summary>
+    public const double RowPitch = 22;
+
+    /// <summary>Gets the node on the other side that this blank placeholder faces; null for a real row.</summary>
+    public CompareTreeItem? Partner { get; init; }
+
+    /// <summary>Gets or sets how many rows the placeholder spans (the partner row plus its visible descendants).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(RowHeight))]
+    private int _ghostRows = 1;
+
+    /// <summary>Gets the pixel height of the row.</summary>
+    public double RowHeight => IsSpacer ? RowPitch * GhostRows : RowPitch;
 
     /// <summary>Gets the item this one is a child of; null for a root. Used to draw the connector lines.</summary>
     public CompareTreeItem? Parent { get; init; }

@@ -4,17 +4,20 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.VisualTree;
+using BraveBackup.Backup.Compare;
 using BraveBackup.UI.ViewModels;
 
 namespace BraveBackup.UI.Views;
 
 /// <summary>
-/// The strip between the two Sync &amp; Merge trees. For every established alignment it draws a connector with a ⇄ sign at the row where the two
-/// aligned nodes sit side by side. It repaints on every layout pass, so it follows scrolling, expanding and collapsing.
+/// The strip between the two Sync &amp; Merge trees. For every pair of facing rows it draws the comparison sign (= same, ≠ differs, ? not compared yet); rows the
+/// user paired by hand get a connector with a ⇄ sign. It repaints on every layout pass, so it follows scrolling, expanding and collapsing.
 /// </summary>
 public sealed class AlignmentMarks : Control
 {
     private static readonly IBrush Accent = new SolidColorBrush(Color.Parse("#5B8DEF"));
+    private static readonly IBrush Muted = new SolidColorBrush(Color.Parse("#909090"));
+    private static readonly IBrush Red = new SolidColorBrush(Color.Parse("#E5534B"));
     private static readonly Pen Line = new(Accent, 1.5);
 
     /// <summary>Gets or sets the left tree whose rows are marked.</summary>
@@ -44,16 +47,22 @@ public sealed class AlignmentMarks : Control
     /// <inheritdoc />
     public override void Render(DrawingContext context)
     {
-        if (DataContext is not CompareWindowViewModel model || LeftTree is null || RightTree is null || model.Alignments.Count == 0) return;
+        if (DataContext is not CompareWindowViewModel model || LeftTree is null || RightTree is null || model.RowPairs.Count == 0) return;
         var left = RowCentres(LeftTree);
         var right = RowCentres(RightTree);
-        var glyph = new FormattedText("⇄", CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Typeface.Default, 14, Accent);
-        foreach (var (l, r) in model.Alignments)
+        foreach (var pair in model.RowPairs)
         {
-            if (!left.TryGetValue(l, out var ly) || !right.TryGetValue(r, out var ry)) continue;
-            context.DrawLine(Line, new Point(0, ly), new Point(Bounds.Width, ry));
+            if (!left.TryGetValue(pair.Left, out var ly) || !right.TryGetValue(pair.Right, out var ry)) continue;
+            var (text, brush) = pair.Manual ? ("⇄", Accent) : pair.Status switch
+            {
+                CompareStatus.Same => ("=", Muted),
+                CompareStatus.Differs => ("≠", Red),
+                _ => ("?", Muted)
+            };
+            if (pair.Manual) context.DrawLine(Line, new Point(0, ly), new Point(Bounds.Width, ry));
+            var glyph = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Typeface.Default, 14, brush);
             var middle = new Point(Bounds.Width / 2, (ly + ry) / 2);
-            context.DrawRectangle(Background(), null, new Rect(middle.X - 9, middle.Y - 9, 18, 18));
+            if (pair.Manual) context.DrawRectangle(Background(), null, new Rect(middle.X - 9, middle.Y - 9, 18, 18));
             context.DrawText(glyph, new Point(middle.X - glyph.Width / 2, middle.Y - glyph.Height / 2));
         }
     }

@@ -29,18 +29,6 @@ public partial class SyncMergeWindow : Window
         marks.RightTree = this.FindControl<TreeView>("RightTree");
     }
 
-    private CompareWindowViewModel Model => (CompareWindowViewModel)DataContext!;
-    private void PlaceSign(object? s, Avalonia.Interactivity.RoutedEventArgs e) => Model.TeachPlaceSign();
-    private void RemoveSign(object? s, Avalonia.Interactivity.RoutedEventArgs e) => Model.TeachRemoveSign();
-    private void LeftBlank(object? s, Avalonia.Interactivity.RoutedEventArgs e) => Model.TeachInsertBlank(Model.LeftSelected);
-    private void RightBlank(object? s, Avalonia.Interactivity.RoutedEventArgs e) => Model.TeachInsertBlank(Model.RightSelected);
-    private void LeftUnblank(object? s, Avalonia.Interactivity.RoutedEventArgs e) => Model.TeachRemoveBlank(Model.LeftSelected);
-    private void RightUnblank(object? s, Avalonia.Interactivity.RoutedEventArgs e) => Model.TeachRemoveBlank(Model.RightSelected);
-    private void LeftUp(object? s, Avalonia.Interactivity.RoutedEventArgs e) => Model.TeachMove(Model.LeftSelected, -1);
-    private void RightUp(object? s, Avalonia.Interactivity.RoutedEventArgs e) => Model.TeachMove(Model.RightSelected, -1);
-    private void LeftDown(object? s, Avalonia.Interactivity.RoutedEventArgs e) => Model.TeachMove(Model.LeftSelected, 1);
-    private void RightDown(object? s, Avalonia.Interactivity.RoutedEventArgs e) => Model.TeachMove(Model.RightSelected, 1);
-
     /// <summary>Keeps the vertical scroll position of the two trees equal, so aligned rows stay side by side while scrolling.</summary>
     private static void SynchronizeScrolling(TreeView left, TreeView right)
     {
