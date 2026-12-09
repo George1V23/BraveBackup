@@ -191,15 +191,15 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
     /// Lines up the two selected nodes (same kind and category, from any profile) the way the recorded examples in <c>docs/alignment-examples</c> show:
     /// a node switches position with its siblings (it is moved up or down, the siblings it passes shift the other way) until it sits on the same row as its
     /// partner, so no blank rows are needed. Blank rows are only the fallback when no reordering can bring the two rows together. Alignments accumulate and
-    /// are applied oldest first; a move that would break an earlier alignment is not used. Aligning nodes clears the earlier alignments of those nodes and of
-    /// their children. While aligned, expanding or collapsing an aligned node does the same to its partner. Clear alignment (or other roots) ends all of them.
+    /// are applied oldest first; a move that would break an earlier alignment is not used. Earlier alignments of the children stay when their parents are aligned later
+    /// (and the other way round); aligning a node again replaces its earlier partner. While aligned, expanding or collapsing an aligned node does the same to its partner. Clear alignment (or other roots) ends all of them.
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanAlign))]
     private void Align()
     {
         var (left, right) = (LeftSelected!, RightSelected!);
         RemoveSpacers();
-        _alignments.RemoveAll(a => IsSelfOrDescendant(a.Left, left) || IsSelfOrDescendant(a.Right, right));
+        _alignments.RemoveAll(a => ReferenceEquals(a.Left, left) || ReferenceEquals(a.Right, right)); // a node has one partner
         _alignments.Add((left, right));
         Realign();
         var dropped = DropBrokenAlignments();
