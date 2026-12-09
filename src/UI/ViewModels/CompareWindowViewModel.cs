@@ -36,6 +36,9 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
     private bool _swapping;
     private bool _mirroring;
     private readonly List<(CompareTreeItem Left, CompareTreeItem Right)> _alignments = new();
+
+    /// <summary>Gets the established alignments (left row, right row); the middle strip draws a sign for each.</summary>
+    public IReadOnlyList<(CompareTreeItem Left, CompareTreeItem Right)> Alignments => _alignments;
     private Dictionary<CompareNode, PairedNode> _pairs = new(ReferenceEqualityComparer.Instance);
     private Dictionary<CompareNode, CompareTreeItem> _leftItems = new(ReferenceEqualityComparer.Instance);
     private Dictionary<CompareNode, CompareTreeItem> _rightItems = new(ReferenceEqualityComparer.Instance);
@@ -99,7 +102,7 @@ public sealed partial class CompareWindowViewModel : ViewModelBase, IDisposable
     /// <summary>Gets the explanation under the Align button: what is selected and whether it can be aligned.</summary>
     public string AlignText => LeftSelected is null || RightSelected is null ? "Select a node on each side to line them up."
         : !HasAnchorPair() ? "Different kinds of item (or different components) cannot be aligned."
-        : LeftSelected.Name + "\n⇄ " + RightSelected.Name;
+        : LeftSelected.Name + "  ⇄  " + RightSelected.Name;
 
     partial void OnLeftChoiceChanged(CompareRootChoice? value) { if (!_swapping) _ = LoadAsync(left: true, value); }
     partial void OnRightChoiceChanged(CompareRootChoice? value) { if (!_swapping) _ = LoadAsync(left: false, value); }
