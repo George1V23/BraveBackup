@@ -68,8 +68,8 @@ public abstract partial class AlignedTreesViewModel : ViewModelBase
         : LeftSelected.Name + "  ⇄  " + RightSelected.Name;
 
     partial void OnFilterChanged(CompareRowFilter value) => Rebuild();
-    partial void OnLeftSelectedChanged(CompareTreeItem? value) { if (value?.IsSpacer == true) LeftSelected = null; SelectionChanged(); }
-    partial void OnRightSelectedChanged(CompareTreeItem? value) { if (value?.IsSpacer == true) RightSelected = null; SelectionChanged(); }
+    partial void OnLeftSelectedChanged(CompareTreeItem? value) => SelectionChanged();
+    partial void OnRightSelectedChanged(CompareTreeItem? value) => SelectionChanged();
 
     private void SelectionChanged()
     {
