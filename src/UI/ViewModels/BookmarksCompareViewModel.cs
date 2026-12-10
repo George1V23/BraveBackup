@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
+using System.Collections.ObjectModel;
 using System.Text.Json;
 using System.Threading.Tasks;
 using BraveBackup.Application.Restore;
@@ -16,18 +16,16 @@ namespace BraveBackup.UI.ViewModels;
 
 /// <summary>
 /// The bookmarks window of Sync &amp; Merge: the working copies of two Bookmarks components as two aligned trees (main folders, folders, bookmarks;
-/// folders first, then bookmarks, each by name) and a way to copy the differences one way or the other.
-/// Choosing a direction and resolutions changes nothing; only <see cref="ApplyCommand"/> writes, and only into a live profile, through the restore engine
-/// (Brave closed, automatic safety backup, exact rollback). <see cref="AbortCommand"/> discards the pending result and leaves everything untouched.
+/// folders first, then bookmarks, each by name). The user selects a folder or bookmark on one side and a folder or an empty row on the other side and
+/// copies it there; the copy shows in the tree at once but stays pending. Only <see cref="ApplyCommand"/> writes, and only into a live profile, through
+/// the restore engine (Brave closed, automatic safety backup, exact rollback); nothing is ever removed. <see cref="AbortCommand"/> closes without writing.
 /// </summary>
 public sealed partial class BookmarksCompareViewModel : AlignedTreesViewModel, IDisposable
 {
-    private const int MaximumRows = 500;
     private readonly CompareNode _left, _right;
     private readonly RestoreSafetyOptionsViewModel _safety;
-    private readonly CompareNode _leftTree, _rightTree;
-    private Dictionary<string, MergeRow> _decisions = new();
-    private BookmarksCopyPlan? _plan;
+    private CompareNode _leftTree, _rightTree;
+    private readonly List<(bool ToRight, string Root, string[] Folders, BookmarkEntry[] Entries)> _pending = new();
     private RestoreOperation? _operation;
     private bool _disposed;
 
@@ -40,11 +38,12 @@ public sealed partial class BookmarksCompareViewModel : AlignedTreesViewModel, I
     {
         _left = left; _right = right; LeftTitle = leftTitle; RightTitle = rightTitle;
         _safety = new RestoreSafetyOptionsViewModel(safetyFolder);
-        (_leftTree, _rightTree) = (BookmarkTree.Build(BookmarksCopyPlan.Read(left), leftTitle), BookmarkTree.Build(BookmarksCopyPlan.Read(right), rightTitle));
+        (_leftTree, _rightTree) = Fresh();
         Rebuild();
         CollapseAllNow(); // starts as the main folders side by side
-        Build();
     }
+
+    private (CompareNode, CompareNode) Fresh() => (BookmarkTree.Build(BookmarksCopyPlan.Read(_left), LeftTitle), BookmarkTree.Build(BookmarksCopyPlan.Read(_right), RightTitle));
 
     /// <inheritdoc />
     protected override CompareNode? LeftRootNode => _leftTree;
@@ -55,27 +54,11 @@ public sealed partial class BookmarksCompareViewModel : AlignedTreesViewModel, I
     /// <inheritdoc />
     protected override bool HideRoot => true;
 
-    /// <summary>Gets the decision (what a copy does) for the bookmark selected in either tree; null when the selection is not a difference.</summary>
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasDecision))] private MergeRow? _selectedDecision;
-
-    /// <summary>Gets whether the selected row is a difference the user can decide on.</summary>
-    public bool HasDecision => SelectedDecision is not null;
-
-    private static string KeyOf(BookmarkEntry e) => e.Root + "\u0002" + string.Join("\u0001", e.Folders) + "\u0002" + e.Title + "\u0002" + e.Url;
-
-    private MergeRow? DecisionOf(CompareTreeItem? item) => item?.Node?.Entry is { } entry && _decisions.TryGetValue(KeyOf(entry), out var row) ? row : null;
-
-    /// <inheritdoc />
-    protected override void OnSelectionChanged() => SelectedDecision = DecisionOf(LeftSelected) ?? DecisionOf(RightSelected);
-
     /// <summary>Gets the left side's description.</summary>
     public string LeftTitle { get; }
 
     /// <summary>Gets the right side's description.</summary>
     public string RightTitle { get; }
-
-    /// <summary>Gets the differences the user can decide on.</summary>
-    public ObservableCollection<MergeRow> Rows { get; } = [];
 
     /// <summary>Gets the progress list of the running write.</summary>
     public ObservableCollection<string> Checklist { get; } = [];
@@ -89,10 +72,6 @@ public sealed partial class BookmarksCompareViewModel : AlignedTreesViewModel, I
     /// <summary>Closes the window; set by the window.</summary>
     public Action? Close { get; set; }
 
-    /// <summary>Gets or sets the direction: true copies the left bookmarks into the right profile, false the right into the left.</summary>
-    [ObservableProperty] private bool _leftToRight = true;
-
-    [ObservableProperty] private string _summary = string.Empty;
     [ObservableProperty] private string _message = string.Empty;
     [ObservableProperty] private RestorePhase _phase;
     [ObservableProperty] private double _progress;
@@ -100,19 +79,16 @@ public sealed partial class BookmarksCompareViewModel : AlignedTreesViewModel, I
     [ObservableProperty] private string _report = string.Empty;
     [ObservableProperty] private bool _isBusy;
 
-    private CompareNode Source => LeftToRight ? _left : _right;
-    private CompareNode Target => LeftToRight ? _right : _left;
+    /// <summary>Gets how many copies are pending (shown in the trees, not yet written).</summary>
+    public int PendingCount => _pending.Count;
 
-    /// <summary>Gets the text naming what the buttons will do.</summary>
-    public string DirectionText => (LeftToRight ? LeftTitle + "  →  " + RightTitle : LeftTitle + "  ←  " + RightTitle);
-
-    /// <summary>Gets whether the current target is a live profile that can be written.</summary>
-    public bool CanWriteTarget => _plan?.CanWrite == true;
+    /// <summary>Gets the text naming what is pending and where it goes.</summary>
+    public string PendingText => _pending.Count == 0 ? "No copies yet. Select a folder or bookmark on one side and a folder or an empty row on the other, then copy."
+        : _pending.Count + (_pending.Count == 1 ? " copy" : " copies") + " pending into the " + (_pending[0].ToRight ? "right" : "left") + " profile (" + (_pending[0].ToRight ? RightTitle : LeftTitle) + ").";
 
     /// <summary>Gets the reason Apply is unavailable, or empty.</summary>
-    public string ApplyHint => _plan is null ? "" : !_plan.CanWrite ? "This side cannot be written yet (only installed Brave profiles can)." : Rows.Count == 0 ? "Nothing to copy in this direction." : "";
+    public string ApplyHint => _pending.Count == 0 ? "" : CanWrite(_pending[0].ToRight) ? "" : "That side cannot be written yet (only installed Brave profiles can).";
 
-    public bool HasSummary => Summary.Length != 0;
     public bool HasMessage => Message.Length != 0;
     public bool HasHint => ApplyHint.Length != 0;
     public bool IsOperationOpen => Phase >= RestorePhase.Preparing;
@@ -130,8 +106,6 @@ public sealed partial class BookmarksCompareViewModel : AlignedTreesViewModel, I
         RestorePhase.RolledBack => "Rolled back", RestorePhase.Failed => "Copy failed", RestorePhase.RecoveryIncomplete => "Recovery incomplete", RestorePhase.Pausing => "Pausing…", RestorePhase.Paused => "Paused", _ => string.Empty
     };
 
-    partial void OnLeftToRightChanged(bool value) { if (CanChange) Build(); OnPropertyChanged(nameof(DirectionText)); }
-    partial void OnSummaryChanged(string value) => OnPropertyChanged(nameof(HasSummary));
     partial void OnMessageChanged(string value) => OnPropertyChanged(nameof(HasMessage));
     partial void OnIsBusyChanged(bool value) => Changed();
     partial void OnPhaseChanged(RestorePhase value)
@@ -142,53 +116,134 @@ public sealed partial class BookmarksCompareViewModel : AlignedTreesViewModel, I
 
     private void Changed()
     {
-        OnPropertyChanged(nameof(CanChange)); OnPropertyChanged(nameof(ApplyHint)); OnPropertyChanged(nameof(HasHint)); OnPropertyChanged(nameof(CanWriteTarget));
-        ApplyCommand.NotifyCanExecuteChanged(); AbortCommand.NotifyCanExecuteChanged();
+        foreach (var n in new[] { nameof(CanChange), nameof(PendingCount), nameof(PendingText), nameof(ApplyHint), nameof(HasHint) }) OnPropertyChanged(n);
+        ApplyCommand.NotifyCanExecuteChanged(); AbortCommand.NotifyCanExecuteChanged(); ClearPendingCommand.NotifyCanExecuteChanged();
+        CopyToRightCommand.NotifyCanExecuteChanged(); CopyToLeftCommand.NotifyCanExecuteChanged();
     }
 
-    private bool CanApply() => CanChange && _plan is { CanWrite: true } && Rows.Count > 0;
+    /// <inheritdoc />
+    protected override void OnSelectionChanged() { CopyToRightCommand.NotifyCanExecuteChanged(); CopyToLeftCommand.NotifyCanExecuteChanged(); }
 
-    /// <summary>Compares the working copies in the current direction and lists what a copy would add or has to ask about. Reads only.</summary>
-    private void Build()
+    /// <inheritdoc />
+    protected override string Summarize(IReadOnlyList<PairedNode> pairs)
     {
-        Rows.Clear(); Summary = string.Empty; Message = string.Empty; _plan = null; _decisions = new();
-        try
-        {
-            var plan = BookmarksCopyPlan.Build(Source, Target);
-            var comparison = plan.Comparison;
-            var names = comparison.RootNames;
-            var actionable = comparison.Items.Where(i => i.Kind is BookmarkDifference.OnlyInSource or BookmarkDifference.Differs).ToList();
-            foreach (var item in actionable.Take(MaximumRows)) Rows.Add(new(item, item.Kind == BookmarkDifference.OnlyInSource
-                ? $"Only on the sending side — {item.Source!.Title} · {item.Source.Url} · {item.Source.Place(names)}"
-                : $"Differs — {item.Source!.Url} · sending: “{item.Source.Title}” in {item.Source.Place(names)} · receiving: “{item.Target!.Title}” in {item.Target.Place(names)}"));
-            Summary = $"{comparison.Count(BookmarkDifference.Same)} the same · {comparison.Count(BookmarkDifference.Differs)} differ · " +
-                      $"{comparison.Count(BookmarkDifference.OnlyInSource)} only on the sending side (a copy adds them) · {comparison.Count(BookmarkDifference.OnlyInTarget)} only on the receiving side (kept)." +
-                      (actionable.Count > MaximumRows ? $" The first {MaximumRows} differences are listed; the others keep their defaults (add, keep the receiving side)." : string.Empty);
-            _plan = plan;
-            _decisions = new();
-            foreach (var row in Rows)
-            {
-                if (row.Item.Source is { } a) _decisions[KeyOf(a)] = row;
-                if (row.Item.Target is { } b) _decisions[KeyOf(b)] = row;
-            }
-        }
-        catch (Exception error) when (error is IOException or JsonException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException)
-        { Summary = "A Bookmarks working copy could not be read or is not valid."; }
-        Changed();
-        if (Summary.Length > 0) Status = Summary;
-        SelectedDecision = DecisionOf(LeftSelected) ?? DecisionOf(RightSelected);
+        var marks = pairs.SelectMany(FlattenPairs).Where(n => (n.Left ?? n.Right)!.Kind == CompareNodeKind.Bookmark).ToList();
+        int Count(CompareStatus s) => marks.Count(n => n.Status == s);
+        return $"{marks.Count} bookmarks: {Count(CompareStatus.Same)} the same, {Count(CompareStatus.Differs)} with another title, {Count(CompareStatus.OnlyLeft)} only left, {Count(CompareStatus.OnlyRight)} only right.";
     }
 
-    /// <summary>Copies the sending side's differences into the receiving live profile: safety backup, write, verification, exact rollback available afterwards.</summary>
+    private bool CanWrite(bool toRight) => (toRight ? _right : _left) is { App: not null, Profile: not null, LivePath: not null };
+
+    /// <summary>The source node and the destination folder for a copy from one side to the other, or null when the selection does not allow it.</summary>
+    private (CompareNode Source, CompareNode Folder)? Selection(bool toRight)
+    {
+        var (from, to) = toRight ? (LeftSelected, RightSelected) : (RightSelected, LeftSelected);
+        if (from?.Node is not { Kind: CompareNodeKind.Folder or CompareNodeKind.Bookmark } source || from.Parent is null || to is null) return null; // a main folder cannot be copied
+        var folder = to.IsSpacer ? to.Parent?.Node : to.Node is { Kind: CompareNodeKind.Folder } f ? f : null;
+        if (folder is null) return null;
+        if (_pending.Count > 0 && _pending[0].ToRight != toRight) return null; // one target profile per Apply
+        return (source, folder);
+    }
+
+    private bool CanCopy(bool toRight) => CanChange && Selection(toRight) is not null;
+
+    /// <summary>Copies the folder or bookmark selected on the left into the folder (or empty row's folder) selected on the right; pending until Apply.</summary>
+    [RelayCommand(CanExecute = nameof(CanCopyToRight))]
+    private void CopyToRight() => Copy(true);
+
+    /// <summary>Copies the folder or bookmark selected on the right into the folder (or empty row's folder) selected on the left; pending until Apply.</summary>
+    [RelayCommand(CanExecute = nameof(CanCopyToLeft))]
+    private void CopyToLeft() => Copy(false);
+
+    private bool CanCopyToRight() => CanCopy(true);
+    private bool CanCopyToLeft() => CanCopy(false);
+
+    private void Copy(bool toRight)
+    {
+        if (Selection(toRight) is not { } selection) return;
+        var (source, folder) = selection;
+        var targetTree = toRight ? _rightTree : _leftTree;
+        if (Locate(targetTree, folder, []) is not { } where) return;
+        var entries = Entries(source, source.Kind == CompareNodeKind.Folder ? [source.Name] : []).Select(e => e with { Root = where.Root, Folders = [.. where.Folders, .. e.Folders] }).ToArray();
+        _pending.Add((toRight, where.Root, where.Folders, entries));
+        var clone = Clone(source);
+        targetTree = Replace(targetTree, folder, f => Add(f, clone));
+        if (toRight) _rightTree = targetTree; else _leftTree = targetTree;
+        Rebuild(statusKept: true);
+        Status = "Copied " + source.Name + " into " + folder.Name + " (pending until Apply).";
+        Changed();
+    }
+
+    /// <summary>Takes back every pending copy; the trees show the files as they are.</summary>
+    [RelayCommand(CanExecute = nameof(HasPending))]
+    private void ClearPending()
+    {
+        _pending.Clear();
+        (_leftTree, _rightTree) = Fresh();
+        Rebuild();
+        Changed();
+    }
+
+    private bool HasPending() => CanChange && _pending.Count > 0;
+
+    // The root key and folder names leading to <target> in the tree (the hidden root's children are the main folders).
+    private static (string Root, string[] Folders)? Locate(CompareNode tree, CompareNode target, string[] _)
+    {
+        foreach (var main in tree.Children)
+        {
+            if (ReferenceEquals(main, target)) return (main.Key, []);
+            if (Within(main, target, []) is { } folders) return (main.Key, folders);
+        }
+        return null;
+
+        static string[]? Within(CompareNode node, CompareNode target, string[] path)
+        {
+            foreach (var child in node.Children.Where(c => c.Kind == CompareNodeKind.Folder))
+            {
+                var next = (string[])[.. path, child.Name];
+                if (ReferenceEquals(child, target)) return next;
+                if (Within(child, target, next) is { } found) return found;
+            }
+            return null;
+        }
+    }
+
+    private static IEnumerable<BookmarkEntry> Entries(CompareNode node, string[] relative) =>
+        node.Kind == CompareNodeKind.Bookmark
+            ? [node.Entry! with { Folders = relative }]
+            : node.Children.SelectMany(c => Entries(c, c.Kind == CompareNodeKind.Folder ? [.. relative, c.Name] : relative));
+
+    private static CompareNode Clone(CompareNode node) => node with { Children = node.Children.Select(Clone).ToList(), Summary = node.Summary.Length == 0 ? "to be added" : node.Summary + " · to be added" };
+
+    // Rebuilds the tree with <target> replaced by <change>(target); the other nodes are reused.
+    private static CompareNode Replace(CompareNode node, CompareNode target, Func<CompareNode, CompareNode> change) =>
+        ReferenceEquals(node, target) ? change(node) : node with { Children = node.Children.Select(c => Replace(c, target, change)).ToList() };
+
+    // Adds <item> under <folder>: a folder of the same name is merged into, a bookmark with the same address is not added twice.
+    private static CompareNode Add(CompareNode folder, CompareNode item)
+    {
+        if (item.Kind == CompareNodeKind.Bookmark)
+            return folder.Children.Any(c => c.Kind == CompareNodeKind.Bookmark && c.Key == item.Key) ? folder : folder with { Children = [.. folder.Children, item] };
+        var existing = folder.Children.FirstOrDefault(c => c.Kind == CompareNodeKind.Folder && c.Key == item.Key);
+        if (existing is null) return folder with { Children = [.. folder.Children, item] };
+        var merged = item.Children.Aggregate(existing, Add);
+        return folder with { Children = folder.Children.Select(c => ReferenceEquals(c, existing) ? merged : c).ToList() };
+    }
+
+    private bool CanApply() => CanChange && _pending.Count > 0 && CanWrite(_pending[0].ToRight);
+
+    /// <summary>Writes the pending copies into the receiving live profile: safety backup, write, verification, exact rollback available afterwards.</summary>
     [RelayCommand(CanExecute = nameof(CanApply))]
     private async Task ApplyAsync()
     {
-        var plan = _plan!; var target = plan.To;
-        var choices = Rows.ToDictionary<MergeRow, object, BookmarkResolution>(r => r.Item, r => r.Selected.Value, System.Collections.Generic.ReferenceEqualityComparer.Instance);
+        var toRight = _pending[0].ToRight;
+        var target = toRight ? _right : _left;
+        var plan = BookmarksCopyPlan.ForTarget(target);
+        var entries = _pending.SelectMany(p => p.Entries).ToList();
         Message = string.Empty; IsBusy = true; byte[] merged;
-        try { merged = await Task.Run(() => plan.Merge(item => choices.TryGetValue(item, out var r) ? r : null, DateTimeOffset.Now)); }
+        try { merged = await Task.Run(() => plan.AddEntries(entries, DateTimeOffset.Now)); }
         catch (InvalidOperationException) { Message = "The target's bookmarks changed since the comparison. Close this window and compare again; nothing was written."; return; }
-        catch (InvalidDataException error) when (error.Message == "nothing") { Message = "Nothing to copy with these choices."; return; }
+        catch (InvalidDataException error) when (error.Message == "nothing") { Message = "Everything pending is already in the target; nothing to write."; return; }
         catch (Exception error) when (error is IOException or JsonException or InvalidDataException or UnauthorizedAccessException) { Message = "The target's Bookmarks file could not be read."; return; }
         finally { IsBusy = false; }
 
@@ -200,7 +255,7 @@ public sealed partial class BookmarksCompareViewModel : AlignedTreesViewModel, I
         }, action => Post(action), () => { }, "Copying into");
         _operation.Changed += Sync;
         var item = new RestorePlannedItem(Guid.NewGuid(), "Sync & Merge", target.Name, target.Profile!.ProfileName, target.App!, target.Profile, [RestoreCategories.MergeBookmarks]);
-        await _operation.ReviewAsync($"{target.Profile.ProfileName} (from {(LeftToRight ? LeftTitle : RightTitle)})", null, [item], _safety.EffectiveFolder, null);
+        await _operation.ReviewAsync($"{target.Profile.ProfileName} (from {(toRight ? LeftTitle : RightTitle)})", null, [item], _safety.EffectiveFolder, null);
         if (_operation.Phase == RestorePhase.Reviewing) await _operation.ConfirmAsync();
     }
 

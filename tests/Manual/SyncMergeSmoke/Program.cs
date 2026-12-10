@@ -155,16 +155,13 @@ async Task RunAsync()
     var live = cMarks.Node!.LivePath!;
     var hashBefore = HashOf(live);
     var leaf = new BookmarksCompareViewModel(aMarks.Node!, cMarks.Node!, "Stable › Default", "Beta › Default", safety) { ObserveBrowserState = () => BraveBackup.Platform.Processes.ProcessPresence.Stopped };
-    Check(leaf.Rows.Count > 0 && leaf.HasSummary, "the leaf window lists the differences (" + leaf.Rows.Count + ")");
     Console.WriteLine("BOOKMARKS LEFT : " + string.Join(", ", Rows(leaf.LeftRoots).Select(r => r.IsSpacer ? "·x" + r.GhostRows : r.Name + (r.IsExpanded ? "" : "+"))));
     Console.WriteLine("BOOKMARKS RIGHT: " + string.Join(", ", Rows(leaf.RightRoots).Select(r => r.IsSpacer ? "·x" + r.GhostRows : r.Name + (r.IsExpanded ? "" : "+"))));
-    Check(leaf.LeftRoots.Count == leaf.RightRoots.Count && leaf.LeftRoots.All(r => r.Node?.Kind == BraveBackup.Backup.Compare.CompareNodeKind.Folder), "the bookmarks windows starts with the main folders side by side");
+    Check(leaf.LeftRoots.Count == leaf.RightRoots.Count && leaf.LeftRoots.All(r => r.Node?.Kind == BraveBackup.Backup.Compare.CompareNodeKind.Folder), "the bookmarks window starts with the main folders side by side");
     Check(leaf.LeftRoots.Where(r => !r.IsSpacer).All(r => !r.IsExpanded || r.Children.Count == 0), "the main folders start collapsed");
     leaf.ExpandAllCommand.Execute(null); await Task.Delay(200);
-    var folderNames = leaf.LeftRoots.SelectMany(r => r.Children).Concat(leaf.LeftRoots.SelectMany(r => r.Children).SelectMany(c => c.Children)).Where(c => !c.IsSpacer && c.Node!.Kind == BraveBackup.Backup.Compare.CompareNodeKind.Folder).ToList();
     bool FoldersFirst(IEnumerable<CompareTreeItem> kids) { var list = kids.Where(k => !k.IsSpacer).Select(k => k.Node!.Kind == BraveBackup.Backup.Compare.CompareNodeKind.Folder ? 0 : 1).ToList(); return list.SequenceEqual(list.Order()); }
     Check(leaf.LeftRoots.All(r => FoldersFirst(r.Children)), "inside a folder the folders come before the bookmarks");
-    leaf.CollapseAllCommand.Execute(null); await Task.Delay(200);
     {
         var shown = new BookmarksCompareViewModel(aMarks.Node!, cMarks.Node!, "Stable › Default", "Beta › Default", safety);
         var leafWindow = new BookmarksCompareWindow(shown) { Width = 1000, Height = 560 };
@@ -174,28 +171,47 @@ async Task RunAsync()
         Save(leafWindow, Path.Combine(repo, "docs", "screenshots", "bookmarks-compare-window.png"));
         leafWindow.Close();
     }
-    leaf.LeftToRight = false;
-    Check(leaf.Rows.Count >= 0 && leaf.DirectionText.Contains('←'), "the direction can be reversed");
-    leaf.LeftToRight = true;
+    // Copy a bookmark from the left into a folder on the right (pending), abort writes nothing.
+    CompareTreeItem Mark(IEnumerable<CompareTreeItem> roots, string name) => Rows(roots).First(r => !r.IsSpacer && r.Name == name);
+    leaf.LeftSelected = Mark(leaf.LeftRoots, "Example"); leaf.RightSelected = Mark(leaf.RightRoots, "Research & notes"); await Task.Delay(100);
+    Check(leaf.CopyToRightCommand.CanExecute(null) && !leaf.CopyToLeftCommand.CanExecute(null), "a bookmark on the left can be copied into a folder on the right, not the other way");
+    leaf.CopyToRightCommand.Execute(null); await Task.Delay(300);
+    Check(leaf.PendingCount == 1 && Mark(leaf.RightRoots, "Research & notes").Children.Any(c => c.Name == "Example"), "the copy shows in the right tree under that folder");
+    Check(Rows(leaf.RightRoots).Count(r => r.Name == "Example") >= 1 && leaf.PendingText.Contains("right"), "the copy is pending");
+    leaf.LeftSelected = Mark(leaf.LeftRoots, "Research & notes"); leaf.RightSelected = Mark(leaf.RightRoots, "Bookmarks bar"); await Task.Delay(100);
+    Check(!leaf.CopyToLeftCommand.CanExecute(null), "copying to the other side is refused while copies to this side are pending");
     var leafClosed = false; leaf.Close = () => leafClosed = true;
     leaf.AbortCommand.Execute(null);
     Check(leafClosed && HashOf(live) == hashBefore, "Abort closes and leaves the target file byte-identical");
-    Check(leaf.ApplyCommand.CanExecute(null), "Apply is available for a live profile with differences");
-    foreach (var row in leaf.Rows) row.Selected = row.Options.First(o => o.Value is BraveBackup.Backup.Categories.Bookmarks.BookmarkResolution.Add or BraveBackup.Backup.Categories.Bookmarks.BookmarkResolution.TakeSource);
+    Check(leaf.ApplyCommand.CanExecute(null), "Apply is available for a live profile with pending copies");
     await leaf.ApplyCommand.ExecuteAsync(null);
     for (var i = 0; i < 100 && !leaf.IsFinished; i++) await Task.Delay(200);
     Console.WriteLine("APPLY: " + leaf.Title + " | " + leaf.Message);
-    Check(leaf.IsFinished && HashOf(live) != hashBefore, "Apply wrote the merged bookmarks into the target");
+    Check(leaf.IsFinished && HashOf(live) != hashBefore, "Apply wrote the copied bookmark into the target");
     leaf.OfferRollbackCommand.Execute(null); await Task.Delay(200);
     await leaf.RollBackCommand.ExecuteAsync(null);
     for (var i = 0; i < 100 && leaf.Phase != BraveBackup.Application.Restore.RestorePhase.RolledBack; i++) await Task.Delay(200);
     Check(HashOf(live) == hashBefore, "Rollback restores the target byte-identical");
     leaf.Dispose();
+    // Copy from the right into an empty row on the left; undo takes it back.
+    var second = new BookmarksCompareViewModel(aMarks.Node!, cMarks.Node!, "Stable › Default", "Beta › Default", safety) { ObserveBrowserState = () => BraveBackup.Platform.Processes.ProcessPresence.Stopped };
+    second.ExpandAllCommand.Execute(null); await Task.Delay(200);
+    var onlyInBeta = Mark(second.RightRoots, "Only in Beta");
+    var emptyRow = Rows(second.LeftRoots).First(r => r.IsSpacer && r.Partner == onlyInBeta);
+    second.RightSelected = onlyInBeta; second.LeftSelected = emptyRow; await Task.Delay(100);
+    Check(second.CopyToLeftCommand.CanExecute(null), "a bookmark on the right can be copied into the empty row facing it on the left");
+    second.CopyToLeftCommand.Execute(null); await Task.Delay(300);
+    Check(Mark(second.LeftRoots, "Bookmarks bar").Children.Any(c => c.Name == "Only in Beta") && second.PendingCount == 1, "it appears in the left tree, in the folder of that row");
+    second.ClearPendingCommand.Execute(null); await Task.Delay(200);
+    Check(second.PendingCount == 0 && !Rows(second.LeftRoots).Any(r => r.Name == "Only in Beta"), "Undo pending copies takes it back");
+    second.Dispose();
     // A target changed after the comparison is refused and nothing is written.
     var stale = new BookmarksCompareViewModel(aMarks.Node!, cMarks.Node!, "a", "b", safety) { ObserveBrowserState = () => BraveBackup.Platform.Processes.ProcessPresence.Stopped };
+    stale.ExpandAllCommand.Execute(null); await Task.Delay(200);
+    stale.LeftSelected = Mark(stale.LeftRoots, "Example"); stale.RightSelected = Mark(stale.RightRoots, "Research & notes"); await Task.Delay(100);
+    stale.CopyToRightCommand.Execute(null); await Task.Delay(200);
     var original = File.ReadAllBytes(live);
     File.WriteAllBytes(live, [.. original, (byte)'\n']);
-    foreach (var row in stale.Rows) row.Selected = row.Options.First(o => o.Value is BraveBackup.Backup.Categories.Bookmarks.BookmarkResolution.Add or BraveBackup.Backup.Categories.Bookmarks.BookmarkResolution.TakeSource);
     var changedHash = HashOf(live);
     await stale.ApplyCommand.ExecuteAsync(null);
     Check(stale.Message.Contains("changed since") && HashOf(live) == changedHash && !stale.IsOperationOpen, "a target changed after the comparison is refused and not written");

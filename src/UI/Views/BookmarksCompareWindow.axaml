@@ -15,7 +15,7 @@
         </Border>
         <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,8,0,8">
             <TextBlock Text="{Binding ApplyHint}" IsVisible="{Binding HasHint}" Opacity="0.8" TextWrapping="Wrap" />
-            <TextBlock Text="Brave must be closed on the receiving profile. Its current bookmarks are saved automatically first (in an app-managed folder only you can read), so the copy can be undone. Nothing is written until you press Apply; nothing is ever removed from the receiving side." Opacity="0.7" FontSize="11" TextWrapping="Wrap" />
+            <TextBlock Text="Brave must be closed on the receiving profile. Its current bookmarks are saved automatically first (in an app-managed folder only you can read), so the copy can be undone. Copies are pending until you press Apply; nothing is ever removed from either side." Opacity="0.7" FontSize="11" TextWrapping="Wrap" />
             <StackPanel Orientation="Horizontal" Spacing="10">
                 <Button Content="Apply" Command="{Binding ApplyCommand}" Classes="accent" />
                 <Button Content="Abort" Command="{Binding AbortCommand}" />
@@ -46,18 +46,10 @@
                 </StackPanel>
             </StackPanel>
         </Border>
-        <Border DockPanel.Dock="Bottom" Margin="0,8,0,0" Padding="8" BorderThickness="1" BorderBrush="#40808080" IsEnabled="{Binding CanChange}">
-            <Grid ColumnDefinitions="*,260">
-                <TextBlock IsVisible="{Binding !HasDecision}" Text="Select a bookmark that differs to choose what a copy does with it. By default missing bookmarks are added and the receiving side's titles are kept." Opacity="0.7" FontSize="11" TextWrapping="Wrap" VerticalAlignment="Center" />
-                <SelectableTextBlock IsVisible="{Binding HasDecision}" Text="{Binding SelectedDecision.Text}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" />
-                <ComboBox Grid.Column="1" IsVisible="{Binding HasDecision}" ItemsSource="{Binding SelectedDecision.Options}" SelectedItem="{Binding SelectedDecision.Selected}" Margin="10,0,0,0" HorizontalAlignment="Stretch" />
-            </Grid>
+        <Border DockPanel.Dock="Bottom" Margin="0,8,0,0" Padding="8" BorderThickness="1" BorderBrush="#40808080">
+            <TextBlock Text="{Binding PendingText}" FontSize="12" TextWrapping="Wrap" />
         </Border>
         <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,8">
-            <StackPanel Orientation="Horizontal" Spacing="16">
-                <RadioButton GroupName="Direction" Content="Copy left → right" IsChecked="{Binding LeftToRight}" IsEnabled="{Binding CanChange}" />
-                <RadioButton GroupName="Direction" Content="Copy right → left" IsChecked="{Binding !LeftToRight}" IsEnabled="{Binding CanChange}" />
-            </StackPanel>
             <WrapPanel>
                 <Button Classes="tool" Content="All" Command="{Binding ShowAllCommand}" />
                 <Button Classes="tool" Content="≠ Diffs" Command="{Binding ShowDiffsCommand}" />
@@ -65,6 +57,10 @@
                 <Border Width="10" />
                 <Button Classes="tool" Content="Expand" Command="{Binding ExpandAllCommand}" />
                 <Button Classes="tool" Content="Collapse" Command="{Binding CollapseAllCommand}" />
+                <Border Width="10" />
+                <Button Classes="tool" Content="Copy selected to the right side ▶" Command="{Binding CopyToRightCommand}" />
+                <Button Classes="tool" Content="◀ Copy selected to the left side" Command="{Binding CopyToLeftCommand}" />
+                <Button Classes="tool" Content="Undo pending copies" Command="{Binding ClearPendingCommand}" />
                 <Border Width="10" />
                 <Button Classes="tool" Content="Align selected  ⇄" Command="{Binding AlignCommand}" />
                 <Button Classes="tool" Content="Unpair" Command="{Binding UnpairCommand}" />

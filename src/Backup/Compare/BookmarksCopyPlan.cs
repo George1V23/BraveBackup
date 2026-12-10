@@ -35,6 +35,26 @@ public sealed class BookmarksCopyPlan
     /// <exception cref="InvalidOperationException">The node has no working copy of its bookmarks.</exception>
     public static BraveBookmarksFile Read(CompareNode node) => Parse(File.ReadAllBytes(Copy(node).Path));
 
+    /// <summary>A plan that only writes into <paramref name="to"/> (nothing is compared); used to add chosen bookmarks to a live profile.</summary>
+    public static BookmarksCopyPlan ForTarget(CompareNode to) => Build(to, to);
+
+    /// <summary>
+    /// Adds the bookmarks (their destination root and folders are in each entry) to a copy of the target's bookmarks, skipping any that already exist
+    /// in the same folder with the same address, and returns the complete new Bookmarks file. Nothing is removed from the target.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The live target file changed since it was compared ("Changed since compared").</exception>
+    /// <exception cref="InvalidDataException">Nothing would be added ("nothing").</exception>
+    public byte[] AddEntries(IEnumerable<BookmarkEntry> entries, DateTimeOffset now)
+    {
+        EnsureTargetUnchanged();
+        var bytes = File.ReadAllBytes(Copy(To).Path);
+        var present = BraveBookmarksCompare.Flatten(Parse(bytes)).Select(e => e.LocationKey + "\u0002" + e.Url).ToHashSet(StringComparer.Ordinal);
+        var items = entries.Where(e => present.Add(e.LocationKey + "\u0002" + e.Url)).Select(e => new BookmarkComparisonItem(BookmarkDifference.OnlyInSource, e, null)).ToList();
+        if (items.Count == 0) throw new InvalidDataException("nothing");
+        var result = BraveBookmarksMerge.Merge(bytes, new BookmarkComparison(items, new Dictionary<string, string>()), _ => BookmarkResolution.Add, now);
+        return result.Json;
+    }
+
     /// <summary>Compares the working copies of two Bookmarks components. Reads only.</summary>
     /// <exception cref="InvalidOperationException">A node has no working copy of its bookmarks.</exception>
     public static BookmarksCopyPlan Build(CompareNode from, CompareNode to) =>
