@@ -21,7 +21,7 @@ public partial class SyncMergeWindow : Window
         var model = new CompareWindowViewModel(installations);
         DataContext = model;
         model.OpenBookmarks = (left, right, leftTitle, rightTitle) =>
-            new BookmarksCompareWindow(new BookmarksCompareViewModel(left, right, leftTitle, rightTitle)).Show(this);
+            _ = new BookmarksCompareWindow(new BookmarksCompareViewModel(left, right, leftTitle, rightTitle)).ShowDialog(this); // modal: the Sync & Merge window waits until it is closed
         Closed += (_, _) => model.Dispose();
     }
 }
