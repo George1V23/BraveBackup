@@ -82,7 +82,8 @@ Run from the repository root. These are known to work; use them instead of redis
 - Stand-alone Sync & Merge window on the sample data: `dotnet run --project src/SyncMerge -- --sample`.
   `BRAVEBACKUP_SAMPLE_DATA=0` hides the sample data in a Debug build.
 - Sync & Merge tests (`tests/Backup.Tests`, `tests/UI.Tests`) are deferred by the user until the end of that feature's
-  review; the smoke runner is the check meanwhile. Alignment behaviour: `docs/sync-merge-alignment.md`.
+  review; the smoke runner is the check meanwhile. Two `ShellViewModelTests` (`OpeningAGlobalPageMovesTheSidebarHighlightOffTheInstallationAndBack`,
+  `GlobalActions_ReplaceTheTabsUntilAnInstallationIsChosenAgain`) fail because Sync & Merge is now a window, not a page; they are re-pointed in plan Task 9. Alignment behaviour: `docs/sync-merge-alignment.md`.
 
 Pitfalls seen before:
 
