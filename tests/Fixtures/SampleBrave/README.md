@@ -16,7 +16,7 @@ Synthetic data (no real browsing data, no real credentials) that looks like two 
 
 The Sync & Merge window offers these next to the real installations, labelled `[sample]`, so you can try it without touching a real browser.
 The sample is **copied to a temporary folder** when the window opens and deleted when it closes; the files here are never modified.
-Backups and exports appear as roots once the Sync & Merge backup/export roots exist (plan task 5); the files are ready for them.
+Backups and exports appear as `[sample]` roots in the Sync & Merge window (read-only; the protected backup opens with `sample-password`).
 
 **The switch** is `SampleData.Enabled` (`src/Backup/Compare/SampleData.cs`): on in Debug builds, **off in Release builds**, where no sample entries exist.
 In Debug it can be turned off with the environment variable `BRAVEBACKUP_SAMPLE_DATA=0`.

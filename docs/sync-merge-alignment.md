@@ -29,3 +29,9 @@ The pairing only changes what is shown; the working copies and the real data are
 ## Bookmarks window
 
 **Compare bookmarks…** opens the same two aligned trees on the bookmarks of two Bookmarks components (`BookmarkTree`): the main folders (Bookmarks bar, Other bookmarks, Mobile bookmarks) side by side and collapsed; opening a folder shows its subfolders first and then its bookmarks, each by name. Folders pair by name, bookmarks by address; a bookmark whose title differs is a difference, one with no partner faces a blank placeholder. Select a folder or bookmark on one side and a folder (or an empty row) on the other and use **Copy selected to the right/left side**: the copy shows in the tree at once but stays pending (**Undo pending copies** takes it back). **Apply** writes into the receiving live profile (see `docs/sync-merge.md`), **Abort** closes without writing.
+
+## Backup and export roots (read-only)
+
+- A `.bravebackup` file opens through `ArchiveSource`: its profiles become Profile nodes and only the bookmarks are copied to the working area; other components are listed as "in backup" without a comparison. An encrypted backup needs the password box filled first; errors never include the file's content or the password.
+- An export folder opens through `ExportFolderSource`. It reads `Bookmarks.json` (this app's own portable `BackupModel`) and converts it in memory to the Chromium bookmarks layout (`Bookmarks bar`/`Other bookmarks`/`Mobile bookmarks` → `bookmark_bar`/`other`/`synced`). `Bookmarks.html` and other export types are not read yet. The folder shows as one profile named after it, to be paired by hand with an installed profile.
+- Both roots are read-only until plan Task 7 (write-back).

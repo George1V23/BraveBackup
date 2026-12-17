@@ -63,7 +63,7 @@ async Task RunAsync()
     bool Facing(CompareTreeItem l, CompareTreeItem r) => model.RowPairs.Any(p => p.Left == l && p.Right == r);
 
     Check(model.RootChoices.Any(c => c.Label.Contains("[sample]")), "the sample installations are offered in the root pickers");
-    Check(model.RootChoices.All(c => c.Label.Contains("(all profiles)")), "installed Brave can only be picked as a whole installation");
+    Check(model.RootChoices.Where(c => !c.Label.Contains("Backup:") && !c.Label.Contains("Exports:")).All(c => c.Label.Contains("(all profiles)")), "installed Brave can only be picked as a whole installation");
 
     // Two installations: children are matched by name, folders first, then files by name.
     await Load("Brave Stable  (all", "Brave Beta  (all");
@@ -143,6 +143,37 @@ async Task RunAsync()
 
     // Two profiles of different installations as the compared pair (profile level).
     (sDefault, bDefault) = (Find(model.LeftRoots, "Default"), Find(model.RightRoots, "Default"));
+
+    // Backups and export folders as roots (read-only).
+    Check(model.RootChoices.Any(c => c.Label.Contains("Backup: Stable.bravebackup")) && model.RootChoices.Any(c => c.Label.Contains("Backup: Beta-protected")) && model.RootChoices.Any(c => c.Label.Contains("Exports: Stable-Default")), "the sample backups and export folders are offered");
+    await Load("Backup: Stable.bravebackup", "Brave Beta  (all");
+    Dump();
+    var backupBookmarks = Rows(model.LeftRoots).First(r => r.Node is { Kind: BraveBackup.Backup.Compare.CompareNodeKind.Component, Category: "bookmarks" });
+    Check(model.LeftRoots[0].Node!.Kind == BraveBackup.Backup.Compare.CompareNodeKind.Installation && backupBookmarks.Node!.Staged is not null, "a plain backup opens as an installation with its bookmarks copied");
+    Check(Facing(Find(model.LeftRoots, "Default"), Find(model.RightRoots, "Default")), "its profile faces the installed profile of the same name");
+    await Load("Backup: Beta-protected", "Backup: Stable.bravebackup");
+    Check(Rows(model.LeftRoots).Any(r => r.Node?.Category == "bookmarks") && Rows(model.RightRoots).Any(r => r.Node?.Category == "bookmarks"), "an encrypted backup opens with its password and compares with another backup");
+    var protectedPath = Path.Combine(fixtures, "Backups", "Beta-protected.bravebackup");
+    model.UseBackup(true, protectedPath); await Task.Delay(4000);
+    Check(model.Status.Contains("encrypted") && Rows(model.LeftRoots).All(r => r.IsSpacer), "an encrypted backup without a password asks for it");
+    model.BackupPassword = "wrong-password"; model.UseBackup(true, protectedPath); await Task.Delay(4000);
+    Check(model.Status.Contains("could not be opened") && !model.Status.Contains("wrong-password"), "a wrong password is refused without echoing it");
+    model.BackupPassword = "sample-password"; model.UseBackup(true, protectedPath); await Task.Delay(4000);
+    Check(Rows(model.LeftRoots).Any(r => !r.IsSpacer) && model.BackupPassword.Length == 0, "the right password opens it and is forgotten");
+    await Load("Exports: Stable-Default", "Exports: Beta-Default");
+    Dump();
+    var (exportLeft, exportRight) = (Find(model.LeftRoots, "Stable-Default"), Find(model.RightRoots, "Beta-Default"));
+    Check(model.LeftRoots[0].Node!.Kind == BraveBackup.Backup.Compare.CompareNodeKind.Installation, "an export folder opens as one profile");
+    await Pair(exportLeft, exportRight);
+    model.LeftSelected = Part(Find(model.LeftRoots, "Stable-Default"), "Bookmarks"); model.RightSelected = Part(Find(model.RightRoots, "Beta-Default"), "Bookmarks"); await Task.Delay(100);
+    Check(model.CompareBookmarksCommand.CanExecute(null), "two exports can be paired by hand and their bookmarks compared");
+    var readOnly = new BookmarksCompareViewModel(model.LeftSelected.Node!, model.RightSelected.Node!, "a", "b");
+    readOnly.ExpandAllCommand.Execute(null); await Task.Delay(200);
+    readOnly.LeftSelected = Rows(readOnly.LeftRoots).First(r => !r.IsSpacer && r.Name == "Example"); readOnly.RightSelected = Rows(readOnly.RightRoots).First(r => !r.IsSpacer && r.Name == "Research & notes"); await Task.Delay(100);
+    readOnly.CopyToRightCommand.Execute(null); await Task.Delay(200);
+    Check(readOnly.PendingCount == 1 && !readOnly.ApplyCommand.CanExecute(null) && readOnly.HasHint, "a pending copy into an export cannot be applied (read-only)");
+    readOnly.Dispose();
+    await Load("Brave Stable  (all", "Brave Beta  (all");
 
     // Bookmarks leaf window: compare, abort leaves the target untouched, apply writes through the restore engine, rollback restores it exactly.
     var (aMarks, cMarks) = (Part(sDefault, "Bookmarks"), Part(bDefault, "Bookmarks"));

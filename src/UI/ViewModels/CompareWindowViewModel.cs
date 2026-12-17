@@ -34,7 +34,7 @@ public sealed partial class CompareWindowViewModel : AlignedTreesViewModel, IDis
     {
         _sample = SampleData.Create();
         if (!SampleData.OnlySamples || _sample is null) AddInstallations(installations, "");
-        if (_sample is not null) AddInstallations(_sample.Installations, SamplePrefix);
+        if (_sample is not null) { AddInstallations(_sample.Installations, SamplePrefix); AddSampleSources(_sample); }
         Status = RootChoices.Count == 0 ? "No Brave installation was found." : "Choose a root on each side.";
     }
 
@@ -45,6 +45,39 @@ public sealed partial class CompareWindowViewModel : AlignedTreesViewModel, IDis
     {
         foreach (var app in installations)
             RootChoices.Add(new CompareRootChoice(prefix + InstalledBraveSource.Describe(app) + "  (all profiles)", ws => InstalledBraveSource.ForInstallation(app, ws)));
+    }
+
+    private void AddSampleSources(SampleData sample)
+    {
+        foreach (var path in sample.Backups)
+        {
+            var name = Path.GetFileName(path);
+            var password = name.Contains("protected", StringComparison.OrdinalIgnoreCase) ? SampleData.BackupPassword : null; // the sample's protected backup
+            RootChoices.Add(new CompareRootChoice(SamplePrefix + "Backup: " + name + (password is null ? "" : "  (password " + SampleData.BackupPassword + ")"), ws => ArchiveSource.Open(path, password, ws)));
+        }
+        foreach (var folder in sample.ExportFolders)
+            RootChoices.Add(new CompareRootChoice(SamplePrefix + "Exports: " + Path.GetFileName(folder), ws => ExportFolderSource.Open(folder, ws)));
+    }
+
+    /// <summary>Gets or sets the password for an encrypted backup about to be opened; used once, kept only in memory.</summary>
+    [ObservableProperty] private string _backupPassword = "";
+
+    /// <summary>Puts a <c>.bravebackup</c> file on a side (asks for <see cref="BackupPassword"/> when it is encrypted).</summary>
+    public void UseBackup(bool left, string path)
+    {
+        var password = BackupPassword.Length == 0 ? null : BackupPassword;
+        BackupPassword = "";
+        Choose(left, new CompareRootChoice("Backup: " + Path.GetFileName(path), ws => ArchiveSource.Open(path, password, ws)));
+    }
+
+    /// <summary>Puts a folder of exports made by this app on a side.</summary>
+    public void UseExportFolder(bool left, string folder) =>
+        Choose(left, new CompareRootChoice("Exports: " + Path.GetFileName(Path.TrimEndingDirectorySeparator(folder)), ws => ExportFolderSource.Open(folder, ws)));
+
+    private void Choose(bool left, CompareRootChoice choice)
+    {
+        RootChoices.Add(choice);
+        if (left) LeftChoice = choice; else RightChoice = choice;
     }
 
     /// <summary>Gets the roots that can be picked for either side.</summary>
@@ -132,7 +165,7 @@ public sealed partial class CompareWindowViewModel : AlignedTreesViewModel, IDis
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            Status = "Could not read " + choice.Label.Trim() + ".";
+            Status = error is InvalidDataException ? error.Message : "Could not read " + choice.Label.Trim() + "."; // the exceptions of the sources carry no file content
             IsLoading = false; Rebuild(statusKept: true); return;
         }
         IsLoading = false;

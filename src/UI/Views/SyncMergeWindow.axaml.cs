@@ -1,6 +1,9 @@
 using System.Collections.Generic;
 using Avalonia;
+using System.Threading.Tasks;
 using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
 using System.Linq;
 using BraveBackup.Backup.Discovery;
@@ -23,5 +26,28 @@ public partial class SyncMergeWindow : Window
         model.OpenBookmarks = (left, right, leftTitle, rightTitle) =>
             _ = new BookmarksCompareWindow(new BookmarksCompareViewModel(left, right, leftTitle, rightTitle)).ShowDialog(this); // modal: the Sync & Merge window waits until it is closed
         Closed += (_, _) => model.Dispose();
+    }
+
+    private CompareWindowViewModel Model => (CompareWindowViewModel)DataContext!;
+
+    private void LeftBackup(object? sender, RoutedEventArgs e) => _ = PickBackup(true);
+    private void RightBackup(object? sender, RoutedEventArgs e) => _ = PickBackup(false);
+    private void LeftFolder(object? sender, RoutedEventArgs e) => _ = PickFolder(true);
+    private void RightFolder(object? sender, RoutedEventArgs e) => _ = PickFolder(false);
+
+    private async Task PickBackup(bool left)
+    {
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Choose a .bravebackup file", AllowMultiple = false,
+            FileTypeFilter = [new FilePickerFileType("Brave backup") { Patterns = ["*.bravebackup"] }]
+        });
+        if (files.Count == 1 && files[0].TryGetLocalPath() is { } path) Model.UseBackup(left, path);
+    }
+
+    private async Task PickFolder(bool left)
+    {
+        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Choose a folder of exports", AllowMultiple = false });
+        if (folders.Count == 1 && folders[0].TryGetLocalPath() is { } path) Model.UseExportFolder(left, path);
     }
 }
