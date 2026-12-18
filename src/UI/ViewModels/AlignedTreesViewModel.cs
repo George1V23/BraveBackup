@@ -128,6 +128,9 @@ public abstract partial class AlignedTreesViewModel : ViewModelBase
         OnSelectionChanged();
     }
 
+    /// <summary>Removes the highlighted row of one side (the picks stay).</summary>
+    public void ClearSelection(bool left) { if (left) LeftSelected = null; else RightSelected = null; }
+
     /// <summary>Called after the selection of either tree changed; derived models refresh their own commands.</summary>
     protected virtual void OnSelectionChanged() { }
 
@@ -194,11 +197,23 @@ public abstract partial class AlignedTreesViewModel : ViewModelBase
     {
         var (left, right) = (LeftSelected!, RightSelected!);
         var (ln, rn) = (left.Node!, right.Node!);
+        // Whoever faced these two before is left without a partner; when both leftovers are alike they are paired with each other instead of facing blank rows.
+        var oldRight = _pairs.TryGetValue(ln, out var lp) && ReferenceEquals(lp.Left, ln) ? lp.Right : null;
+        var oldLeft = _pairs.TryGetValue(rn, out var rp) && ReferenceEquals(rp.Right, rn) ? rp.Left : null;
         _overrides.RemoveAll(o => ReferenceEquals(o.Left, ln) || ReferenceEquals(o.Right, rn));
         _overrides.Add((ln, rn));
+        if (oldLeft is not null && oldRight is not null && !ReferenceEquals(oldLeft, ln) && !ReferenceEquals(oldRight, rn) && oldLeft.Kind == oldRight.Kind && oldLeft.Category == oldRight.Category)
+        {
+            _overrides.RemoveAll(o => ReferenceEquals(o.Left, oldLeft) || ReferenceEquals(o.Right, oldRight));
+            _overrides.Add((oldLeft, oldRight));
+        }
         Rebuild(statusKept: true);
         LeftSelected = _leftItems.GetValueOrDefault(ln); RightSelected = _rightItems.GetValueOrDefault(rn);
-        if (ln.Kind == CompareNodeKind.Folder && LeftSelected is not null) LeftSelected.IsExpanded = false; // aligned bookmark folders end closed (the facing row follows)
+        if (ln.Kind == CompareNodeKind.Folder) // aligned folders end closed, both rows (the paired row's path changes, so its old open/closed state does not carry over)
+        {
+            if (LeftSelected is not null) LeftSelected.IsExpanded = false;
+            if (RightSelected is not null) RightSelected.IsExpanded = false;
+        }
         Status = "Paired " + ln.Name + " ⇄ " + rn.Name + ".";
     }
 

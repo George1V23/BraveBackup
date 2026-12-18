@@ -162,6 +162,32 @@ public sealed partial class BookmarksCompareViewModel : AlignedTreesViewModel, I
     private static CompareNode? PlaceFolder(CompareTreeItem place) =>
         place.IsSpacer ? place.Parent?.Node : place.Node is { Kind: CompareNodeKind.Folder } f ? f : place.Parent?.Node;
 
+    /// <summary>Whether the picked rows of one side can be deleted (that side must be a live profile; deletions of one side per Apply).</summary>
+    public bool CanDelete(bool fromLeft) =>
+        CanChange && _carry is null && Carried(fromLeft).Count > 0 && CanWrite(fromLeft) && (_pending.Count == 0 || _pending[0].ToRight == !fromLeft);
+
+    /// <summary>Marks the picked rows of one side "to be removed"; they are deleted from that profile on Apply (like Delete in a file manager, but confirmed by Apply).</summary>
+    public void Delete(bool fromLeft)
+    {
+        if (!CanDelete(fromLeft)) return;
+        var nodes = Carried(fromLeft).Select(i => i.Node!).ToList();
+        var tree = fromLeft ? _leftTree : _rightTree;
+        var removals = nodes.SelectMany(n => RemovalsOf(tree, n)).ToArray();
+        _pending.Add((!fromLeft, "", [], [], removals));
+        foreach (var node in nodes) tree = Replace(tree, node, n => n with { Summary = n.Summary.Length == 0 ? "to be removed" : n.Summary + " · to be removed" });
+        if (fromLeft) _leftTree = tree; else _rightTree = tree;
+        Rebuild(statusKept: true);
+        Status = "Marked " + (nodes.Count == 1 ? nodes[0].Name : nodes.Count + " items") + " for removal (pending until Apply).";
+        Changed();
+    }
+
+    /// <summary>Drag and drop: copies (or moves) the picked rows of one side into the folder the row <paramref name="place"/> on the other side stands for.</summary>
+    public void Drop(bool fromLeft, bool move, CompareTreeItem place)
+    {
+        if (!CanBegin(fromLeft, move) || PlaceFolder(place) is not { } folder) return;
+        Transfer(fromLeft, move, Carried(fromLeft).Select(i => i.Node!).ToList(), folder);
+    }
+
     /// <summary>Gives up the copy or move that waits for a place.</summary>
     [RelayCommand]
     private void CancelCarry() { _carry = null; Status = "Cancelled."; CarryChanged(); }

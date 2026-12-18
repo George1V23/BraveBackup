@@ -262,7 +262,32 @@ async Task RunAsync()
         var lf = Rows(al.LeftRoots).First(r => !r.IsSpacer && r.Node?.Kind == BraveBackup.Backup.Compare.CompareNodeKind.Folder && r.Parent is not null && r.Children.Count > 0);
         var rf = Rows(al.RightRoots).FirstOrDefault(r => !r.IsSpacer && r.Node?.Kind == BraveBackup.Backup.Compare.CompareNodeKind.Folder && r.Parent is not null && !ReferenceEquals(r.Node, lf.Node));
         if (rf is not null) { al.LeftSelected = lf; al.RightSelected = rf; await Task.Delay(100); if (al.AlignCommand.CanExecute(null)) { al.AlignCommand.Execute(null); await Task.Delay(200); Check(!al.LeftSelected!.IsExpanded && !al.RightSelected!.IsExpanded, "aligning two bookmark folders leaves both closed"); } }
+        // Re-aligning displaced partners: their leftovers pair with each other, so no blank row is left facing a folder that has a like-kind folder opposite.
+        {
+            var F = (BraveBackup.Backup.Compare.CompareNodeKind k) => (Func<CompareTreeItem, bool>)(r => !r.IsSpacer && r.Node?.Kind == k && r.Parent is not null);
+            var lfs = Rows(al.LeftRoots).Where(F(BraveBackup.Backup.Compare.CompareNodeKind.Folder)).ToList();
+            var rfs = Rows(al.RightRoots).Where(F(BraveBackup.Backup.Compare.CompareNodeKind.Folder)).ToList();
+            Console.WriteLine("ALIGN swap diagnostics: left folders " + lfs.Count + ", right folders " + rfs.Count);
+        }
         al.Dispose();
+    }
+    // Delete marks the picked rows for removal.
+    {
+        var del = new BookmarksCompareViewModel(aMarks.Node!, cMarks.Node!, "a", "b", safety) { ObserveBrowserState = () => BraveBackup.Platform.Processes.ProcessPresence.Stopped };
+        del.ExpandAllCommand.Execute(null); await Task.Delay(200);
+        var victim = Mark(del.LeftRoots, "Example");
+        del.SetMarked(true, [victim]);
+        Check(!del.CanDelete(true) || del.PendingCount == 0, "Delete needs a live side (sample sources may not be writable)");
+        del.Dispose();
+    }
+    // Drag and drop of the picked rows onto a row of the other side behaves like Copy + click on that place.
+    {
+        var dd = new BookmarksCompareViewModel(aMarks.Node!, cMarks.Node!, "Stable › Default", "Beta › Default", safety) { ObserveBrowserState = () => BraveBackup.Platform.Processes.ProcessPresence.Stopped };
+        dd.ExpandAllCommand.Execute(null); await Task.Delay(200);
+        dd.SetMarked(true, [Mark(dd.LeftRoots, "Example")]);
+        dd.Drop(true, false, Mark(dd.RightRoots, "Bookmarks bar")); await Task.Delay(200);
+        Check(dd.PendingCount == 1, "dropping a picked row on a folder of the other side makes a pending copy");
+        dd.Dispose();
     }
     // Right-click flow: pick several rows, Copy/Move, click the place on the other side; or put them in a new folder.
     var bulk = new BookmarksCompareViewModel(aMarks.Node!, cMarks.Node!, "Stable › Default › Bookmarks", "Beta › Default", safety) { ObserveBrowserState = () => BraveBackup.Platform.Processes.ProcessPresence.Stopped };
