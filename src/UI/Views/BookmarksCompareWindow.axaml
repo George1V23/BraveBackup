@@ -19,6 +19,7 @@
             <StackPanel Orientation="Horizontal" Spacing="10">
                 <Button Content="Apply" Command="{Binding ApplyCommand}" Classes="accent" />
                 <Button Content="Abort" Command="{Binding AbortCommand}" />
+                <Button Content="Undo pending changes" Command="{Binding ClearPendingCommand}" />
             </StackPanel>
             <TextBlock Text="{Binding Message}" TextWrapping="Wrap" IsVisible="{Binding HasMessage}" />
         </StackPanel>
@@ -50,22 +51,15 @@
             <TextBlock Text="{Binding PendingText}" FontSize="12" TextWrapping="Wrap" />
         </Border>
         <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,8">
-            <WrapPanel>
-                <Button Classes="tool" Content="All" Command="{Binding ShowAllCommand}" />
-                <Button Classes="tool" Content="≠ Diffs" Command="{Binding ShowDiffsCommand}" />
-                <Button Classes="tool" Content="= Same" Command="{Binding ShowSameCommand}" />
-                <Border Width="10" />
-                <Button Classes="tool" Content="Expand" Command="{Binding ExpandAllCommand}" />
-                <Button Classes="tool" Content="Collapse" Command="{Binding CollapseAllCommand}" />
-                <Border Width="10" />
-                <Button Classes="tool" Content="Copy selected to the right side ▶" Command="{Binding CopyToRightCommand}" />
-                <Button Classes="tool" Content="◀ Copy selected to the left side" Command="{Binding CopyToLeftCommand}" />
-                <Button Classes="tool" Content="Undo pending copies" Command="{Binding ClearPendingCommand}" />
-                <Border Width="10" />
-                <Button Classes="tool" Content="Align selected  ⇄" Command="{Binding AlignCommand}" />
-                <Button Classes="tool" Content="Unpair" Command="{Binding UnpairCommand}" />
-                <Button Classes="tool" Content="Clear alignment" Command="{Binding ClearAlignmentCommand}" />
-            </WrapPanel>
+            <Border IsVisible="{Binding IsCarrying}" Padding="8" BorderThickness="1" BorderBrush="{DynamicResource SystemAccentColor}">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+                        <Button Content="New folder in Other bookmarks" Command="{Binding PutInNewFolderCommand}" />
+                        <Button Content="Cancel" Command="{Binding CancelCarryCommand}" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding CarryText}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,10,0" />
+                </DockPanel>
+            </Border>
             <Grid ColumnDefinitions="*,40,*">
                 <TextBlock Text="{Binding LeftTitle}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                 <TextBlock Grid.Column="2" Text="{Binding RightTitle}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />

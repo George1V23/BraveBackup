@@ -25,7 +25,9 @@ public sealed partial class BookmarksCompareViewModel : AlignedTreesViewModel, I
     private readonly CompareNode _left, _right;
     private readonly RestoreSafetyOptionsViewModel _safety;
     private CompareNode _leftTree, _rightTree;
-    private readonly List<(bool ToRight, string Root, string[] Folders, BookmarkEntry[] Entries)> _pending = new();
+    private readonly List<(bool ToRight, string Root, string[] Folders, BookmarkEntry[] Entries, BookmarkRemoval[] Removals)> _pending = new();
+    private (bool FromLeft, bool Move, List<CompareNode> Nodes)? _carry;
+    private bool _addsWritten, _passIsAdd;
     private RestoreOperation? _operation;
     private bool _disposed;
 
@@ -83,8 +85,9 @@ public sealed partial class BookmarksCompareViewModel : AlignedTreesViewModel, I
     public int PendingCount => _pending.Count;
 
     /// <summary>Gets the text naming what is pending and where it goes.</summary>
-    public string PendingText => _pending.Count == 0 ? "No copies yet. Select a folder or bookmark on one side and a folder or an empty row on the other, then copy."
-        : _pending.Count + (_pending.Count == 1 ? " copy" : " copies") + " pending into the " + (_pending[0].ToRight ? "right" : "left") + " profile (" + (_pending[0].ToRight ? RightTitle : LeftTitle) + ").";
+    public string PendingText => _pending.Count == 0 ? "Nothing pending. Click folders or bookmarks (Ctrl+click for several), right-click and choose Copy or Move, then click the place on the other side."
+        : (_addsWritten ? "Copies written. " : _pending.Count + (_pending.Count == 1 ? " change" : " changes") + " pending into the " + (_pending[0].ToRight ? "right" : "left") + " profile (" + (_pending[0].ToRight ? RightTitle : LeftTitle) + "). ")
+          + (_pending.Any(p => p.Removals.Length > 0) ? "Moved items are removed from the " + (_pending[0].ToRight ? "left" : "right") + " profile in a second step after the copy is written." : "");
 
     /// <summary>Gets the reason Apply is unavailable, or empty.</summary>
     public string ApplyHint => _pending.Count == 0 ? "" : CanWrite(_pending[0].ToRight) ? "" : "That side cannot be written yet (only installed Brave profiles can).";
@@ -122,7 +125,52 @@ public sealed partial class BookmarksCompareViewModel : AlignedTreesViewModel, I
     }
 
     /// <inheritdoc />
-    protected override void OnSelectionChanged() { CopyToRightCommand.NotifyCanExecuteChanged(); CopyToLeftCommand.NotifyCanExecuteChanged(); }
+    protected override void OnSelectionChanged()
+    {
+        CopyToRightCommand.NotifyCanExecuteChanged(); CopyToLeftCommand.NotifyCanExecuteChanged();
+        if (_carry is { } carry && (carry.FromLeft ? RightSelected : LeftSelected) is { } place && PlaceFolder(place) is { } folder) Transfer(carry.FromLeft, carry.Move, carry.Nodes, folder);
+    }
+
+    /// <summary>Gets whether a copy or move was started and the place on the other side is awaited.</summary>
+    public bool IsCarrying => _carry is not null;
+
+    /// <summary>Gets the instruction shown while the place is awaited.</summary>
+    public string CarryText => _carry is not { } c ? "" : (c.Move ? "Moving " : "Copying ") + c.Nodes.Count + (c.Nodes.Count == 1 ? " item" : " items") + ": click a folder, an empty row or a bookmark on the " + (c.FromLeft ? "right" : "left") + " side to put them in that folder.";
+
+    /// <summary>Whether the picked rows of one side can be copied or moved (a move needs that side to be a live profile).</summary>
+    public bool CanBegin(bool fromLeft, bool move) =>
+        CanChange && _carry is null && Carried(fromLeft).Count > 0 && (_pending.Count == 0 || _pending[0].ToRight == fromLeft) && (!move || CanWrite(!fromLeft));
+
+    /// <summary>Starts a copy or move of the picked rows of one side; the next click on a place on the other side completes it.</summary>
+    public void Begin(bool fromLeft, bool move)
+    {
+        if (!CanBegin(fromLeft, move)) return;
+        _carry = (fromLeft, move, Carried(fromLeft).Select(i => i.Node!).ToList());
+        if (fromLeft) RightSelected = null; else LeftSelected = null;
+        Status = CarryText; CarryChanged();
+    }
+
+    // The picked rows that can be carried (not a main folder, not a placeholder, not inside another picked folder).
+    private List<CompareTreeItem> Carried(bool fromLeft)
+    {
+        var picked = (fromLeft ? MarkedLeft : MarkedRight).Where(i => i.Node is { Kind: CompareNodeKind.Folder or CompareNodeKind.Bookmark } && i.Parent is not null).ToList();
+        return picked.Where(i => !picked.Any(o => !ReferenceEquals(o, i) && IsAncestor(o, i))).ToList();
+        static bool IsAncestor(CompareTreeItem a, CompareTreeItem of) { for (var p = of.Parent; p is not null; p = p.Parent) if (ReferenceEquals(p, a)) return true; return false; }
+    }
+
+    // The folder a click on <place> means: the folder itself, the folder holding a bookmark, or the folder an empty row belongs to.
+    private static CompareNode? PlaceFolder(CompareTreeItem place) =>
+        place.IsSpacer ? place.Parent?.Node : place.Node is { Kind: CompareNodeKind.Folder } f ? f : place.Parent?.Node;
+
+    /// <summary>Gives up the copy or move that waits for a place.</summary>
+    [RelayCommand]
+    private void CancelCarry() { _carry = null; Status = "Cancelled."; CarryChanged(); }
+
+    /// <summary>Puts the carried items under a new folder in Other bookmarks of the other side, named after where they come from.</summary>
+    [RelayCommand]
+    private void PutInNewFolder() { if (_carry is { } c) Transfer(c.FromLeft, c.Move, c.Nodes, null); }
+
+    private void CarryChanged() { OnPropertyChanged(nameof(IsCarrying)); OnPropertyChanged(nameof(CarryText)); }
 
     /// <inheritdoc />
     protected override string Summarize(IReadOnlyList<PairedNode> pairs)
@@ -161,24 +209,63 @@ public sealed partial class BookmarksCompareViewModel : AlignedTreesViewModel, I
     private void Copy(bool toRight)
     {
         if (Selection(toRight) is not { } selection) return;
-        var (source, folder) = selection;
-        var targetTree = toRight ? _rightTree : _leftTree;
-        if (Locate(targetTree, folder, []) is not { } where) return;
-        var entries = Entries(source, source.Kind == CompareNodeKind.Folder ? [source.Name] : []).Select(e => e with { Root = where.Root, Folders = [.. where.Folders, .. e.Folders] }).ToArray();
-        _pending.Add((toRight, where.Root, where.Folders, entries));
-        var clone = Clone(source);
-        targetTree = Replace(targetTree, folder, f => Add(f, clone));
-        if (toRight) _rightTree = targetTree; else _leftTree = targetTree;
+        Transfer(toRight, false, [selection.Source], selection.Folder);
+    }
+
+    // Adds the nodes (with everything inside) to <folder> of the other side, or to a new folder in Other bookmarks when <folder> is null; a move also marks the originals for removal.
+    private void Transfer(bool fromLeft, bool move, List<CompareNode> nodes, CompareNode? folder)
+    {
+        _carry = null; CarryChanged();
+        var toRight = fromLeft;
+        var (sourceTree, targetTree) = fromLeft ? (_leftTree, _rightTree) : (_rightTree, _leftTree);
+        (string Root, string[] Folders) where; CompareNode destination;
+        string? created = null;
+        if (folder is null)
+        {
+            var main = targetTree.Children.FirstOrDefault(c => c.Key == "other") ?? targetTree.Children[0];
+            created = NewFolderName(fromLeft ? LeftTitle : RightTitle, nodes);
+            destination = main; where = (main.Key, [created]);
+        }
+        else if (Locate(targetTree, folder, []) is { } found) { destination = folder; where = found; }
+        else return;
+
+        var removals = move ? nodes.Select(n => RemovalOf(sourceTree, n)).Where(r => r is not null).Select(r => r!).ToArray() : [];
+        var entries = nodes.SelectMany(n => Entries(n, n.Kind == CompareNodeKind.Folder ? [n.Name] : [])).Select(e => e with { Root = where.Root, Folders = [.. where.Folders, .. e.Folders] }).ToArray();
+        _pending.Add((toRight, where.Root, where.Folders, entries, removals));
+
+        var clones = nodes.Select(Clone).ToList();
+        targetTree = Replace(targetTree, destination, f =>
+        {
+            var parent = created is null ? f : f with { Children = [.. f.Children.Where(c => !(c.Kind == CompareNodeKind.Folder && c.Key == created)), new CompareNode(CompareNodeKind.Folder, created, created, "to be added", null, null, [])] };
+            var holder = created is null ? parent : parent.Children.First(c => c.Kind == CompareNodeKind.Folder && c.Key == created);
+            var filled = clones.Aggregate(holder, Add);
+            return created is null ? filled : parent with { Children = parent.Children.Select(c => ReferenceEquals(c, holder) ? filled : c).ToList() };
+        });
+        if (move) foreach (var node in nodes) sourceTree = Replace(sourceTree, node, n => n with { Summary = n.Summary.Length == 0 ? "to be removed" : n.Summary + " · to be removed" });
+        if (fromLeft) (_leftTree, _rightTree) = (sourceTree, targetTree); else (_rightTree, _leftTree) = (sourceTree, targetTree);
         Rebuild(statusKept: true);
-        Status = "Copied " + source.Name + " into " + folder.Name + " (pending until Apply).";
+        Status = (move ? "Moved " : "Copied ") + (nodes.Count == 1 ? nodes[0].Name : nodes.Count + " items") + " into " + (created ?? destination.Name) + " (pending until Apply).";
         Changed();
+    }
+
+    private static string NewFolderName(string title, List<CompareNode> nodes)
+    {
+        var from = title.EndsWith(" › Bookmarks", StringComparison.Ordinal) ? title[..^" › Bookmarks".Length] : title;
+        var folders = nodes.Count(n => n.Kind == CompareNodeKind.Folder); var links = nodes.Count - folders;
+        return from.Replace(" › ", " · ") + " · " + folders + (folders == 1 ? " folder" : " folders") + " · " + links + (links == 1 ? " link" : " links");
+    }
+
+    private static BookmarkRemoval? RemovalOf(CompareNode tree, CompareNode node)
+    {
+        if (node.Kind == CompareNodeKind.Bookmark) return node.Entry is { } e ? new BookmarkRemoval(e.Root, e.Folders, e.Title, e.Url) : null;
+        return Locate(tree, node, []) is { Folders.Length: > 0 } at ? new BookmarkRemoval(at.Root, at.Folders[..^1], node.Name, null) : null;
     }
 
     /// <summary>Takes back every pending copy; the trees show the files as they are.</summary>
     [RelayCommand(CanExecute = nameof(HasPending))]
     private void ClearPending()
     {
-        _pending.Clear();
+        _pending.Clear(); _carry = null; _addsWritten = false; CarryChanged();
         (_leftTree, _rightTree) = Fresh();
         Rebuild();
         Changed();
@@ -230,20 +317,24 @@ public sealed partial class BookmarksCompareViewModel : AlignedTreesViewModel, I
         return folder with { Children = folder.Children.Select(c => ReferenceEquals(c, existing) ? merged : c).ToList() };
     }
 
-    private bool CanApply() => CanChange && _pending.Count > 0 && CanWrite(_pending[0].ToRight);
+    private bool NextIsAdd => !_addsWritten && _pending.Any(p => p.Entries.Length > 0);
+    private bool CanApply() => CanChange && _pending.Count > 0 && CanWrite(NextIsAdd ? _pending[0].ToRight : !_pending[0].ToRight);
 
     /// <summary>Writes the pending copies into the receiving live profile: safety backup, write, verification, exact rollback available afterwards.</summary>
     [RelayCommand(CanExecute = nameof(CanApply))]
     private async Task ApplyAsync()
     {
         var toRight = _pending[0].ToRight;
-        var target = toRight ? _right : _left;
+        _passIsAdd = NextIsAdd;
+        var writeRight = _passIsAdd ? toRight : !toRight; // adds go to the receiving side; removals of a move go to the side the items came from
+        var target = writeRight ? _right : _left;
         var plan = BookmarksCopyPlan.ForTarget(target);
         var entries = _pending.SelectMany(p => p.Entries).ToList();
+        var removals = _pending.SelectMany(p => p.Removals).ToList();
         Message = string.Empty; IsBusy = true; byte[] merged;
-        try { merged = await Task.Run(() => plan.AddEntries(entries, DateTimeOffset.Now)); }
+        try { merged = await Task.Run(() => _passIsAdd ? plan.AddEntries(entries, DateTimeOffset.Now) : plan.RemoveEntries(removals)); }
         catch (InvalidOperationException) { Message = "The target's bookmarks changed since the comparison. Close this window and compare again; nothing was written."; return; }
-        catch (InvalidDataException error) when (error.Message == "nothing") { Message = "Everything pending is already in the target; nothing to write."; return; }
+        catch (InvalidDataException error) when (error.Message == "nothing") { Message = _passIsAdd ? "Everything pending is already in the target; nothing to write." : "The moved items are no longer in the source; nothing to remove."; return; }
         catch (Exception error) when (error is IOException or JsonException or InvalidDataException or UnauthorizedAccessException) { Message = "The target's Bookmarks file could not be read."; return; }
         finally { IsBusy = false; }
 
@@ -252,10 +343,10 @@ public sealed partial class BookmarksCompareViewModel : AlignedTreesViewModel, I
         {
             if (safetyPassword is null) BackupFileOperations.CreatePrivateDirectory(folder);
             return plan.CreateSession(merged, folder, safetyPassword, ObserveBrowserState, token);
-        }, action => Post(action), () => { }, "Copying into");
+        }, action => Post(action), () => { }, _passIsAdd ? "Copying into" : "Removing from");
         _operation.Changed += Sync;
         var item = new RestorePlannedItem(Guid.NewGuid(), "Sync & Merge", target.Name, target.Profile!.ProfileName, target.App!, target.Profile, [RestoreCategories.MergeBookmarks]);
-        await _operation.ReviewAsync($"{target.Profile.ProfileName} (from {(toRight ? LeftTitle : RightTitle)})", null, [item], _safety.EffectiveFolder, null);
+        await _operation.ReviewAsync(_passIsAdd ? $"{target.Profile.ProfileName} (from {(toRight ? LeftTitle : RightTitle)})" : $"{target.Profile.ProfileName} (moved items removed)", null, [item], _safety.EffectiveFolder, null);
         if (_operation.Phase == RestorePhase.Reviewing) await _operation.ConfirmAsync();
     }
 
@@ -276,10 +367,23 @@ public sealed partial class BookmarksCompareViewModel : AlignedTreesViewModel, I
     [RelayCommand] private Task RollBackAsync() => _operation?.RollBackAsync() ?? Task.CompletedTask;
 
     /// <summary>Dismisses the result, keeps the safety backup and closes.</summary>
-    [RelayCommand] private void Done() { _operation?.Done(); Close?.Invoke(); }
+    [RelayCommand] private void Done() { _operation?.Done(); Finish(); }
 
     /// <summary>Dismisses the result, deletes the automatic safety backup (ends the ability to undo) and closes.</summary>
-    [RelayCommand] private void DoneAndDelete() { _operation?.Done(deleteSafetyBackup: true); Close?.Invoke(); }
+    [RelayCommand] private void DoneAndDelete() { _operation?.Done(deleteSafetyBackup: true); Finish(); }
+
+    // After the copy of a move was written the window stays for the second step (removing the originals); otherwise it closes.
+    private void Finish()
+    {
+        if (_passIsAdd && _pending.Any(p => p.Removals.Length > 0))
+        {
+            _addsWritten = true; _operation?.Dispose(); _operation = null;
+            Checklist.Clear(); Progress = 0; Report = ""; RollbackPromptVisible = false; Message = ""; Phase = RestorePhase.Idle;
+            Status = "Copy written. Press Apply to remove the moved items from the " + (_pending[0].ToRight ? "left" : "right") + " profile.";
+            Changed(); return;
+        }
+        Close?.Invoke();
+    }
 
     /// <inheritdoc />
     public void Dispose() { if (_disposed) return; _disposed = true; _operation?.Dispose(); _operation = null; _safety.Dispose(); }

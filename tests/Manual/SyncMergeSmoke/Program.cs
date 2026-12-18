@@ -236,6 +236,31 @@ async Task RunAsync()
     second.ClearPendingCommand.Execute(null); await Task.Delay(200);
     Check(second.PendingCount == 0 && !Rows(second.LeftRoots).Any(r => r.Name == "Only in Beta"), "Undo pending copies takes it back");
     second.Dispose();
+    // Right-click flow: pick several rows, Copy/Move, click the place on the other side; or put them in a new folder.
+    var bulk = new BookmarksCompareViewModel(aMarks.Node!, cMarks.Node!, "Stable › Default › Bookmarks", "Beta › Default", safety) { ObserveBrowserState = () => BraveBackup.Platform.Processes.ProcessPresence.Stopped };
+    bulk.ExpandAllCommand.Execute(null); await Task.Delay(200);
+    var picked = new[] { Mark(bulk.LeftRoots, "Example"), Rows(bulk.LeftRoots).First(r => !r.IsSpacer && r.Node?.Kind == BraveBackup.Backup.Compare.CompareNodeKind.Folder && r.Parent is not null) };
+    bulk.SetMarked(true, picked); await Task.Delay(50);
+    Check(bulk.CanBegin(true, false) && !bulk.CanBegin(false, false), "right-click offers Copy for picked rows of one side only");
+    bulk.Begin(true, false); await Task.Delay(50);
+    Check(bulk.IsCarrying && bulk.CarryText.Contains("2 items"), "Copy waits for a place on the other side");
+    bulk.PutInNewFolderCommand.Execute(null); await Task.Delay(300);
+    Check(!bulk.IsCarrying && bulk.PendingCount == 1 && Rows(bulk.RightRoots).Any(r => r.Name.StartsWith("Stable · Default") && r.Name.Contains("folder") && r.Name.Contains("link")), "outside the main folders they go into a new, descriptively named folder");
+    Check(bulk.Status.Contains("pending"), "the status says it is pending");
+    bulk.Dispose();
+    var mv = new BookmarksCompareViewModel(aMarks.Node!, cMarks.Node!, "Stable › Default", "Beta › Default", safety) { ObserveBrowserState = () => BraveBackup.Platform.Processes.ProcessPresence.Stopped };
+    mv.ExpandAllCommand.Execute(null); await Task.Delay(200);
+    mv.SetMarked(true, [Mark(mv.LeftRoots, "Example")]); mv.Begin(true, true); await Task.Delay(50);
+    mv.RightSelected = Mark(mv.RightRoots, "Research & notes"); await Task.Delay(300);
+    Check(mv.PendingCount == 1 && Mark(mv.LeftRoots, "Example").Summary.Contains("to be removed") && Mark(mv.RightRoots, "Research & notes").Children.Any(c => c.Name == "Example"), "a move copies the bookmark and marks the original to be removed");
+    var beforeMove = File.ReadAllText(live);
+    await mv.ApplyCommand.ExecuteAsync(null);
+    for (var i = 0; i < 100 && !mv.IsFinished; i++) await Task.Delay(200);
+    Check(mv.IsFinished, "the first Apply writes the copy");
+    mv.DoneCommand.Execute(null); await Task.Delay(200);
+    Check(!mv.IsOperationOpen && mv.PendingText.Contains("Copies written") && mv.ApplyCommand.CanExecute(null), "the window stays for the second step (removing the original)");
+    mv.Dispose();
+    File.WriteAllText(live, beforeMove); // the sample copy is restored for the next checks
     // A target changed after the comparison is refused and nothing is written.
     var stale = new BookmarksCompareViewModel(aMarks.Node!, cMarks.Node!, "a", "b", safety) { ObserveBrowserState = () => BraveBackup.Platform.Processes.ProcessPresence.Stopped };
     stale.ExpandAllCommand.Execute(null); await Task.Delay(200);

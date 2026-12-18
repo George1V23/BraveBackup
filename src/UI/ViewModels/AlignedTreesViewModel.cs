@@ -55,6 +55,21 @@ public abstract partial class AlignedTreesViewModel : ViewModelBase
     /// <summary>Gets or sets the row selected in the right tree; independent of the left tree.</summary>
     [ObservableProperty] private CompareTreeItem? _rightSelected;
 
+    /// <summary>Gets the real rows picked in the left tree (click, Ctrl+click); the first one is <see cref="LeftSelected"/>.</summary>
+    public IReadOnlyList<CompareTreeItem> MarkedLeft { get; private set; } = [];
+
+    /// <summary>Gets the real rows picked in the right tree (click, Ctrl+click); the first one is <see cref="RightSelected"/>.</summary>
+    public IReadOnlyList<CompareTreeItem> MarkedRight { get; private set; } = [];
+
+    /// <summary>Called by the view when the picked rows of one tree changed (placeholders are not passed).</summary>
+    public void SetMarked(bool left, IReadOnlyList<CompareTreeItem> items)
+    {
+        foreach (var old in left ? MarkedLeft : MarkedRight) old.IsMarked = false;
+        foreach (var item in items) item.IsMarked = true;
+        if (left) MarkedLeft = items; else MarkedRight = items;
+        OnSelectionChanged();
+    }
+
     /// <summary>Gets or sets the node filter.</summary>
     [ObservableProperty] private CompareRowFilter _filter = CompareRowFilter.All;
 
@@ -182,7 +197,7 @@ public abstract partial class AlignedTreesViewModel : ViewModelBase
     {
         _ghosts = new();
         _leftItems = new(ReferenceEqualityComparer.Instance); _rightItems = new(ReferenceEqualityComparer.Instance);
-        LeftSelected = null; RightSelected = null;
+        LeftSelected = null; RightSelected = null; MarkedLeft = []; MarkedRight = [];
         LeftRoots.Clear(); RightRoots.Clear();
         var pairs = NodeComparer.PairRoots(LeftRootNode, RightRootNode, _overrides);
         _pairs = new(ReferenceEqualityComparer.Instance);

@@ -6,7 +6,7 @@
              x:DataType="vm:AlignedTreesViewModel">
     <UserControl.Resources>
         <TreeDataTemplate x:Key="NodeTemplate" x:DataType="vm:CompareTreeItem" ItemsSource="{Binding Children}">
-            <Border Classes="row" Classes.ghost="{Binding IsSpacer}" Classes.bookmark="{Binding IsBookmark}" Classes.differs="{Binding IsDiffers}" Classes.onesided="{Binding IsOneSided}" Classes.same="{Binding IsSame}" Classes.unknown="{Binding IsUnknown}" Height="{Binding RowHeight}" HorizontalAlignment="Stretch">
+            <Border Classes="row" Classes.ghost="{Binding IsSpacer}" Classes.marked="{Binding IsMarked}" Classes.bookmark="{Binding IsBookmark}" Classes.differs="{Binding IsDiffers}" Classes.onesided="{Binding IsOneSided}" Classes.same="{Binding IsSame}" Classes.unknown="{Binding IsUnknown}" Height="{Binding RowHeight}" HorizontalAlignment="Stretch">
                 <Panel>
                     <views:TreeLines />
                     <StackPanel Orientation="Horizontal" Spacing="6">
@@ -21,7 +21,10 @@
     <UserControl.Styles>
         <Style Selector="TreeViewItem" x:DataType="vm:CompareTreeItem"><Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" /><Setter Property="MinHeight" Value="0" /><Setter Property="Padding" Value="0" /></Style>
         <Style Selector="TreeViewItem /template/ ContentPresenter#PART_HeaderPresenter"><Setter Property="HorizontalContentAlignment" Value="Stretch" /></Style>
-        <Style Selector="Border.row"><Setter Property="Padding" Value="4,2" /></Style>
+        <Style Selector="Border.row"><Setter Property="Padding" Value="4,2" /><Setter Property="BorderThickness" Value="1" /><Setter Property="BorderBrush" Value="Transparent" /></Style>
+        <Style Selector="Border.row.marked"><Setter Property="BorderBrush" Value="{DynamicResource SystemAccentColor}" /></Style>
+        <!-- No filled selection or hover highlight: rows keep their comparison colours; picked rows get an outline. -->
+        <Style Selector="TreeViewItem:selected /template/ Border#PART_LayoutRoot, TreeViewItem:pointerover /template/ Border#PART_LayoutRoot, TreeViewItem:selected:pointerover /template/ Border#PART_LayoutRoot, TreeViewItem:selected:focus /template/ Border#PART_LayoutRoot"><Setter Property="Background" Value="Transparent" /></Style>
         <Style Selector="Border.row TextBlock.name"><Setter Property="FontWeight" Value="SemiBold" /></Style>
         <Style Selector="Border.row.bookmark TextBlock.name"><Setter Property="FontWeight" Value="Normal" /></Style>
         <Style Selector="Border.row.ghost"><Setter Property="Background" Value="#14808080" /></Style>
@@ -50,11 +53,11 @@
     </UserControl.Styles>
     <Grid ColumnDefinitions="*,40,*">
         <Border BorderBrush="#40808080" BorderThickness="1">
-            <TreeView x:Name="LeftTree" ItemsSource="{Binding LeftRoots}" SelectedItem="{Binding LeftSelected}" ItemTemplate="{StaticResource NodeTemplate}" Padding="0" />
+            <TreeView x:Name="LeftTree" ItemsSource="{Binding LeftRoots}" SelectionMode="Multiple" SelectedItem="{Binding LeftSelected}" ItemTemplate="{StaticResource NodeTemplate}" Padding="0" />
         </Border>
         <views:AlignmentMarks x:Name="Marks" Grid.Column="1" />
         <Border Grid.Column="2" BorderBrush="#40808080" BorderThickness="1">
-            <TreeView x:Name="RightTree" ItemsSource="{Binding RightRoots}" SelectedItem="{Binding RightSelected}" ItemTemplate="{StaticResource NodeTemplate}" Padding="0" />
+            <TreeView x:Name="RightTree" ItemsSource="{Binding RightRoots}" SelectionMode="Multiple" SelectedItem="{Binding RightSelected}" ItemTemplate="{StaticResource NodeTemplate}" Padding="0" />
         </Border>
     </Grid>
 </UserControl>

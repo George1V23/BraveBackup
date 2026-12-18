@@ -55,6 +55,19 @@ public sealed class BookmarksCopyPlan
         return result.Json;
     }
 
+    /// <summary>
+    /// Deletes the moved items from a copy of the target's bookmarks and returns the complete new Bookmarks file; only the listed items are removed.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The live target file changed since it was compared ("Changed since compared").</exception>
+    /// <exception cref="InvalidDataException">None of the items was found ("nothing").</exception>
+    public byte[] RemoveEntries(IEnumerable<BookmarkRemoval> removals)
+    {
+        EnsureTargetUnchanged();
+        var (json, removed) = BraveBookmarksMerge.Remove(File.ReadAllBytes(Copy(To).Path), removals);
+        if (removed == 0) throw new InvalidDataException("nothing");
+        return json;
+    }
+
     /// <summary>Compares the working copies of two Bookmarks components. Reads only.</summary>
     /// <exception cref="InvalidOperationException">A node has no working copy of its bookmarks.</exception>
     public static BookmarksCopyPlan Build(CompareNode from, CompareNode to) =>

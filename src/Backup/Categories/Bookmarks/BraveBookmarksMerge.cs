@@ -21,6 +21,12 @@ public enum BookmarkResolution
     KeepBoth
 }
 
+/// <summary>
+/// One item to delete from a Bookmarks file after the user moved it elsewhere: the bookmark with <see cref="Url"/> and <see cref="Title"/> inside the folder
+/// at <see cref="Folders"/> under <see cref="Root"/>, or, when <see cref="Url"/> is null, the folder named <see cref="Title"/> there with everything in it.
+/// </summary>
+public sealed record BookmarkRemoval(string Root, IReadOnlyList<string> Folders, string Title, string? Url);
+
 /// <summary>The merged Bookmarks file bytes and what changed; contains no bookmark contents.</summary>
 public sealed record BookmarkMergeResult(byte[] Json, int Added, int Retitled, int Moved, int FoldersCreated);
 
@@ -105,6 +111,34 @@ public static class BraveBookmarksMerge
         }
         document.Remove("checksum");
         return new(Encoding.UTF8.GetBytes(document.ToJsonString(Options)), added, retitled, moved, folders);
+    }
+
+    /// <summary>
+    /// Deletes the given bookmarks and folders (a user-approved move) from the Bookmarks JSON; everything else, including unknown fields, stays. Items that are not
+    /// found are ignored. The <c>checksum</c> field is dropped like in <see cref="Merge"/>.
+    /// </summary>
+    /// <returns>The new file and how many items were deleted.</returns>
+    public static (byte[] Json, int Removed) Remove(ReadOnlySpan<byte> json, IEnumerable<BookmarkRemoval> removals)
+    {
+        if (json.StartsWith(new byte[] { 0xEF, 0xBB, 0xBF })) json = json[3..];
+        var document = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { AllowTrailingCommas = true }) as JsonObject
+                       ?? throw new InvalidDataException("The Bookmarks file is not an object.");
+        var roots = document["roots"] as JsonObject ?? throw new InvalidDataException("The Bookmarks file has no roots.");
+        var removed = 0;
+        foreach (var item in removals)
+        {
+            var current = roots[item.Root] as JsonObject;
+            foreach (var name in item.Folders)
+                current = (current?["children"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(c => (string?)c["type"] == "folder" && (string?)c["name"] == name);
+            if (current?["children"] is not JsonArray list) continue;
+            var node = list.OfType<JsonObject>().FirstOrDefault(c => item.Url is null
+                ? (string?)c["type"] == "folder" && (string?)c["name"] == item.Title
+                : (string?)c["type"] == "url" && (string?)c["url"] == item.Url && (string?)c["name"] == item.Title);
+            if (node is null) continue;
+            list.Remove(node); removed++;
+        }
+        document.Remove("checksum");
+        return (Encoding.UTF8.GetBytes(document.ToJsonString(Options)), removed);
     }
 
     private static long MaxId(JsonNode? node)

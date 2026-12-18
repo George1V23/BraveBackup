@@ -14,6 +14,7 @@ public partial class BookmarksCompareWindow : Window
     {
         DataContext = model;
         model.Close = Close;
+        KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Escape && model.IsCarrying) model.CancelCarryCommand.Execute(null); };
         Closing += (_, e) => e.Cancel = model.IsCloseBlocked; // never interrupt a running write
         Closed += (_, _) => model.Dispose();
     }

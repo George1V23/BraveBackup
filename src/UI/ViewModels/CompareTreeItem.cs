@@ -82,6 +82,9 @@ public sealed partial class CompareTreeItem : ObservableObject
     /// <summary>Gets the detail text (size, version, folder).</summary>
     public string Summary => Node?.Summary ?? "";
 
+    /// <summary>Gets or sets whether the user picked the row (shown with an outline, not a filled highlight).</summary>
+    [ObservableProperty] private bool _isMarked;
+
     /// <summary>Gets or sets whether the children are shown.</summary>
     [ObservableProperty] private bool _isExpanded;
 
