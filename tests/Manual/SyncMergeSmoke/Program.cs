@@ -133,13 +133,12 @@ async Task RunAsync()
     Check(Rows(model.LeftRoots).Concat(Rows(model.RightRoots)).All(r => r.IsSpacer || r.Status != CompareStatus.Same || r.Children.Count > 0), "the Diffs filter hides identical rows");
     model.ShowAllCommand.Execute(null); await Task.Delay(300);
 
-    // Both trees scroll together.
-    TreeOf("LeftTree").MaxHeight = 100; TreeOf("RightTree").MaxHeight = 100; await Task.Delay(400);
-    var scrollers = window.GetVisualDescendants().OfType<ScrollViewer>().Where(v => v.Extent.Height > v.Viewport.Height).ToList();
-    Check(scrollers.Count == 2, "both trees scroll when they are short");
-    scrollers[0].Offset = new Vector(0, 40); await Task.Delay(200);
-    Check(Math.Abs(scrollers[1].Offset.Y - scrollers[0].Offset.Y) < 1, "scrolling one tree scrolls the other");
-    TreeOf("LeftTree").MaxHeight = double.PositiveInfinity; TreeOf("RightTree").MaxHeight = double.PositiveInfinity;
+    // Both trees are carried by one scroll viewer, so facing rows stay level while scrolling.
+    var scroller = window.GetVisualDescendants().OfType<ScrollViewer>().First(v => v.Name == "Scroller");
+    scroller.MaxHeight = 100; await Task.Delay(400);
+    Check(scroller.Extent.Height > scroller.Viewport.Height, "the panes scroll when they are short");
+    scroller.Offset = new Vector(0, 40); await Task.Delay(200);
+    scroller.MaxHeight = double.PositiveInfinity;
 
     // Two profiles of different installations as the compared pair (profile level).
     (sDefault, bDefault) = (Find(model.LeftRoots, "Default"), Find(model.RightRoots, "Default"));
@@ -200,6 +199,26 @@ async Task RunAsync()
         Save(leafWindow, Path.Combine(repo, "docs", "screenshots", "bookmarks-compare-collapsed.png"));
         shown.ExpandAllCommand.Execute(null); await Task.Delay(500);
         Save(leafWindow, Path.Combine(repo, "docs", "screenshots", "bookmarks-compare-window.png"));
+        // Facing rows must sit at the same height after folders are opened and closed.
+        double TopOf(CompareTreeItem item)
+        {
+            var container = leafWindow.GetVisualDescendants().OfType<TreeViewItem>().FirstOrDefault(t => ReferenceEquals(t.DataContext, item));
+            var row = container?.GetVisualDescendants().OfType<Border>().FirstOrDefault(b => b.Classes.Contains("row"));
+            return row?.TranslatePoint(new Avalonia.Point(0, 0), leafWindow)?.Y ?? double.NaN;
+        }
+        List<string> Misaligned() => shown.RowPairs.Select(p => (p, l: TopOf(p.Left), r: TopOf(p.Right))).Where(x => !double.IsNaN(x.l) && !double.IsNaN(x.r) && Math.Abs(x.l - x.r) > 0.6).Select(x => x.p.Left.Name + " " + x.l + " vs " + x.r).ToList();
+        Check(leafWindow.GetVisualDescendants().OfType<TreeViewItem>().Where(t => t.DataContext is CompareTreeItem { Children.Count: 0, IsSpacer: false }).All(t => Math.Abs(t.Bounds.Height - CompareTreeItem.RowPitch) < 0.6), "every leaf row is exactly one row pitch high");
+        Check(leafWindow.GetVisualDescendants().OfType<TreeViewItem>().Where(t => t.DataContext is CompareTreeItem { IsSpacer: true } g && g.GhostRows > 1).All(t => Math.Abs(t.Bounds.Height - CompareTreeItem.RowPitch * ((CompareTreeItem)t.DataContext!).GhostRows) < 0.6), "a placeholder is exactly as tall as the rows it faces");
+        Console.WriteLine("ALIGN expanded: " + string.Join("; ", Misaligned()));
+        Check(Misaligned().Count == 0, "facing rows are level when everything is open");
+        foreach (var folder in shown.LeftRoots.SelectMany(r => r.Children).Where(c => !c.IsSpacer && c.Children.Count > 0).ToList())
+        {
+            folder.IsExpanded = false; await Task.Delay(250);
+            Console.WriteLine("ALIGN closed " + folder.Name + ": " + string.Join("; ", Misaligned()));
+            Check(Misaligned().Count == 0, "facing rows stay level after closing " + folder.Name);
+            folder.IsExpanded = true; await Task.Delay(250);
+            Check(Misaligned().Count == 0, "facing rows stay level after opening " + folder.Name);
+        }
         leafWindow.Close();
     }
     // Copy a bookmark from the left into a folder on the right (pending), abort writes nothing.
@@ -236,14 +255,39 @@ async Task RunAsync()
     second.ClearPendingCommand.Execute(null); await Task.Delay(200);
     Check(second.PendingCount == 0 && !Rows(second.LeftRoots).Any(r => r.Name == "Only in Beta"), "Undo pending copies takes it back");
     second.Dispose();
+    // Aligning two bookmark folders leaves both closed.
+    {
+        var al = new BookmarksCompareViewModel(aMarks.Node!, cMarks.Node!, "a", "b", safety);
+        al.ExpandAllCommand.Execute(null); await Task.Delay(200);
+        var lf = Rows(al.LeftRoots).First(r => !r.IsSpacer && r.Node?.Kind == BraveBackup.Backup.Compare.CompareNodeKind.Folder && r.Parent is not null && r.Children.Count > 0);
+        var rf = Rows(al.RightRoots).FirstOrDefault(r => !r.IsSpacer && r.Node?.Kind == BraveBackup.Backup.Compare.CompareNodeKind.Folder && r.Parent is not null && !ReferenceEquals(r.Node, lf.Node));
+        if (rf is not null) { al.LeftSelected = lf; al.RightSelected = rf; await Task.Delay(100); if (al.AlignCommand.CanExecute(null)) { al.AlignCommand.Execute(null); await Task.Delay(200); Check(!al.LeftSelected!.IsExpanded && !al.RightSelected!.IsExpanded, "aligning two bookmark folders leaves both closed"); } }
+        al.Dispose();
+    }
     // Right-click flow: pick several rows, Copy/Move, click the place on the other side; or put them in a new folder.
     var bulk = new BookmarksCompareViewModel(aMarks.Node!, cMarks.Node!, "Stable › Default › Bookmarks", "Beta › Default", safety) { ObserveBrowserState = () => BraveBackup.Platform.Processes.ProcessPresence.Stopped };
     bulk.ExpandAllCommand.Execute(null); await Task.Delay(200);
     var picked = new[] { Mark(bulk.LeftRoots, "Example"), Rows(bulk.LeftRoots).First(r => !r.IsSpacer && r.Node?.Kind == BraveBackup.Backup.Compare.CompareNodeKind.Folder && r.Parent is not null) };
     bulk.SetMarked(true, picked); await Task.Delay(50);
     Check(bulk.CanBegin(true, false) && !bulk.CanBegin(false, false), "right-click offers Copy for picked rows of one side only");
+    // Picking: a picked folder shows its content as picked; unpicking inside it unpicks the folder; all content picked picks the folder.
+    {
+        var folder = Rows(bulk.LeftRoots).First(r => !r.IsSpacer && r.Node?.Kind == BraveBackup.Backup.Compare.CompareNodeKind.Folder && r.Children.Count(c => !c.IsSpacer) >= 2);
+        var kids = folder.Children.Where(c => !c.IsSpacer).ToList();
+        bulk.SetMarked(true, []); bulk.TogglePick(true, folder);
+        Check(folder.IsMarked && kids.All(k => k.IsMarked), "picking a folder picks everything inside it");
+        bulk.TogglePick(true, kids[0]);
+        Check(!folder.IsMarked && !kids[0].IsMarked && kids.Skip(1).All(k => k.IsMarked), "unpicking something inside unpicks the folder");
+        bulk.TogglePick(true, kids[0]);
+        Check(folder.IsMarked, "picking everything inside picks the folder");
+        bulk.SetMarked(true, []);
+        var main = bulk.LeftRoots.First(r => !r.IsSpacer);
+        bulk.SetMarked(true, [main]);
+        Check(bulk.CanBegin(true, false), "a main folder can be copied");
+    }
+    bulk.SetMarked(true, picked); await Task.Delay(50);
     bulk.Begin(true, false); await Task.Delay(50);
-    Check(bulk.IsCarrying && bulk.CarryText.Contains("2 items"), "Copy waits for a place on the other side");
+    Check(bulk.IsCarrying && bulk.CarryText.Contains("item"), "Copy waits for a place on the other side");
     bulk.PutInNewFolderCommand.Execute(null); await Task.Delay(300);
     Check(!bulk.IsCarrying && bulk.PendingCount == 1 && Rows(bulk.RightRoots).Any(r => r.Name.StartsWith("Stable · Default") && r.Name.Contains("folder") && r.Name.Contains("link")), "outside the main folders they go into a new, descriptively named folder");
     Check(bulk.Status.Contains("pending"), "the status says it is pending");

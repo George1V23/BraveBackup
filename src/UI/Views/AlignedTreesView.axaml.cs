@@ -1,5 +1,4 @@
 using System.Linq;
-using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using BraveBackup.UI.ViewModels;
@@ -21,21 +20,18 @@ public partial class AlignedTreesView : UserControl
         marks.LeftTree = this.FindControl<TreeView>("LeftTree");
         marks.RightTree = this.FindControl<TreeView>("RightTree");
         foreach (var (tree, left) in new[] { (marks.LeftTree!, true), (marks.RightTree!, false) }) Wire(tree, left);
-        Loaded += (_, _) => SynchronizeScrolling(this.FindControl<TreeView>("LeftTree")!, this.FindControl<TreeView>("RightTree")!);
     }
 
-    // Picked rows go to the view model; right-click picks the row under the pointer first; the menu offers Copy and Move (bookmarks window only).
+    // Ctrl+click picks (or unpicks) a row without changing the selection; right-click picks the row under the pointer when it is not picked yet and opens
+    // the Copy / Move menu (bookmarks window only).
     private void Wire(TreeView tree, bool left)
     {
-        tree.SelectionChanged += (_, _) =>
-        {
-            if (DataContext is AlignedTreesViewModel model) model.SetMarked(left, tree.SelectedItems!.OfType<CompareTreeItem>().Where(i => !i.IsSpacer).ToList());
-        };
         tree.AddHandler(PointerPressedEvent, (_, e) =>
         {
-            if (!e.GetCurrentPoint(tree).Properties.IsRightButtonPressed) return;
-            if ((e.Source as Control)?.FindAncestorOfType<TreeViewItem>() is { DataContext: CompareTreeItem { IsSpacer: false } item } && !tree.SelectedItems!.Contains(item))
-            { tree.SelectedItems.Clear(); tree.SelectedItems.Add(item); }
+            var point = e.GetCurrentPoint(tree).Properties;
+            if (DataContext is not AlignedTreesViewModel model || (e.Source as Control)?.FindAncestorOfType<TreeViewItem>() is not { DataContext: CompareTreeItem { IsSpacer: false } item }) return;
+            if (point.IsLeftButtonPressed && e.KeyModifiers.HasFlag(KeyModifiers.Control)) { model.TogglePick(left, item); e.Handled = true; }
+            else if (point.IsRightButtonPressed && !item.IsMarked) model.SetMarked(left, [item]);
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         var copy = new MenuItem { Header = "Copy to the other side…" };
         var move = new MenuItem { Header = "Move to the other side…" };
@@ -48,23 +44,5 @@ public partial class AlignedTreesView : UserControl
             move.IsEnabled = model.CanBegin(left, true);
         };
         tree.ContextMenu = menu;
-    }
-
-    /// <summary>Keeps the vertical scroll position of the two trees equal, so facing rows stay side by side while scrolling.</summary>
-    private static void SynchronizeScrolling(TreeView left, TreeView right)
-    {
-        var l = left.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
-        var r = right.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
-        if (l is null || r is null) return;
-        var busy = false;
-        void Follow(ScrollViewer from, ScrollViewer to)
-        {
-            if (busy || from.Offset.Y == to.Offset.Y) return;
-            busy = true;
-            to.Offset = new Vector(to.Offset.X, from.Offset.Y);
-            busy = false;
-        }
-        l.ScrollChanged += (_, _) => Follow(l, r);
-        r.ScrollChanged += (_, _) => Follow(r, l);
     }
 }

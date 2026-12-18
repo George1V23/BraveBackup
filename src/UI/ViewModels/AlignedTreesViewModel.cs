@@ -61,12 +61,34 @@ public abstract partial class AlignedTreesViewModel : ViewModelBase
     /// <summary>Gets the real rows picked in the right tree (click, Ctrl+click); the first one is <see cref="RightSelected"/>.</summary>
     public IReadOnlyList<CompareTreeItem> MarkedRight { get; private set; } = [];
 
-    /// <summary>Called by the view when the picked rows of one tree changed (placeholders are not passed).</summary>
+    /// <summary>Replaces the picks of one side by <paramref name="items"/> (and what they contain).</summary>
     public void SetMarked(bool left, IReadOnlyList<CompareTreeItem> items)
     {
-        foreach (var old in left ? MarkedLeft : MarkedRight) old.IsMarked = false;
-        foreach (var item in items) item.IsMarked = true;
-        if (left) MarkedLeft = items; else MarkedRight = items;
+        foreach (var row in (left ? LeftRoots : RightRoots).SelectMany(Flatten)) row.IsMarked = false;
+        foreach (var item in items.Where(i => !i.IsSpacer)) Pick(item, true);
+        Refresh(left);
+    }
+
+    /// <summary>
+    /// Picks or unpicks a row (Ctrl+click). A picked folder shows all its content as picked; unpicking something inside a picked folder unpicks the folder,
+    /// and a folder whose content is entirely picked counts as picked.
+    /// </summary>
+    public void TogglePick(bool left, CompareTreeItem item)
+    {
+        if (item.IsSpacer) return;
+        Pick(item, !item.IsMarked); Refresh(left);
+    }
+
+    private static void Pick(CompareTreeItem item, bool on)
+    {
+        foreach (var row in Flatten(item).Where(r => !r.IsSpacer)) row.IsMarked = on;
+        for (var parent = item.Parent; parent is not null; parent = parent.Parent) parent.IsMarked = parent.Children.Where(c => !c.IsSpacer).All(c => c.IsMarked);
+    }
+
+    private void Refresh(bool left)
+    {
+        var picked = (left ? LeftRoots : RightRoots).SelectMany(Flatten).Where(r => r.IsMarked && !r.IsSpacer).ToList();
+        if (left) MarkedLeft = picked; else MarkedRight = picked;
         OnSelectionChanged();
     }
 
@@ -82,7 +104,20 @@ public abstract partial class AlignedTreesViewModel : ViewModelBase
         : !ParentsFace() ? "Not at the same level: pair their parents first."
         : LeftSelected.Name + "  ⇄  " + RightSelected.Name;
 
-    partial void OnFilterChanged(CompareRowFilter value) => Rebuild();
+    /// <summary>Gets whether every node is shown (filter buttons).</summary>
+    public bool IsFilterAll => Filter == CompareRowFilter.All;
+
+    /// <summary>Gets whether only differing nodes are shown.</summary>
+    public bool IsFilterDiffs => Filter == CompareRowFilter.Diffs;
+
+    /// <summary>Gets whether only identical nodes are shown.</summary>
+    public bool IsFilterSame => Filter == CompareRowFilter.Same;
+
+    partial void OnFilterChanged(CompareRowFilter value)
+    {
+        OnPropertyChanged(nameof(IsFilterAll)); OnPropertyChanged(nameof(IsFilterDiffs)); OnPropertyChanged(nameof(IsFilterSame));
+        Rebuild();
+    }
     partial void OnLeftSelectedChanged(CompareTreeItem? value) => SelectionChanged();
     partial void OnRightSelectedChanged(CompareTreeItem? value) => SelectionChanged();
 
@@ -163,6 +198,7 @@ public abstract partial class AlignedTreesViewModel : ViewModelBase
         _overrides.Add((ln, rn));
         Rebuild(statusKept: true);
         LeftSelected = _leftItems.GetValueOrDefault(ln); RightSelected = _rightItems.GetValueOrDefault(rn);
+        if (ln.Kind == CompareNodeKind.Folder && LeftSelected is not null) LeftSelected.IsExpanded = false; // aligned bookmark folders end closed (the facing row follows)
         Status = "Paired " + ln.Name + " ⇄ " + rn.Name + ".";
     }
 

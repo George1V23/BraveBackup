@@ -19,12 +19,11 @@
         </TreeDataTemplate>
     </UserControl.Resources>
     <UserControl.Styles>
-        <Style Selector="TreeViewItem" x:DataType="vm:CompareTreeItem"><Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" /><Setter Property="MinHeight" Value="0" /><Setter Property="Padding" Value="0" /></Style>
+        <Style Selector="TreeViewItem" x:DataType="vm:CompareTreeItem"><Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" /><Setter Property="MinHeight" Value="0" /><Setter Property="Padding" Value="0" /><Setter Property="BorderThickness" Value="0" /></Style>
         <Style Selector="TreeViewItem /template/ ContentPresenter#PART_HeaderPresenter"><Setter Property="HorizontalContentAlignment" Value="Stretch" /></Style>
+        <!-- The Fluent template frames every item with a 1px border; without it a row is exactly RowPitch high, so a placeholder of n rows is exactly as tall as the n rows it faces. -->
         <Style Selector="Border.row"><Setter Property="Padding" Value="4,2" /><Setter Property="BorderThickness" Value="1" /><Setter Property="BorderBrush" Value="Transparent" /></Style>
         <Style Selector="Border.row.marked"><Setter Property="BorderBrush" Value="{DynamicResource SystemAccentColor}" /></Style>
-        <!-- No filled selection or hover highlight: rows keep their comparison colours; picked rows get an outline. -->
-        <Style Selector="TreeViewItem:selected /template/ Border#PART_LayoutRoot, TreeViewItem:pointerover /template/ Border#PART_LayoutRoot, TreeViewItem:selected:pointerover /template/ Border#PART_LayoutRoot, TreeViewItem:selected:focus /template/ Border#PART_LayoutRoot"><Setter Property="Background" Value="Transparent" /></Style>
         <Style Selector="Border.row TextBlock.name"><Setter Property="FontWeight" Value="SemiBold" /></Style>
         <Style Selector="Border.row.bookmark TextBlock.name"><Setter Property="FontWeight" Value="Normal" /></Style>
         <Style Selector="Border.row.ghost"><Setter Property="Background" Value="#14808080" /></Style>
@@ -51,13 +50,16 @@
             <Setter Property="IsVisible" Value="False" />
         </Style>
     </UserControl.Styles>
-    <Grid ColumnDefinitions="*,40,*">
-        <Border BorderBrush="#40808080" BorderThickness="1">
-            <TreeView x:Name="LeftTree" ItemsSource="{Binding LeftRoots}" SelectionMode="Multiple" SelectedItem="{Binding LeftSelected}" ItemTemplate="{StaticResource NodeTemplate}" Padding="0" />
-        </Border>
-        <views:AlignmentMarks x:Name="Marks" Grid.Column="1" />
-        <Border Grid.Column="2" BorderBrush="#40808080" BorderThickness="1">
-            <TreeView x:Name="RightTree" ItemsSource="{Binding RightRoots}" SelectionMode="Multiple" SelectedItem="{Binding RightSelected}" ItemTemplate="{StaticResource NodeTemplate}" Padding="0" />
-        </Border>
-    </Grid>
+    <!-- One scroll viewer carries both panes, so facing rows can never drift apart (like Beyond Compare, WinMerge, Meld and KDiff3). -->
+    <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <Grid ColumnDefinitions="*,40,*">
+            <Border BorderBrush="#40808080" BorderThickness="1">
+                <TreeView x:Name="LeftTree" ItemsSource="{Binding LeftRoots}" SelectedItem="{Binding LeftSelected}" ItemTemplate="{StaticResource NodeTemplate}" Padding="0" ScrollViewer.VerticalScrollBarVisibility="Disabled" />
+            </Border>
+            <views:AlignmentMarks x:Name="Marks" Grid.Column="1" />
+            <Border Grid.Column="2" BorderBrush="#40808080" BorderThickness="1">
+                <TreeView x:Name="RightTree" ItemsSource="{Binding RightRoots}" SelectedItem="{Binding RightSelected}" ItemTemplate="{StaticResource NodeTemplate}" Padding="0" ScrollViewer.VerticalScrollBarVisibility="Disabled" />
+            </Border>
+        </Grid>
+    </ScrollViewer>
 </UserControl>

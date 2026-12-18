@@ -153,7 +153,7 @@ public sealed partial class BookmarksCompareViewModel : AlignedTreesViewModel, I
     // The picked rows that can be carried (not a main folder, not a placeholder, not inside another picked folder).
     private List<CompareTreeItem> Carried(bool fromLeft)
     {
-        var picked = (fromLeft ? MarkedLeft : MarkedRight).Where(i => i.Node is { Kind: CompareNodeKind.Folder or CompareNodeKind.Bookmark } && i.Parent is not null).ToList();
+        var picked = (fromLeft ? MarkedLeft : MarkedRight).Where(i => i.Node is { Kind: CompareNodeKind.Folder or CompareNodeKind.Bookmark }).ToList();
         return picked.Where(i => !picked.Any(o => !ReferenceEquals(o, i) && IsAncestor(o, i))).ToList();
         static bool IsAncestor(CompareTreeItem a, CompareTreeItem of) { for (var p = of.Parent; p is not null; p = p.Parent) if (ReferenceEquals(p, a)) return true; return false; }
     }
@@ -229,11 +229,11 @@ public sealed partial class BookmarksCompareViewModel : AlignedTreesViewModel, I
         else if (Locate(targetTree, folder, []) is { } found) { destination = folder; where = found; }
         else return;
 
-        var removals = move ? nodes.Select(n => RemovalOf(sourceTree, n)).Where(r => r is not null).Select(r => r!).ToArray() : [];
+        var removals = move ? nodes.SelectMany(n => RemovalsOf(sourceTree, n)).ToArray() : [];
         var entries = nodes.SelectMany(n => Entries(n, n.Kind == CompareNodeKind.Folder ? [n.Name] : [])).Select(e => e with { Root = where.Root, Folders = [.. where.Folders, .. e.Folders] }).ToArray();
         _pending.Add((toRight, where.Root, where.Folders, entries, removals));
 
-        var clones = nodes.Select(Clone).ToList();
+        var clones = nodes.Select(n => Clone(sourceTree.Children.Any(c => ReferenceEquals(c, n)) ? n with { Key = n.Name } : n)).ToList(); // a main folder lands as an ordinary folder of that name
         targetTree = Replace(targetTree, destination, f =>
         {
             var parent = created is null ? f : f with { Children = [.. f.Children.Where(c => !(c.Kind == CompareNodeKind.Folder && c.Key == created)), new CompareNode(CompareNodeKind.Folder, created, created, "to be added", null, null, [])] };
@@ -255,10 +255,12 @@ public sealed partial class BookmarksCompareViewModel : AlignedTreesViewModel, I
         return from.Replace(" › ", " · ") + " · " + folders + (folders == 1 ? " folder" : " folders") + " · " + links + (links == 1 ? " link" : " links");
     }
 
-    private static BookmarkRemoval? RemovalOf(CompareNode tree, CompareNode node)
+    // What a move deletes from the source: the bookmark or folder itself; for a main folder (which cannot be deleted) everything inside it.
+    private static IEnumerable<BookmarkRemoval> RemovalsOf(CompareNode tree, CompareNode node)
     {
-        if (node.Kind == CompareNodeKind.Bookmark) return node.Entry is { } e ? new BookmarkRemoval(e.Root, e.Folders, e.Title, e.Url) : null;
-        return Locate(tree, node, []) is { Folders.Length: > 0 } at ? new BookmarkRemoval(at.Root, at.Folders[..^1], node.Name, null) : null;
+        if (tree.Children.Any(c => ReferenceEquals(c, node))) return node.Children.SelectMany(c => RemovalsOf(tree, c));
+        if (node.Kind == CompareNodeKind.Bookmark) return node.Entry is { } e ? [new BookmarkRemoval(e.Root, e.Folders, e.Title, e.Url)] : [];
+        return Locate(tree, node, []) is { Folders.Length: > 0 } at ? [new BookmarkRemoval(at.Root, at.Folders[..^1], node.Name, null)] : [];
     }
 
     /// <summary>Takes back every pending copy; the trees show the files as they are.</summary>
