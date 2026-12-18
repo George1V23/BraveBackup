@@ -288,6 +288,12 @@ async Task RunAsync()
         dd.Drop(true, false, Mark(dd.RightRoots, "Bookmarks bar")); await Task.Delay(200);
         Check(dd.PendingCount == 1, "dropping a picked row on a folder of the other side makes a pending copy");
         dd.Dispose();
+        var rl = new BookmarksCompareViewModel(aMarks.Node!, cMarks.Node!, "Stable › Default", "Beta › Default", safety) { ObserveBrowserState = () => BraveBackup.Platform.Processes.ProcessPresence.Stopped };
+        rl.ExpandAllCommand.Execute(null); await Task.Delay(200);
+        rl.SetMarked(false, [Mark(rl.RightRoots, "Only in Beta")]);
+        rl.Drop(false, false, Mark(rl.LeftRoots, "Bookmarks bar")); await Task.Delay(200);
+        Check(rl.PendingCount == 1, "dragging from the right tree onto the left works too");
+        rl.Dispose();
     }
     // Right-click flow: pick several rows, Copy/Move, click the place on the other side; or put them in a new folder.
     var bulk = new BookmarksCompareViewModel(aMarks.Node!, cMarks.Node!, "Stable › Default › Bookmarks", "Beta › Default", safety) { ObserveBrowserState = () => BraveBackup.Platform.Processes.ProcessPresence.Stopped };

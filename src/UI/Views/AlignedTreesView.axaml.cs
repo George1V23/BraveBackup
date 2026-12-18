@@ -93,7 +93,8 @@ public partial class AlignedTreesView : UserControl
         tree.AddHandler(DragDrop.DragOverEvent, (_, e) =>
         {
             var move = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
-            e.DragEffects = DropTarget(e, left) is { } t && DataContext is BookmarksCompareViewModel model && model.CanBegin(t.FromLeft, move) ? (move ? DragDropEffects.Move : DragDropEffects.Copy) : DragDropEffects.None;
+            var ok = DropTarget(e, left) is { } t && DataContext is BookmarksCompareViewModel model && (model.WhyNot(t.FromLeft, move) is not { } why || Say(model, why));
+            e.DragEffects = ok ? (move ? DragDropEffects.Move : DragDropEffects.Copy) : DragDropEffects.None;
             e.Handled = true;
         });
         tree.AddHandler(DragDrop.DropEvent, (_, e) =>
@@ -102,6 +103,8 @@ public partial class AlignedTreesView : UserControl
             e.Handled = true;
         });
     }
+
+    private static bool Say(BookmarksCompareViewModel model, string why) { model.Status = why; return false; }
 
     // The row under the pointer and the side the drag came from; null when the drag is not from the other tree.
     private static (bool FromLeft, CompareTreeItem Place)? DropTarget(DragEventArgs e, bool dropLeft) =>

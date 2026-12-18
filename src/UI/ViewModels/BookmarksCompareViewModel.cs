@@ -181,6 +181,14 @@ public sealed partial class BookmarksCompareViewModel : AlignedTreesViewModel, I
         Changed();
     }
 
+    /// <summary>Why the picked rows of one side cannot be copied or moved now, or null when they can.</summary>
+    public string? WhyNot(bool fromLeft, bool move) =>
+        CanBegin(fromLeft, move) ? null
+        : Carried(fromLeft).Count == 0 ? "Nothing is picked on the " + (fromLeft ? "left" : "right") + " side."
+        : _pending.Count > 0 && _pending[0].ToRight != fromLeft ? "Pending changes already go into the " + (_pending[0].ToRight ? "right" : "left") + " profile; Apply or undo them before copying the other way."
+        : move && !CanWrite(!fromLeft) ? "A move needs the source side to be an installed Brave profile; use Copy instead."
+        : "Copy or move is not available now.";
+
     /// <summary>Drag and drop: copies (or moves) the picked rows of one side into the folder the row <paramref name="place"/> on the other side stands for.</summary>
     public void Drop(bool fromLeft, bool move, CompareTreeItem place)
     {
