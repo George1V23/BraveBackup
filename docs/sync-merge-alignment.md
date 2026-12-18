@@ -7,7 +7,7 @@ Sync & Merge lines the two sides up the way the folder compare of Beyond Compare
 Below a pair of folders (installations, profiles) the children of the two sides are paired:
 
 - **By name** (`CompareNode.Key`, case-insensitive). A folder only pairs with a folder, a component only with a component of the same name.
-- **Order:** folders first, then components, each by name (Beyond Compare, WinMerge and Meld order rows this way).
+- **Order:** folders first, then components and items, each by name with digit runs compared by value, upper and lower case alike (Beyond Compare, WinMerge and Meld order rows this way).
 - **One row per pair.** Paired rows face each other; a node with no partner faces a blank placeholder as tall as the node's visible subtree, so rows stay level (WinMerge and Meld show an empty slot, Beyond Compare an orphan row).
 - **Signs between the trees:** `=` same, `≠` differs, `?` not compared yet (Beyond Compare's centre column). Rows paired by hand get `⇄`.
 - Expanding or collapsing a row does the same to the row facing it; placeholders resize.
@@ -16,7 +16,7 @@ Below a pair of folders (installations, profiles) the children of the two sides 
 
 ## Pairing by hand (Beyond Compare's "Align With")
 
-Select one node on each side and press **Align selected**. Allowed only when both nodes are the same kind (and, for components, the same category) **and sit at the same level of one folder pair**, i.e. their parents already face each other. This is Beyond Compare's rule: "Align With only works within the same tree level" and never pairs a file with a folder. To compare two profiles with different names (for example `Default` against `Profile 2`), pair the profiles; their children then match by name, and two components under them can be opened side by side (**Compare bookmarks…**). Components of profiles that are not paired are refused: pair the parents first.
+Select one node on each side and press **Align selected**. Allowed only when both nodes are the same kind (and, for components, the same category) **and sit at the same level of one folder pair**, i.e. their parents already face each other. This is Beyond Compare's rule: "Align With only works within the same tree level" and never pairs a file with a folder. To compare two profiles with different names (for example `Default` against `Profile 2`), pair the profiles; their children then match by name, and two components under them can be opened side by side (**Compare bookmarks…**, **Compare component…**). Components of profiles that are not paired are refused: pair the parents first.
 
 A node has one partner. **Unpair** returns the selected nodes to name matching; **Clear alignment** removes every manual pairing. Pairing happens before comparing, so paired nodes are compared with each other.
 
@@ -24,14 +24,31 @@ The pairing only changes what is shown; the working copies and the real data are
 
 ## Code
 
-`NodeComparer` (Backup) does the pairing and ordering; `CompareWindowViewModel.BuildPair/BuildSolo` builds both item trees with placeholders; `AlignmentMarks` draws the signs.
+`NodeComparer` (Backup) does the pairing and ordering (digit runs sort by value, so `Session_9` comes before `Session_10`); `AlignedTreesViewModel` (UI) builds both item
+trees with placeholders, the filters, the picks and the pairing by hand; `AlignmentMarks` draws the signs. The main window, the Bookmarks window
+(`BookmarksCompareViewModel`) and the Component window (`LeafCompareViewModel`) are all `AlignedTreesViewModel`s and behave the same way.
 
-## Bookmarks window
+## Bookmarks window and Component window
 
-**Compare bookmarks…** opens the same two aligned trees on the bookmarks of two Bookmarks components (`BookmarkTree`): the main folders (Bookmarks bar, Other bookmarks, Mobile bookmarks) side by side and collapsed; opening a folder shows its subfolders first and then its bookmarks, each by name. Folders pair by name, bookmarks by address; a bookmark whose title differs is a difference, one with no partner faces a blank placeholder. Select a folder or bookmark on one side and a folder (or an empty row) on the other and use **Copy selected to the right/left side**: the copy shows in the tree at once but stays pending (**Undo pending copies** takes it back). **Apply** writes into the receiving live profile (see `docs/sync-merge.md`), **Abort** closes without writing.
+Both open the same two aligned trees on the content of two components: the Bookmarks window on the main folders (Bookmarks bar, Other bookmarks, Mobile
+bookmarks) side by side and collapsed, with folders first and then bookmarks, each by name; the Component window on the items of Settings, Extensions,
+Sessions, Tab Manager Plus or Passwords (see [sync-merge.md](sync-merge.md)). Folders and windows pair by name, bookmarks and tabs by address, settings by key,
+extensions by id; an item with a different value is a difference and one with no partner faces a blank placeholder. Aligning two folders by hand leaves both
+closed. Copying, moving, deleting and Apply are described in [sync-merge.md](sync-merge.md).
 
-## Backup and export roots (read-only)
+## Roots
 
-- A `.bravebackup` file opens through `ArchiveSource`: its profiles become Profile nodes and only the bookmarks are copied to the working area; other components are listed as "in backup" without a comparison. An encrypted backup needs the password box filled first; errors never include the file's content or the password.
-- An export folder opens through `ExportFolderSource`. It reads `Bookmarks.json` (this app's own portable `BackupModel`) and converts it in memory to the Chromium bookmarks layout (`Bookmarks bar`/`Other bookmarks`/`Mobile bookmarks` → `bookmark_bar`/`other`/`synced`). `Bookmarks.html` and other export types are not read yet. The folder shows as one profile named after it, to be paired by hand with an installed profile.
-- Both roots are read-only until plan Task 7 (write-back).
+- A `.bravebackup` file opens through `ArchiveSource`: its profiles become Profile nodes and every component it holds is listed, Bookmarks and Settings with
+  a working copy and the other components as items that can be compared. An encrypted backup needs the password box filled first; errors never include the
+  file's content or the password.
+- An export folder opens through `ExportFolderSource`. It reads `Bookmarks.json` (this app's own portable `BackupModel`) and converts it in memory to the Chromium
+  bookmarks layout (`Bookmarks bar`/`Other bookmarks`/`Mobile bookmarks` → `bookmark_bar`/`other`/`synced`). `Bookmarks.html` and the other export types are not
+  read. The folder shows as one profile named after it, to be paired by hand with an installed profile.
+
+## Why two trees
+
+Two layouts were mocked up before the window was built: two independent trees, one per side, with blank rows keeping facing rows level (A), and one aligned grid
+with both sides in the same rows (B). The user chose A, and an aligned grid would need a TreeDataGrid control whose current version needs a paid licence.
+
+![Option A: two trees](screenshots/sync-merge-option-a-two-treeviews.png)
+![Option B: aligned grid](screenshots/sync-merge-option-b-two-treedatagrids.png)

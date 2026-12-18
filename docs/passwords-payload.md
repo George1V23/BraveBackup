@@ -2,8 +2,9 @@
 
 This is a new BraveBackup-owned interchange schema, not a claimed Brave/Chromium format.
 It is implemented in Core by `PortablePasswordDocument` and `PasswordPayloadFormat`.
-Existing archive versions 1–5 are unchanged: no archive entry or password capability is
-enabled yet. A future archive version must separately document its password integration.
+Existing archive versions 1–5 are unchanged and carry no passwords. The password integration is
+documented in [archive format v6](archive-format-v6.md), [v7](archive-format-v7.md) and
+[protected backup](passwords-protected-backup.md).
 
 ## Protection and ownership
 
@@ -79,6 +80,7 @@ cancellation and owned-buffer clearing. Three capture integration tests cover bo
 provider fixtures, independent copies, round-trip serialization, stale-source rejection
 and cancellation. No real profile or keyring is accessed.
 
-Password CSV projection/consent, the explicit raw-file fallback, archive format integration,
-UI controls and real native authentication validation remain pending. Password backup
-remains disabled in the UI.
+CSV projection and consent, the raw-file fallback, the archive integration and the UI controls are
+described in [CSV operation](passwords-csv-operation.md), [raw fallback](passwords-raw-fallback.md),
+[protected backup](passwords-protected-backup.md) and [UI protection](passwords-ui-protection.md).
+Real native authentication validation remains open.

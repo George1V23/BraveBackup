@@ -2,8 +2,7 @@
 
 Select archived profiles, map each to an existing profile, and select Bookmarks for
 each mapping. Bookmarks is selectable on Linux when the inspected archive and target
-have the same recorded Brave product and browser version. Other categories remain
-available for inspection.
+have the same recorded Brave product and browser version.
 
 With a recovery folder and matching safety passwords, **Review restore** displays the
 source archive, each source and destination profile, the exact Bookmarks file to replace,

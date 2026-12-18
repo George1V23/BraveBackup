@@ -1,7 +1,7 @@
 # Passwords research and fixture checkpoint
 
 Completed source/fixture checkpoint, 2026-11-17, under the accepted
-[seven scope decisions](passwords-backup-proposal.md). No application credential reader,
+seven scope decisions (protected by default, explicit consent for plaintext, see AGENTS.md rules 9 and 10). No application credential reader,
 OS unlock, Selenium session, password export, archive format or package was added here.
 Passwords was unavailable in Create Backup at this checkpoint (it is available now; see
 [protected backup](passwords-protected-backup.md)). No real user credential database,
@@ -55,7 +55,7 @@ deduce that an empty password blob is a corrupt or excluded record solely from i
 Preserve actual empty credentials when the source type supports them. Unknown schema,
 missing/corrupt tables or unreadable password/notes must not silently become zero.
 
-## OS protection: candidate matrix, not implemented support
+## OS protection matrix
 
 The
 matched [encryptor](https://github.com/chromium/chromium/blob/b8c2be851f62f6a394ec57955d7f31335d7cb6d4/components/os_crypt/async/common/encryptor.cc)
@@ -68,7 +68,7 @@ Do not try alternative keys/providers silently when the selected provider cannot
 
 | Source/provider                 | Source-defined behavior                                                                                                                    | Evidence and implementation status                                                                                                                                             |
 |---------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Windows DPAPI-backed `v10`      | Local State contains a DPAPI-wrapped key; record encryption uses AES-256-GCM with a 12-byte nonce and authentication tag.                  | Matched source read; independent synthetic AES-GCM vectors verified. Current-user DPAPI/key access and real Windows behavior are unimplemented/untested.                       |
+| Windows DPAPI-backed `v10`      | Local State contains a DPAPI-wrapped key; record encryption uses AES-256-GCM with a 12-byte nonce and authentication tag.                  | Matched source read; independent synthetic AES-GCM vectors verified. The [Windows key adapter](passwords-windows-key.md) implements current-user DPAPI access; real Windows behavior is untested.                       |
 | Windows app-bound `v20`         | Browser provider uses app-bound key protection and path/isolation validation.                                                              | Source read. No ordinary application-access route demonstrated; do not claim that entering an OS password alone enables it. Offer approved fallback choices when inaccessible. |
 | Linux Freedesktop/KWallet `v11` | Existing keyring secret derives an AES-128-CBC key via the source-defined PBKDF2 parameters; fixed IV and padding come from the encryptor. | Brave-specific names checked; independent synthetic CBC vectors verified. The [Secret Service adapter](passwords-linux-key.md) has isolated native coverage; real prompting and direct KWallet access remain unverified.                                     |
 | Linux POSIX `v10`               | Source-defined legacy/basic AES-128-CBC provider, not Windows GCM.                                                                         | Source read only. Do not change the browser's password-store setting or select this as a fallback algorithm for unknown data.                                                  |

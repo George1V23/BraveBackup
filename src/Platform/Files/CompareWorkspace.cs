@@ -62,12 +62,14 @@ public sealed class CompareWorkspace : IDisposable
     }
 
     /// <summary>Removes working areas left behind by an earlier run that was killed before it could clean up.</summary>
-    public static void CleanStale()
+    /// <param name="temporaryFolder">The folder to clean; null means the user's temporary folder (where <see cref="Create"/> puts the areas).</param>
+    /// <param name="createdBefore">Only areas created before this time are removed; null means before this process started (so a running window's area is kept).</param>
+    public static void CleanStale(string? temporaryFolder = null, DateTime? createdBefore = null)
     {
         try
         {
-            var started = System.Diagnostics.Process.GetCurrentProcess().StartTime;
-            foreach (var directory in Directory.EnumerateDirectories(Path.GetTempPath(), Prefix + "*"))
+            var started = createdBefore ?? System.Diagnostics.Process.GetCurrentProcess().StartTime;
+            foreach (var directory in Directory.EnumerateDirectories(temporaryFolder ?? Path.GetTempPath(), Prefix + "*"))
             {
                 if (Directory.GetCreationTime(directory) >= started) continue;
                 try { Directory.Delete(directory, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }

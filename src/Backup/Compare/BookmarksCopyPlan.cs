@@ -7,8 +7,9 @@ namespace BraveBackup.Backup.Compare;
 
 /// <summary>
 /// Copying bookmarks from one compared node to another. The comparison and the merged result are made from the working copies; the target is only
-/// written by <see cref="CreateSession"/>, through the restore engine (Brave closed, automatic safety backup first, exact rollback), and only after the
-/// live Bookmarks file is verified to still match the copy that was compared.
+/// written by <see cref="CreateSession"/> (an installed profile: through the restore engine, Brave closed, automatic safety backup first, exact rollback,
+/// and only after the live Bookmarks file is verified to still match the copy that was compared) or by <see cref="WriteBack"/> (a backup or an export folder:
+/// a new file is swapped in and the old one is kept as <c>.previous</c>).
 /// </summary>
 public sealed class BookmarksCopyPlan
 {
@@ -28,8 +29,11 @@ public sealed class BookmarksCopyPlan
     /// <summary>Gets the address-based comparison of <see cref="From"/> (source) against <see cref="To"/> (target).</summary>
     public BookmarkComparison Comparison { get; }
 
-    /// <summary>Gets whether the target is a live Brave profile that Apply may write (backups and exports are written by a later step).</summary>
-    public bool CanWrite => To.App is not null && To.Profile is not null && To.LivePath is not null;
+    /// <summary>Gets whether the target is an installed Brave profile, written through the restore engine.</summary>
+    public bool IsLive => To.App is not null && To.Profile is not null && To.LivePath is not null;
+
+    /// <summary>Gets whether Apply may write into the target: an installed profile, a backup or an export folder.</summary>
+    public bool CanWrite => IsLive || To.WriteBack is not null;
 
     /// <summary>Parses the working copy of a Bookmarks component. Reads only.</summary>
     /// <exception cref="InvalidOperationException">The node has no working copy of its bookmarks.</exception>
@@ -86,9 +90,13 @@ public sealed class BookmarksCopyPlan
         return result.Json;
     }
 
-    /// <summary>Re-reads the live target file and refuses when its hash differs from the working copy that was compared.</summary>
+    /// <summary>
+    /// Re-reads the live target file and refuses when its hash differs from the working copy that was compared. A backup or export target is checked by
+    /// <see cref="WriteBack"/> itself, against the file, at the moment it writes.
+    /// </summary>
     public void EnsureTargetUnchanged()
     {
+        if (To.WriteBack is not null) return;
         var live = To.LivePath ?? throw new InvalidOperationException("The target is not a live profile.");
         var hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(live))).ToLowerInvariant();
         if (!string.Equals(hash, Copy(To).Sha256, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Changed since compared");
@@ -98,6 +106,30 @@ public sealed class BookmarksCopyPlan
     public BraveProfileRestoreSession CreateSession(byte[] merged, string recoveryDirectory, string? safetyPassword, Func<ProcessPresence>? observe, CancellationToken token) =>
         BraveBookmarksMergeSession.Create(To.App ?? throw new InvalidOperationException("The target is not a live profile."),
             To.Profile ?? throw new InvalidOperationException("The target is not a live profile."), merged, recoveryDirectory, safetyPassword, observe, token);
+
+    /// <summary>
+    /// Writes <paramref name="merged"/> (the complete new Bookmarks file) into the backup or export folder the target comes from: a backup gets the native
+    /// file and its portable copy replaced, an export folder gets a new <c>Bookmarks.json</c>; the old file is kept as <c>.previous</c>.
+    /// </summary>
+    /// <param name="password">The password of an encrypted backup; null otherwise. Not kept.</param>
+    /// <exception cref="InvalidOperationException">The file changed since it was compared ("Changed since compared"), or the target is not a backup or export folder.</exception>
+    /// <exception cref="InvalidDataException">The backup cannot be opened, or the new content is not valid.</exception>
+    public void WriteBack(byte[] merged, string? password, CancellationToken token = default)
+    {
+        byte[] portable;
+        try
+        {
+            BraveBookmarksRestore.CheckSupported(merged);
+            portable = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(BraveBookmarksExporter.Export(Parse(merged)), BraveBookmarksExporter.JsonOptions);
+        }
+        catch (System.Text.Json.JsonException) { throw new InvalidDataException("The new bookmarks are not valid."); }
+        switch (To.WriteBack)
+        {
+            case ArchiveTarget archive: ArchiveWriteBack.Replace(archive, new Dictionary<string, byte[]> { ["native-source"] = merged, ["portable-v1"] = portable }, password, token); break;
+            case ExportTarget export: ExportWriteBack.Replace(export, portable); break;
+            default: throw new InvalidOperationException("The target is not a backup or an export folder.");
+        }
+    }
 
     private static Platform.Files.StagedFile Copy(CompareNode node) => node.Staged ?? throw new InvalidOperationException("No working copy of the bookmarks.");
 

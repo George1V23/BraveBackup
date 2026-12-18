@@ -26,6 +26,11 @@
     </ItemGroup>
 
     <ItemGroup>
+        <!-- The same temporary Brave-like data, archive and export builder the Backup tests use for Sync & Merge. -->
+        <Compile Include="../Backup.Tests/Compare/CompareFixture.cs" Link="Compare/CompareFixture.cs"/>
+    </ItemGroup>
+
+    <ItemGroup>
         <!-- Shared synthetic fixtures live in tests/Fixtures and are copied next to each test assembly. -->
         <None Include="../Fixtures/**/*" LinkBase="Fixtures" CopyToOutputDirectory="PreserveNewest"/>
     </ItemGroup>

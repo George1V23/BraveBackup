@@ -19,7 +19,8 @@
         </Border>
         <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,8,0,8">
             <TextBlock Text="{Binding ApplyHint}" IsVisible="{Binding HasHint}" Opacity="0.8" TextWrapping="Wrap" />
-            <TextBlock Text="Brave must be closed on the receiving profile. Its current bookmarks are saved automatically first (in an app-managed folder only you can read), so the copy can be undone. Copies are pending until you press Apply; nothing is ever removed from either side." Opacity="0.7" FontSize="11" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding ApplyNote}" Opacity="0.7" FontSize="11" TextWrapping="Wrap" />
+            <TextBox Text="{Binding TargetPassword}" PasswordChar="●" Watermark="Backup password (needed to write into this encrypted backup)" IsVisible="{Binding NeedsTargetPassword}" MaxWidth="420" HorizontalAlignment="Left" />
             <StackPanel Orientation="Horizontal" Spacing="10">
                 <Button Content="Apply" Command="{Binding ApplyCommand}" Classes="accent" />
                 <Button Content="Abort" Command="{Binding AbortCommand}" />
@@ -27,30 +28,7 @@
             </StackPanel>
             <TextBlock Text="{Binding Message}" TextWrapping="Wrap" IsVisible="{Binding HasMessage}" />
         </StackPanel>
-        <Border DockPanel.Dock="Bottom" IsVisible="{Binding IsOperationOpen}" BorderThickness="0,1,0,0" BorderBrush="#40808080" Padding="0,8">
-            <StackPanel Spacing="8">
-                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
-                <ItemsControl ItemsSource="{Binding Checklist}">
-                    <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><TextBlock Text="{Binding}" /></DataTemplate></ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <ProgressBar Minimum="0" Maximum="100" Value="{Binding Progress}" />
-                <StackPanel Spacing="8" IsVisible="{Binding RollbackPromptVisible}">
-                    <TextBlock Text="Undo this copy using the verified safety backup?" FontWeight="SemiBold" TextWrapping="Wrap" />
-                    <StackPanel Orientation="Horizontal" Spacing="10">
-                        <Button Content="Roll back" Command="{Binding RollBackCommand}" />
-                        <Button Content="Not now" Command="{Binding NotNowCommand}" />
-                    </StackPanel>
-                </StackPanel>
-                <Button Content="Undo this copy…" Command="{Binding OfferRollbackCommand}" HorizontalAlignment="Left" IsVisible="{Binding CanOfferRollback}" />
-                <StackPanel Spacing="8" IsVisible="{Binding IsFinished}">
-                    <SelectableTextBlock Text="{Binding Report}" TextWrapping="Wrap" FontSize="11" />
-                    <WrapPanel>
-                        <Button Content="Done" Command="{Binding DoneCommand}" Margin="0,0,10,8" />
-                        <Button Content="Delete safety backup and finish" Command="{Binding DoneAndDeleteCommand}" Margin="0,0,10,8" IsVisible="{Binding CanDeleteSafetyBackup}" />
-                    </WrapPanel>
-                </StackPanel>
-            </StackPanel>
-        </Border>
+        <views:OperationPanel DockPanel.Dock="Bottom" />
         <Border DockPanel.Dock="Bottom" Margin="0,8,0,0" Padding="8" BorderThickness="1" BorderBrush="#40808080">
             <TextBlock Text="{Binding PendingText}" FontSize="12" TextWrapping="Wrap" />
         </Border>

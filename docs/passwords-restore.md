@@ -41,7 +41,7 @@ synthetic logins that differed only in their username form element. Both had
 the same portable origin, realm and username. When the probe replaced both
 form elements with the same empty values, SQLite rejected the update as a
 duplicate. The probe used only the synthetic fixture.
-[Synthetic v43 schema](../tests/Core.Tests/Fixtures/Passwords/schema-v43.sql).
+[Synthetic v43 schema](../tests/Fixtures/Passwords/schema-v43.sql).
 
 The existing capture implementation can read specific provider variants. A
 writer must separately establish the provider the destination Brave build will
@@ -115,7 +115,7 @@ v11 row describes a previous write. The probe shows that even an explicit
 libsecret flag can result in a different provider when service availability
 changes. Chromium also registers the Secret Portal provider with higher
 priority when the relevant features are enabled.
-[BraveBackup launcher discovery](../src/Backup/BraveAppDetector.cs),
+[BraveBackup launcher discovery](../src/Backup/Discovery/BraveAppDetector.cs),
 [Chromium Linux password storage](https://chromium.googlesource.com/chromium/src/+/319607cda8fc17d4033b74ec565728f3579e82ee/docs/linux/password_storage.md),
 [Chromium provider registration](https://github.com/chromium/chromium/blob/b8c2be851f62f6a394ec57955d7f31335d7cb6d4/chrome/browser/browser_process_impl.cc).
 
@@ -134,7 +134,7 @@ The destination must match the schema definitions captured from Chromium
 password Sync metadata tables. The hash covers the exact SQLite object types,
 names and DDL in binary sort order, including the generated indexes. The
 schema-only fixture contains no browser data or credentials.
-[Native schema fixture](../tests/Core.Tests/Fixtures/Passwords/schema-v43-brave-154.sql).
+[Native schema fixture](../tests/Fixtures/Passwords/schema-v43-brave-154.sql).
 
 The writer accepts tested canonical ASCII HTTP(S) form origins with matching
 realms. A missing username maps to an empty username. The writer rejects

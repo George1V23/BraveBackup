@@ -1,6 +1,6 @@
 # Password database snapshot checkpoint
 
-Implemented 2026-11-17 under the accepted [Passwords scope](passwords-backup-proposal.md).
+Implemented 2026-11-17.
 This is an encrypted-source capture and schema-validation component. It does **not**
 decrypt passwords, access OS keys, export CSV, create password archives or enable the
 Passwords UI category. Existing bookmark/category/archive behavior remains unchanged.

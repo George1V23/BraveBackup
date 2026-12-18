@@ -32,6 +32,7 @@
             <Button Classes="tool" Content="Unpair" Command="{Binding UnpairCommand}" />
             <Button Classes="tool" Content="Clear alignment" Command="{Binding ClearAlignmentCommand}" />
             <Button Classes="tool" Content="Compare bookmarks…" Command="{Binding CompareBookmarksCommand}" />
+            <Button Classes="tool" Content="Compare component…" Command="{Binding CompareComponentCommand}" ToolTip.Tip="Compare the selected Settings, Extensions, Sessions, Tab Manager Plus or Passwords of both sides item by item" />
             <Border Width="10" />
             <TextBox Text="{Binding BackupPassword}" PasswordChar="●" Watermark="Password (only for an encrypted backup, then press Backup…)" Width="330" Margin="0,0,4,4" />
         </WrapPanel>

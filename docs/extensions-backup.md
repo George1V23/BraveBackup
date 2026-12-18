@@ -3,7 +3,7 @@
 Writes with Extensions and no Sessions retain v3. Adding Sessions now uses
 [manifest v4](sessions-backup.md), preserving the Extensions behavior below.
 
-All five [scope choices](extensions-backup-proposal.md) were kept by the user and are
+All five scope choices were kept by the user and are
 implemented. Extensions can be selected alone or with Bookmarks and/or supported Settings.
 The archive captures raw files and inventory. Use [Extensions compatibility in Restore](restore-extensions.md)
 to compare archived packages and destination registration.
@@ -174,5 +174,5 @@ it did not close or back up a real running Brave instance. [Review screenshot](s
 
 [Research and fixture provenance](extensions-research.md) document the pinned sources and
 independent Python archive-v3 fixture. Native Windows execution and independent encryption
-review remain release checks. The next user checkpoint is review of this increment before
-Sessions/native sessions or another category starts.
+review remain release checks. Restoring extensions is described in
+[Web Store install](restore-extensions-store-install.md) and [Local stores](restore-extensions.md).

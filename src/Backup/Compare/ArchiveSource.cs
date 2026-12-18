@@ -8,8 +8,9 @@ namespace BraveBackup.Backup.Compare;
 
 /// <summary>
 /// A <c>.bravebackup</c> file (plain or encrypted) as a compare source: its installation(s), profiles and categories as the same tree an installed Brave gives.
-/// Only the bookmarks of each profile are staged (a verified copy of the archived native file) so far; the other categories appear as nodes until their
-/// readers exist. Read-only: the archive is never modified, and the password is used only to open it and is not kept.
+/// The bookmarks of each profile are staged (a verified copy of the archived native file); Settings, Extensions, Sessions, Tab Manager Plus and Passwords are
+/// read into comparable items (<see cref="ComponentLeaves"/>). The archive is never modified here (a write-back is a separate, explicit step, see
+/// <see cref="ArchiveWriteBack"/>), and the password is used only to open it and is not kept.
 /// </summary>
 public sealed class ArchiveSource : ICompareSource
 {
@@ -29,12 +30,12 @@ public sealed class ArchiveSource : ICompareSource
     public string Title { get; }
 
     /// <inheritdoc />
-    public bool CanWrite => false;
+    public bool CanWrite => true;
 
     /// <inheritdoc />
     public CompareNode Root { get; }
 
-    /// <summary>Opens the archive and copies each profile's bookmarks into the working area.</summary>
+    /// <summary>Opens the archive and copies each profile's bookmarks into the working area; the other components are read into comparable items.</summary>
     /// <param name="password">The password of an encrypted archive; null for a plain one.</param>
     /// <exception cref="InvalidDataException">The file is not a valid backup, or it is encrypted and the password is missing or wrong (the message never contains data from the file).</exception>
     public static ArchiveSource Open(string path, string? password, CompareWorkspace workspace)
@@ -43,7 +44,8 @@ public sealed class ArchiveSource : ICompareSource
         {
             var inspection = BraveArchiveInspection.Read(path, password);
             if (inspection.Manifest is not { } manifest) throw new InvalidDataException("This backup is encrypted: enter its password.");
-            var installations = manifest.Installations.Select(i => Installation(inspection.SourcePath, password, manifest, i, workspace)).ToList();
+            using var reader = ArchiveReader.Open(inspection.SourcePath, password);
+            var installations = manifest.Installations.Select(i => Installation(reader, i, workspace, inspection.SourcePath)).ToList();
             var name = Path.GetFileName(inspection.SourcePath);
             // One installation: it is the root (so it pairs with an installed Brave); several: one root holding all their profiles.
             var root = installations.Count == 1 ? installations[0]
@@ -57,14 +59,14 @@ public sealed class ArchiveSource : ICompareSource
         }
     }
 
-    private static CompareNode Installation(string path, string? password, ArchiveManifest manifest, ArchiveInstallation installation, CompareWorkspace workspace)
+    private static CompareNode Installation(ArchiveReader reader, ArchiveInstallation installation, CompareWorkspace workspace, string path)
     {
-        var profiles = installation.Profiles.Select(profile => Profile(path, password, manifest, profile, workspace)).ToList();
+        var profiles = installation.Profiles.Select(profile => Profile(reader, profile, workspace, path)).ToList();
         var name = "Brave " + installation.Channel + (installation.Product.Contains("Origin", StringComparison.OrdinalIgnoreCase) ? " (Origin)" : "");
         return new CompareNode(CompareNodeKind.Installation, installation.Product + "/" + installation.Channel, name, installation.BrowserVersion, null, null, profiles);
     }
 
-    private static CompareNode Profile(string path, string? password, ArchiveManifest manifest, ArchiveProfile profile, CompareWorkspace workspace)
+    private static CompareNode Profile(ArchiveReader reader, ArchiveProfile profile, CompareWorkspace workspace, string path)
     {
         var components = new List<CompareNode>();
         foreach (var category in profile.Categories)
@@ -76,13 +78,19 @@ public sealed class ArchiveSource : ICompareSource
                 byte[]? bytes = null;
                 try
                 {
-                    using var stream = SnapshotFileAccess.OpenRead(path);
-                    bytes = BraveBookmarksRestore.ReadSource(stream, password, manifest, profile.Id);
+                    bytes = reader.Read(category, "native-source", BraveBookmarksRestore.MaximumBytes);
+                    BraveBookmarksRestore.CheckSupported(bytes);
                     var staged = workspace.StageBytes(bytes, "Bookmarks");
                     node = node with { Summary = FormatSize(staged.Length), Digest = staged.Sha256, Staged = staged };
                 }
                 finally { if (bytes is not null) CryptographicOperations.ZeroMemory(bytes); }
             }
+            else
+            {
+                var read = ArchiveComponents.Read(reader, category, workspace);
+                node = node with { Summary = read.Summary, Leaves = read.Leaves, Staged = read.Staged, Digest = read.Leaves is null ? null : ComponentLeaves.Digest(read.Leaves) };
+            }
+            if (category.Id is "bookmarks" or "settings") node = node with { WriteBack = new ArchiveTarget(path, profile.Id, category.Id, ArchiveWriteBack.DigestOf(category), reader.Encrypted) }; // the only categories a compare window can write back
             components.Add(node);
         }
         return new CompareNode(CompareNodeKind.Profile, profile.DisplayName, profile.DisplayName, profile.DirectoryName, null, null, components);

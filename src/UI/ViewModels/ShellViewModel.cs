@@ -48,8 +48,6 @@ public partial class ShellViewModel : ViewModelBase, IDisposable, IBackupHost
     public ProfileExportsViewModel ProfileExports { get; } = new();
     /// <summary>The app-wide Export page (profiles from every installation, one folder).</summary>
     public GlobalExportViewModel GlobalExport { get; } = new();
-    /// <summary>The Sync &amp; Merge page: read-only bookmark comparison between two profiles.</summary>
-    public SyncMergeViewModel SyncMerge { get; } = new();
     public bool CanUseBookmarkExport => !IsRefreshing && !Backup.IsBackupRunning && !PasswordCsvExport.IsBusy;
     public bool CanUsePasswordCsv => !IsRefreshing && !Backup.IsBackupRunning && !ExportViewModel.IsBusy;
 
@@ -93,10 +91,9 @@ public partial class ShellViewModel : ViewModelBase, IDisposable, IBackupHost
     public bool ShowInstallationTabs => HasActiveInstallation && GlobalPage == GlobalPage.None;
     public bool IsGlobalBackupPage => GlobalPage == GlobalPage.Backup;
     public bool IsGlobalExportPage => GlobalPage == GlobalPage.Export;
-    public bool IsGlobalSyncMergePage => GlobalPage == GlobalPage.SyncMerge;
     partial void OnGlobalPageChanged(GlobalPage value)
     {
-        OnPropertyChanged(nameof(ShowInstallationTabs)); OnPropertyChanged(nameof(IsGlobalBackupPage)); OnPropertyChanged(nameof(IsGlobalExportPage)); OnPropertyChanged(nameof(IsGlobalSyncMergePage));
+        OnPropertyChanged(nameof(ShowInstallationTabs)); OnPropertyChanged(nameof(IsGlobalBackupPage)); OnPropertyChanged(nameof(IsGlobalExportPage));
         OnPropertyChanged(nameof(WorkspaceTitle));
         SyncActiveHighlight();
     }
@@ -287,7 +284,7 @@ public partial class ShellViewModel : ViewModelBase, IDisposable, IBackupHost
             UpdateRestoreTargets();
             FocusedProfile = replacementFocus;
             SynchronizeExportContext();
-            GlobalExport.Load(Installations); SyncMerge.Load(Installations);
+            GlobalExport.Load(Installations);
             if (Installations.Count == 0) { IsBulkMode = false; GlobalPage = GlobalPage.None; }
             UpdateScope();
             foreach (var old in oldInstallations) old.Dispose();
@@ -307,7 +304,7 @@ public partial class ShellViewModel : ViewModelBase, IDisposable, IBackupHost
     /// <summary>Activates an installation and returns from bulk to its individual workspace.</summary>
     public void Activate(InstallationViewModel installation)
     {
-        if (RestorePreview.Execution.IsOperationOpen || SyncMerge.IsOperationOpen || Backup.IsBackupRunning || PasswordCsvExport.IsBusy || ExportViewModel.IsBusy || !Installations.Contains(installation)) return;
+        if (RestorePreview.Execution.IsOperationOpen || Backup.IsBackupRunning || PasswordCsvExport.IsBusy || ExportViewModel.IsBusy || !Installations.Contains(installation)) return;
         foreach (var item in Installations) item.IsActive = ReferenceEquals(item, installation);
         var changed = !ReferenceEquals(ActiveInstallation, installation);
         if (changed) FocusedProfile = installation.Profiles.FirstOrDefault();
@@ -326,7 +323,7 @@ public partial class ShellViewModel : ViewModelBase, IDisposable, IBackupHost
         SelectedTabIndex = ProfilesTabIndex;
     }
 
-    private bool IsBusyForNavigation => RestorePreview.Execution.IsOperationOpen || SyncMerge.IsOperationOpen || SyncMerge.IsBusy || Backup.IsBackupRunning || PasswordCsvExport.IsBusy || ExportViewModel.IsBusy;
+    private bool IsBusyForNavigation => RestorePreview.Execution.IsOperationOpen || Backup.IsBackupRunning || PasswordCsvExport.IsBusy || ExportViewModel.IsBusy;
 
     /// <summary>Sidebar action: the backup form over every installation; the page picks installations' profiles itself.</summary>
     [RelayCommand]
@@ -338,10 +335,9 @@ public partial class ShellViewModel : ViewModelBase, IDisposable, IBackupHost
         UpdateScope();
     }
 
-    /// <summary>Sidebar action: the app-wide Export page (placeholder until F3).</summary>
+    /// <summary>Sidebar action: the app-wide Export page (profiles and exports of every installation).</summary>
     [RelayCommand] public void ShowGlobalExport() { if (!IsBusyForNavigation) { IsBulkMode = false; GlobalExport.Load(Installations); GlobalPage = GlobalPage.Export; UpdateScope(); } }
 
-    /// <summary>Sidebar action: Sync &amp; Merge (placeholder until F4).</summary>
     /// <summary>Set by the main window: opens (or focuses) the Sync &amp; Merge window for the given installations.</summary>
     public Action<IReadOnlyList<BraveAppInfo>>? OpenSyncMergeWindow { get; set; }
 
@@ -353,7 +349,6 @@ public partial class ShellViewModel : ViewModelBase, IDisposable, IBackupHost
     {
         if (_disposed) return;
         _disposed = true;
-        SyncMerge.Dispose();
         Backup.StateChanged -= NotifyExportAvailability;
         Backup.Dispose();
         ExportViewModel.PropertyChanged -= OnExportStateChanged;
@@ -459,4 +454,4 @@ public partial class ShellViewModel : ViewModelBase, IDisposable, IBackupHost
         string Message);
 }
 /// <summary>App-wide pages shown instead of the active installation's tabs.</summary>
-public enum GlobalPage { None, Backup, Export, SyncMerge }
+public enum GlobalPage { None, Backup, Export }

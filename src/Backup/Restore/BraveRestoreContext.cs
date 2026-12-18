@@ -10,7 +10,7 @@ using BraveBackup.Core.Restore;
 
 namespace BraveBackup.Backup.Restore;
 
-/// <summary>Read-only frozen source/target/process checks for a future explicit restore transaction adapter.</summary>
+/// <summary>Read-only frozen source/target/process checks that run before an explicit restore transaction writes anything.</summary>
 public sealed class BraveRestoreContext : IRestoreSourceVerifier
 {
     private readonly string _source;

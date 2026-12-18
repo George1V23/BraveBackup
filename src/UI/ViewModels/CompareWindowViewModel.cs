@@ -108,13 +108,16 @@ public sealed partial class CompareWindowViewModel : AlignedTreesViewModel, IDis
     partial void OnRightChoiceChanged(CompareRootChoice? value) { if (!_swapping) _ = LoadAsync(left: false, value); }
 
     /// <inheritdoc />
-    protected override void OnSelectionChanged() => CompareBookmarksCommand.NotifyCanExecuteChanged();
+    protected override void OnSelectionChanged() { CompareBookmarksCommand.NotifyCanExecuteChanged(); CompareComponentCommand.NotifyCanExecuteChanged(); }
 
     /// <inheritdoc />
-    protected override void OnRebuilt() => CompareBookmarksCommand.NotifyCanExecuteChanged();
+    protected override void OnRebuilt() { CompareBookmarksCommand.NotifyCanExecuteChanged(); CompareComponentCommand.NotifyCanExecuteChanged(); }
 
     /// <summary>Opens the bookmarks window for two bookmarks components (left node, right node, left title, right title); set by the window.</summary>
     public Action<CompareNode, CompareNode, string, string>? OpenBookmarks { get; set; }
+
+    /// <summary>Opens the detail window for two components other than Bookmarks (left node, right node, left title, right title); set by the window.</summary>
+    public Action<CompareNode, CompareNode, string, string>? OpenComponent { get; set; }
 
     private static bool IsStagedBookmarks(CompareTreeItem? item) => item?.Node is { Category: "bookmarks", Staged: not null };
 
@@ -130,6 +133,14 @@ public sealed partial class CompareWindowViewModel : AlignedTreesViewModel, IDis
     private void CompareBookmarks() => OpenBookmarks?.Invoke(LeftSelected!.Node!, RightSelected!.Node!, PathOf(LeftSelected), PathOf(RightSelected));
 
     private bool CanCompareBookmarks() => IsStagedBookmarks(LeftSelected) && IsStagedBookmarks(RightSelected);
+
+    /// <summary>Compares the two selected components other than Bookmarks item by item (Settings can also be copied).</summary>
+    [RelayCommand(CanExecute = nameof(CanCompareComponent))]
+    private void CompareComponent() => OpenComponent?.Invoke(LeftSelected!.Node!, RightSelected!.Node!, PathOf(LeftSelected), PathOf(RightSelected));
+
+    private static bool HasLeaves(CompareTreeItem? item) => item?.Node is { Kind: CompareNodeKind.Component, Category: not "bookmarks", Leaves: not null };
+
+    private bool CanCompareComponent() => HasLeaves(LeftSelected) && HasLeaves(RightSelected) && LeftSelected!.Node!.Category == RightSelected!.Node!.Category;
 
     /// <summary>Exchanges the left and right sides.</summary>
     [RelayCommand]

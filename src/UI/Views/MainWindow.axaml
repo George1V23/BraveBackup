@@ -171,7 +171,7 @@
                     <TextBlock Text="ALL INSTALLATIONS" Classes="muted" FontSize="11" FontWeight="SemiBold" Margin="6,0,0,0" />
                     <Button Content="Backup" Classes="global" Classes.active="{Binding IsGlobalBackupPage}" BorderThickness="1" BorderBrush="Transparent" Command="{Binding ShowGlobalBackupCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" />
                     <Button Content="Export" Classes="global" Classes.active="{Binding IsGlobalExportPage}" BorderThickness="1" BorderBrush="Transparent" Command="{Binding ShowGlobalExportCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" />
-                    <Button Content="Sync &amp; Merge" Classes="global" Classes.active="{Binding IsGlobalSyncMergePage}" BorderThickness="1" BorderBrush="Transparent" Command="{Binding ShowGlobalSyncMergeCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" />
+                    <Button Content="Sync &amp; Merge" Classes="global" BorderThickness="1" BorderBrush="Transparent" Command="{Binding ShowGlobalSyncMergeCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" />
                     <Button Content="About" Click="OnAboutClick" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Background="Transparent" />
                 </StackPanel>
             </Grid>
@@ -199,7 +199,12 @@
                 </TabItem>
                 <TabItem Header="Import">
                     <Border Classes="card" Margin="0,18,0,0" VerticalAlignment="Top">
-                        <TextBlock Text="Import operations will be defined in a later review." Classes="muted" />
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="Import into this installation" Classes="section" />
+                            <TextBlock Classes="muted" TextWrapping="Wrap"
+                                       Text="Bookmarks and settings from a backup file (.bravebackup) or a folder of exports are imported in Sync &amp; Merge: choose the backup (Backup…) or the folder (Folder…) on one side and this installation on the other, compare them, pick what to copy and press Apply. Nothing is written before Apply; Brave must be closed, and a safety backup is made first so the import can be undone. To replace a profile's data with a whole backup, use Restore." />
+                            <Button Content="Open Sync &amp; Merge" Command="{Binding ShowGlobalSyncMergeCommand}" HorizontalAlignment="Left" />
+                        </StackPanel>
                     </Border>
                 </TabItem>
                 <TabItem Header="Profiles">
@@ -213,7 +218,6 @@
                 <views:BackupView Grid.Row="1" DataContext="{Binding Backup}" />
             </Grid>
             <Panel IsVisible="{Binding IsGlobalExportPage}"><views:GlobalExportView DataContext="{Binding GlobalExport}" /></Panel>
-            <Panel IsVisible="{Binding IsGlobalSyncMergePage}"><views:SyncMergeView DataContext="{Binding SyncMerge}" /></Panel>
         </Grid>
         <Border Grid.Row="1" Grid.Column="1" Background="#20202F" BorderBrush="#49415E" BorderThickness="0,1,0,0"
                 Padding="14,7">

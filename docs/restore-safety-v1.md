@@ -5,7 +5,7 @@ It does not change those versions or define a Brave/Chromium format. The
 [Linux Bookmarks workflow](restore-bookmarks-execution.md) uses this contract.
 The Linux session also supports [an opaque directory image](restore-directory-exchange.md)
 for an existing extension Local store. The implementation checkpoints below record
-earlier engine and native adapter testing. The automatic [plain safety backup](#plain-artifacts-automatic-safety-backup) is described below; restart rollback applies to encrypted artifacts only.
+earlier engine and native adapter testing; wording such as "not yet connected" in them is that checkpoint's state, and the adapters are connected now ([restore-bookmarks-execution.md](restore-bookmarks-execution.md)). The automatic [plain safety backup](#plain-artifacts-automatic-safety-backup) is described below; restart rollback applies to encrypted artifacts only.
 
 Both artifacts use one of two framings (see [Plain artifacts](#plain-artifacts-automatic-safety-backup) below).
 Chosen explicitly, they use the existing authenticated BBKENC1 envelope with a nonempty safety
@@ -606,7 +606,7 @@ ranges, descriptor revision/self-relative flag and aligned in-bounds owner/group
 offsets. Seven new cross-platform framing tests pass on Linux; the Windows-labelled project
 now passes 13 nonnative cases with five native cases skipped. These checks do not validate
 the full SID/ACL structures or authorize applying them. Native Windows capture and ACL
-application remain unverified/unimplemented; no profile writer is enabled.
+application remain unverified on native Windows (see [architecture.md](architecture.md), open items).
 
 ## Windows SID/ACL structural bounds
 
@@ -868,8 +868,8 @@ artifact can never be read as plain or the reverse. `RestoreArtifactFraming` (Co
 accept either framing and reject anything else, including a marker with no payload.
 
 What plain means: anyone who can read the owner's files can read the copy, exactly as they can read the profile it was taken from. It contains no
-decrypted credentials, since it stores raw bytes. Passwords restore (planned Phase 5) must revisit this before it uses the automatic mode; a
-category whose raw bytes are more sensitive than the profile's own files should require the encrypted option.
+decrypted credentials, since it stores raw bytes. [Passwords restore](passwords-restore.md) therefore requires the encrypted option; a
+category whose raw bytes are more sensitive than the profile's own files should require it.
 
 Keep or delete: after a completed or rolled-back restore the user may delete the automatic safety backup, which ends the ability to roll that restore
 back. Failed or incompletely recovered restores never offer deletion. A custom location is always kept. A crash leaves the files in place; no

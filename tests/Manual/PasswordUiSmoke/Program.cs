@@ -269,7 +269,7 @@ return AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont()
                 Check(File.ReadAllBytes(Path.Combine(profileDirectory, "Bookmarks")).AsSpan().SequenceEqual(editedBytes), "nothing is written before Restore is pressed");
                 await Task.Delay(250);
                 using (var reviewBitmap = new RenderTargetBitmap(new PixelSize((int)window.Bounds.Width, (int)window.Bounds.Height), new Vector(96, 96)))
-                { reviewBitmap.Render(window); reviewBitmap.Save(Path.Combine(repo, "docs", "screenshots", "restore-execution-review.png"), PngBitmapEncoderOptions.Default); }
+                { reviewBitmap.Render(window); reviewBitmap.Save(Path.Combine(Path.GetTempPath(), "restore-execution-review.png"), PngBitmapEncoderOptions.Default); }
                 Click(window, "Restore");
                 for (var wait = 0; wait < 600 && execution.Phase != RestorePhase.Completed; wait++) await Task.Delay(50);
                 Check(execution.Phase == RestorePhase.Completed, "confirmed restore completes");
@@ -279,7 +279,7 @@ return AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont()
                 Check(window.GetVisualDescendants().OfType<ProgressBar>().Any(b => b.IsVisible && b.Value == 100), "progress bar reaches 100 percent");
                 restoreScroll.Offset = new Vector(0, restoreScroll.Extent.Height); await Task.Delay(250);
                 using (var doneBitmap = new RenderTargetBitmap(new PixelSize((int)window.Bounds.Width, (int)window.Bounds.Height), new Vector(96, 96)))
-                { doneBitmap.Render(window); doneBitmap.Save(Path.Combine(repo, "docs", "screenshots", "restore-execution-completed.png"), PngBitmapEncoderOptions.Default); }
+                { doneBitmap.Render(window); doneBitmap.Save(Path.Combine(Path.GetTempPath(), "restore-execution-completed.png"), PngBitmapEncoderOptions.Default); }
                 Click(window, "Roll back this restore…"); await Task.Delay(100); Click(window, "Roll back");
                 for (var wait = 0; wait < 600 && execution.Phase != RestorePhase.RolledBack; wait++) await Task.Delay(50);
                 Check(execution.Phase == RestorePhase.RolledBack && File.ReadAllBytes(Path.Combine(profileDirectory, "Bookmarks")).AsSpan().SequenceEqual(editedBytes), "rollback restores the exact pre-restore bookmarks");

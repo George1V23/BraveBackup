@@ -1,23 +1,18 @@
 # Documentation index
 
-Start with [HANDOFF.md](HANDOFF.md) for the current state, then [restructure-design.md](restructure-design.md)
-for the target structure and [architecture.md](architecture.md) for project boundaries. Many files below are
-dated checkpoint notes: they record what was true at that checkpoint, and later notes supersede them.
+Start with [architecture.md](architecture.md) for the layers and project boundaries, then the area you work on. The category notes were written as each
+component was built, so some carry a date: they say what was true then, and a later note on the same area supersedes them.
 
-## Architecture and plans
+## Architecture and features
 
-- [architecture.md](architecture.md): layers, project responsibilities, test projects and export/compatibility notes
-- [restructure-design.md](restructure-design.md): approved target structure, migration map and step order
-- [HANDOFF.md](HANDOFF.md): current milestone, next steps and open questions
-- [ui-decisions.md](ui-decisions.md), [ui-phase3.md](ui-phase3.md): approved shell and UI decisions
-- [backup-completion-plan.md](backup-completion-plan.md), [backup-interface-completion.md](backup-interface-completion.md): Backup checkpoints
-- [restore-completion-plan.md](restore-completion-plan.md): Restore phases and their status
-- [native-exports.md](native-exports.md): F2 exports from a live profile (Tab Manager Plus file, extensions list and unpacked ZIP)
-- [diff-merge-future.md](diff-merge-future.md): Sync & Merge scope
+- [architecture.md](architecture.md): layers, project responsibilities, tests, export protection, development notes and open items
+- [sync-merge.md](sync-merge.md), [sync-merge-alignment.md](sync-merge-alignment.md): Sync & Merge (compare and copy between installations, backups and export folders)
+- [native-exports.md](native-exports.md): exports from a live profile (Tab Manager Plus file, extensions list and unpacked ZIP)
+- [backup-category-availability.md](backup-category-availability.md): which categories a profile offers in the Backup tab
 
 ## Archive format
 
-- [archive-format-proposal.md](archive-format-proposal.md): `.bravebackup` contract
+- [archive-format.md](archive-format.md): the `.bravebackup` contract (container, manifest, encryption envelope, limits)
 - [archive-format-v1.md](archive-format-v1.md), [v6](archive-format-v6.md), [v7](archive-format-v7.md), [v8](archive-format-v8.md), [profiles may omit categories](archive-profile-categories.md);
   v2–v5 are described in the category notes ([settings](settings-backup.md), [extensions](extensions-backup.md),
   [sessions](sessions-backup.md), [TabManagerPlus](tabmanagerplus-backup.md))
@@ -26,17 +21,16 @@ dated checkpoint notes: they record what was true at that checkpoint, and later 
 ## Discovery and Backup
 
 - [brave-installation-detection.md](brave-installation-detection.md), [brave-profile-appearance.md](brave-profile-appearance.md)
-- [backup-category-availability.md](backup-category-availability.md): which categories a profile offers
 - Bookmarks: [brave-bookmarks-html.md](brave-bookmarks-html.md), [export-destination-fix.md](export-destination-fix.md)
-- Settings: [proposal](settings-backup-proposal.md), [research](settings-preferences-research.md), [backup](settings-backup.md), [restore research](settings-restore-research.md), [restore (engine, ours)](restore-settings-engine.md), [restore (Linux, main)](restore-settings.md)
-- Extensions: [proposal](extensions-backup-proposal.md), [research](extensions-research.md), [backup](extensions-backup.md), [restore research](extensions-restore-research.md), [Web Store install](restore-extensions-store-install.md), [Local stores](restore-extensions.md)
-- Sessions: [proposal](sessions-backup-proposal.md), [research](sessions-research.md), [backup](sessions-backup.md), [restore as export](restore-sessions-export.md), [native restore](restore-sessions.md)
-- TabManagerPlus: [proposal](tabmanagerplus-backup-proposal.md), [research](tabmanagerplus-research.md),
-  [storage reader](tabmanagerplus-storage-reader.md), [capture](tabmanagerplus-capture.md), [backup](tabmanagerplus-backup.md), [restore](restore-tabmanagerplus.md)
+- Settings: [research](settings-preferences-research.md), [backup](settings-backup.md), [restore research](settings-restore-research.md), [restore (engine)](restore-settings-engine.md), [restore (Linux)](restore-settings.md)
+- Extensions: [research](extensions-research.md), [backup](extensions-backup.md), [restore research](extensions-restore-research.md), [Web Store install](restore-extensions-store-install.md), [Local stores](restore-extensions.md)
+- Sessions: [research](sessions-research.md), [backup](sessions-backup.md), [restore as export](restore-sessions-export.md), [native restore](restore-sessions.md)
+- TabManagerPlus: [research](tabmanagerplus-research.md), [storage reader](tabmanagerplus-storage-reader.md), [capture](tabmanagerplus-capture.md),
+  [backup](tabmanagerplus-backup.md), [restore](tabmanagerplus-restore.md), [restore as export](restore-tabmanagerplus.md)
 
 ## Passwords
 
-- Scope and research: [proposal](passwords-backup-proposal.md), [research](passwords-research.md), [restore](restore-passwords.md)
+- Research and restore: [research](passwords-research.md), [restore](passwords-restore.md), [restore as export](restore-passwords.md)
 - Reading: [snapshot](passwords-snapshot.md), [decoding](passwords-decoding.md), [Linux key](passwords-linux-key.md),
   [Windows key](passwords-windows-key.md), [capture](passwords-capture.md)
 - Affiliation grouping: [cache](passwords-affiliation-cache.md), [snapshot](passwords-affiliation-snapshot.md),
@@ -49,11 +43,11 @@ dated checkpoint notes: they record what was true at that checkpoint, and later 
 
 ## Restore
 
-- [restore-ui-review.md](restore-ui-review.md): the fifteen reviewed controls
-- [restore-phase1-preview.md](restore-phase1-preview.md), [restore-phase2-planning.md](restore-phase2-planning.md)
-- [restore-safety-v1.md](restore-safety-v1.md): safety snapshot, journal and transaction engine
-- [restore-bookmarks.md](restore-bookmarks.md), [restore-execution-controls-draft.md](restore-execution-controls-draft.md)
+- [restore-phase1-preview.md](restore-phase1-preview.md), [restore-phase2-planning.md](restore-phase2-planning.md): inspecting a backup, choosing sources and destinations
+- [restore-safety-v1.md](restore-safety-v1.md): safety snapshot, journal and transaction engine; [directory exchange](restore-directory-exchange.md)
+- [restore-bookmarks.md](restore-bookmarks.md), [backend](restore-bookmarks-backend.md), [execution](restore-bookmarks-execution.md), [review](restore-bookmarks-review.md)
 
 ## Other folders
 
-- `fixtures/`: documentation fixtures; `licenses/`: third-party licences; `screenshots/`: review screenshots
+- `fixtures/`: documentation fixtures; `licenses/`: third-party licences; `screenshots/`: screenshots of the windows (the four Sync & Merge ones are rewritten by
+  `tests/Manual/SyncMergeSmoke`)

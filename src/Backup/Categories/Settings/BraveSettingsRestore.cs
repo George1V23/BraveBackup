@@ -54,10 +54,10 @@ public static class BraveSettingsRestore
     /// The Linux restore entry point: refuses an empty source, a value of the wrong type, a conflicting parent, or a key already living in the destination's <c>Secure Preferences</c>
     /// (it would be reverted or flagged by Chromium), then applies the values with this class's rules for absent keys.
     /// </summary>
-    internal static byte[] ApplyReviewed(ReadOnlyMemory<byte> destination, ReadOnlyMemory<byte>? secure, ReadOnlyMemory<byte> payload, CancellationToken token)
+    internal static byte[] ApplyReviewed(ReadOnlyMemory<byte> destination, ReadOnlyMemory<byte>? secure, ReadOnlyMemory<byte> payload, CancellationToken token, bool partial = false)
     {
         var settings = BraveSettingsBackup.ParsePayload(payload, token);
-        if (settings.Values.Count == 0)
+        if (settings.Values.Count == 0 && !(partial && settings.AbsentKeys.Length > 0)) // a copy between profiles may remove the last stored value
             throw new BackupOperationException("restore-settings-empty", "The selected profile has no stored Settings values to restore.");
         using var current = BraveSettingsBackup.ParsePreferences(destination, token);
         using var protectedPrefs = secure is { } secureBytes ? BraveSettingsBackup.ParsePreferences(secureBytes, token) : null;
@@ -166,5 +166,30 @@ public static class BraveSettingsRestore
             return new RestoreFileImage(true, updated, metadata);
         }
         finally { CryptographicOperations.ZeroMemory(metadata); CryptographicOperations.ZeroMemory(current); }
+    }
+
+    /// <summary>
+    /// Like <see cref="BuildImage"/>, but with the checks of the reviewed restore (<see cref="ApplyReviewed"/>): a key that lives in the destination's
+    /// <c>Secure Preferences</c> or a conflicting parent value is refused instead of written. Used for settings copied between two profiles, where the
+    /// payload may leave no stored value at all when the copy removes the last one.
+    /// </summary>
+    public static RestoreFileImage BuildReviewedImage(ReadOnlySpan<byte> payload, string profileDirectory, DateTime? nowUtc = null)
+    {
+        var directory = Path.GetFullPath(profileDirectory);
+        var path = Path.Combine(directory, FileName);
+        if (SnapshotFileAccess.Kind(path) != SnapshotNodeKind.RegularFile)
+            throw new InvalidDataException("The destination profile has no Preferences file; open it in Brave once first.");
+        var now = (nowUtc ?? DateTime.UtcNow).Ticks;
+        using var handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        if (RandomAccess.GetLength(handle) > ArchiveLimits.MaxPreferencesBytes) throw new InvalidDataException("Preferences exceeds the 32 MiB settings limit.");
+        var current = new byte[(int)RandomAccess.GetLength(handle)];
+        RandomAccess.Read(handle, current, 0);
+        var securePath = Path.Combine(directory, SecureFileName);
+        byte[]? secure = SnapshotFileAccess.Kind(securePath) == SnapshotNodeKind.RegularFile && new FileInfo(securePath).Length <= ArchiveLimits.MaxPreferencesBytes ? File.ReadAllBytes(securePath) : null;
+        var metadata = RecoveryPlatform.CaptureMetadata(handle, now);
+        ReadOnlyMemory<byte>? protectedPreferences = null;
+        if (secure is not null) protectedPreferences = secure; // assigning a null array would make an empty, present file
+        try { return new RestoreFileImage(true, ApplyReviewed(current, protectedPreferences, payload.ToArray(), CancellationToken.None, partial: true), metadata); }
+        finally { CryptographicOperations.ZeroMemory(metadata); CryptographicOperations.ZeroMemory(current); if (secure is not null) CryptographicOperations.ZeroMemory(secure); }
     }
 }

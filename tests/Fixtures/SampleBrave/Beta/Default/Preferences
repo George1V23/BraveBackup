@@ -4,13 +4,13 @@
     "visibility_state": 1
   },
   "browser": {
-    "show_home_button": true,
+    "show_home_button": false,
     "unrelated_example": "exclude-from-settings-payload"
   },
   "homepage_is_newtabpage": false,
-  "homepage": "https://home.example.test/",
+  "homepage": "https://beta-home.example.test/",
   "session": {
-    "restore_on_startup": 4,
+    "restore_on_startup": 1,
     "startup_urls": [
       "https://first.example.test/",
       "https://second.example.test/"

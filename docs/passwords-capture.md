@@ -4,7 +4,8 @@
 [provider-aware decoding](passwords-decoding.md) and existing
 [Windows](passwords-windows-key.md)/[Linux Secret Service](passwords-linux-key.md) key
 adapters. It returns an owned in-memory result only; it does not write any backup or CSV.
-No UI, CLI, startup, discovery or navigation caller has been added yet.
+No UI or CLI caller existed at this checkpoint; the later callers are described in
+[protected backup](passwords-protected-backup.md) and [CSV operation](passwords-csv-operation.md).
 
 ## API and operation order
 
@@ -59,5 +60,6 @@ establish the actual supported backend rather than treating OS detection as suff
 The approved raw-file-preservation-or-cancel flow is not implemented by this result type:
 a portable-capture error must not be relabeled as an empty or successful capture.
 Protected payload serialization, CSV export with fresh destination-specific confirmation,
-archive integration, reports and UI wiring are the next work. Passwords remains disabled
-in backup UI; existing archive versions and working categories are unchanged.
+archive integration, reports and the UI are described in [payload](passwords-payload.md),
+[protected backup](passwords-protected-backup.md), [CSV operation](passwords-csv-operation.md) and
+[UI protection](passwords-ui-protection.md).

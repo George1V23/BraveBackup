@@ -24,7 +24,6 @@ public partial class MainWindow : Window
         DataContext = shell;
         shell.ProfileExports.PickDestination = PickExportDestinationAsync;
         shell.GlobalExport.PickFolder = PickExportFolderAsync;
-        shell.SyncMerge.PickBackupFile = PickRestoreSourceAsync;
         shell.OpenSyncMergeWindow = OpenSyncMergeWindow;
         shell.Backup.ConfirmBackupOverwrite = ConfirmBackupOverwriteAsync;
         shell.Backup.ConfirmUnencryptedExtensionData = ConfirmUnencryptedExtensionDataAsync;
@@ -36,7 +35,7 @@ public partial class MainWindow : Window
         ((ShellViewModel)DataContext).RestorePreview.Safety.PickFolder = PickRestoreSafetyFolderAsync;
         ((ShellViewModel)DataContext).RestorePreview.RestartRollback.PickRecord = PickRestartRecordAsync;
         ((ShellViewModel)DataContext).RestorePreview.Execution.PickReportFile = PickRestoreReportAsync;
-        Closing += (_, e) => { if (!((ShellViewModel)DataContext!).RestorePreview.Execution.TryClose() || ((ShellViewModel)DataContext!).SyncMerge.IsCloseBlocked) e.Cancel = true; };
+        Closing += (_, e) => { if (!((ShellViewModel)DataContext!).RestorePreview.Execution.TryClose()) e.Cancel = true; };
         var csv = ((ShellViewModel)DataContext).PasswordCsvExport;
         csv.PickDestination = PickPasswordCsvPathAsync;
         csv.ConfirmPlaintextSave = ConfirmPasswordCsvSaveAsync;

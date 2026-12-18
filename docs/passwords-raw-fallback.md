@@ -69,8 +69,9 @@ changed sets/hashes, unsafe objects and individual/aggregate limits. Nine orches
 tests cover accepted/declined raw choices, portable empty success, unlock failure,
 missing/running/cancelled gates, source-change retry, raw-read failure, ownership and
 safe result classification. All profiles/files/keys are synthetic; no desktop credentials
-were accessed. Existing archive versions and Passwords UI remain unchanged.
+were accessed. This checkpoint left the archive versions and the Passwords UI unchanged.
 
-Next work includes archive entries/protection/consent for both payload kinds, truthful
-reports, browser CSV projection and UI integration. Acceptance of raw capture alone is
+Archive entries, protection and consent for both payload kinds, reports, CSV projection and the UI
+are described in [protected backup](passwords-protected-backup.md) and
+[CSV inside backups](passwords-csv-archive-ui.md). Acceptance of raw capture alone is
 not authorization to save unencrypted raw files or bypass the protected default.

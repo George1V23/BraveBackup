@@ -57,7 +57,6 @@ async Task RunAsync()
         Console.WriteLine("LEFT : " + string.Join(", ", Rows(model.LeftRoots).Select(r => r.IsSpacer ? "·x" + r.GhostRows : r.Name)));
         Console.WriteLine("RIGHT: " + string.Join(", ", Rows(model.RightRoots).Select(r => r.IsSpacer ? "·x" + r.GhostRows : r.Name)));
     }
-    TreeView TreeOf(string name) => window.GetVisualDescendants().OfType<TreeView>().First(t => t.Name == name);
     CompareTreeItem Find(IEnumerable<CompareTreeItem> roots, string name) => Rows(roots).First(r => r.Name == name);
     CompareTreeItem Part(CompareTreeItem profile, string name) => profile.Children.First(c => c.Name == name);
     bool Facing(CompareTreeItem l, CompareTreeItem r) => model.RowPairs.Any(p => p.Left == l && p.Right == r);
@@ -143,7 +142,7 @@ async Task RunAsync()
     // Two profiles of different installations as the compared pair (profile level).
     (sDefault, bDefault) = (Find(model.LeftRoots, "Default"), Find(model.RightRoots, "Default"));
 
-    // Backups and export folders as roots (read-only).
+    // Backups and export folders as roots (the sample is a temporary copy, so writing into them is safe).
     Check(model.RootChoices.Any(c => c.Label.Contains("Backup: Stable.bravebackup")) && model.RootChoices.Any(c => c.Label.Contains("Backup: Beta-protected")) && model.RootChoices.Any(c => c.Label.Contains("Exports: Stable-Default")), "the sample backups and export folders are offered");
     await Load("Backup: Stable.bravebackup", "Brave Beta  (all");
     Dump();
@@ -166,12 +165,15 @@ async Task RunAsync()
     await Pair(exportLeft, exportRight);
     model.LeftSelected = Part(Find(model.LeftRoots, "Stable-Default"), "Bookmarks"); model.RightSelected = Part(Find(model.RightRoots, "Beta-Default"), "Bookmarks"); await Task.Delay(100);
     Check(model.CompareBookmarksCommand.CanExecute(null), "two exports can be paired by hand and their bookmarks compared");
-    var readOnly = new BookmarksCompareViewModel(model.LeftSelected.Node!, model.RightSelected.Node!, "a", "b");
-    readOnly.ExpandAllCommand.Execute(null); await Task.Delay(200);
-    readOnly.LeftSelected = Rows(readOnly.LeftRoots).First(r => !r.IsSpacer && r.Name == "Example"); readOnly.RightSelected = Rows(readOnly.RightRoots).First(r => !r.IsSpacer && r.Name == "Research & notes"); await Task.Delay(100);
-    readOnly.CopyToRightCommand.Execute(null); await Task.Delay(200);
-    Check(readOnly.PendingCount == 1 && !readOnly.ApplyCommand.CanExecute(null) && readOnly.HasHint, "a pending copy into an export cannot be applied (read-only)");
-    readOnly.Dispose();
+    var exportFolder = ((ExportTarget)model.RightSelected.Node!.WriteBack!).Folder;
+    var intoExport = new BookmarksCompareViewModel(model.LeftSelected.Node!, model.RightSelected.Node!, "a", "b");
+    intoExport.ExpandAllCommand.Execute(null); await Task.Delay(200);
+    intoExport.LeftSelected = Rows(intoExport.LeftRoots).First(r => !r.IsSpacer && r.Name == "Example"); intoExport.RightSelected = Rows(intoExport.RightRoots).First(r => !r.IsSpacer && r.Name == "Research & notes"); await Task.Delay(100);
+    intoExport.CopyToRightCommand.Execute(null); await Task.Delay(200);
+    Check(intoExport.PendingCount == 1 && intoExport.ApplyCommand.CanExecute(null) && !intoExport.HasHint && intoExport.ApplyNote.Contains("export file"), "a pending copy into an export can be applied (a new file is written)");
+    await intoExport.ApplyCommand.ExecuteAsync(null);
+    Check(intoExport.IsWrittenBack && File.Exists(Path.Combine(exportFolder, "Bookmarks.json.previous")) && intoExport.Message.Contains("Written into"), "Apply wrote a new Bookmarks.json and kept the old one as .previous");
+    intoExport.Dispose();
     await Load("Brave Stable  (all", "Brave Beta  (all");
 
     // Bookmarks leaf window: compare, abort leaves the target untouched, apply writes through the restore engine, rollback restores it exactly.
@@ -179,7 +181,9 @@ async Task RunAsync()
     model.LeftSelected = aMarks; model.RightSelected = cMarks; await Task.Delay(100);
     Check(model.CompareBookmarksCommand.CanExecute(null), "Compare bookmarks is available for two Bookmarks components");
     model.LeftSelected = Part(sDefault, "Settings"); await Task.Delay(100);
-    Check(!model.CompareBookmarksCommand.CanExecute(null), "Compare bookmarks is not available for other components");
+    Check(!model.CompareBookmarksCommand.CanExecute(null) && !model.CompareComponentCommand.CanExecute(null), "no detail window is offered for two different components");
+    model.RightSelected = Part(bDefault, "Settings"); await Task.Delay(100);
+    Check(model.CompareComponentCommand.CanExecute(null) && !model.CompareBookmarksCommand.CanExecute(null), "Compare component is offered for two Settings components, Compare bookmarks is not");
     string HashOf(string path) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)));
     var safety = Path.Combine(Path.GetTempPath(), "sync-merge-smoke-safety-" + Guid.NewGuid().ToString("N"));
     var live = cMarks.Node!.LivePath!;
@@ -348,6 +352,32 @@ async Task RunAsync()
     Check(stale.Message.Contains("changed since") && HashOf(live) == changedHash && !stale.IsOperationOpen, "a target changed after the comparison is refused and not written");
     File.WriteAllBytes(live, original);
     stale.Dispose();
+    // Settings window: item by item; a copy is pending until Apply; Apply changes only the chosen setting through the restore engine; rollback restores the file exactly.
+    {
+        var (sSet, bSet) = (Part(sDefault, "Settings"), Part(bDefault, "Settings"));
+        var prefs = bSet.Node!.LivePath!; var prefsBefore = HashOf(prefs);
+        var setVm = new LeafCompareViewModel(sSet.Node!, bSet.Node!, "Stable › Default › Settings", "Beta › Default › Settings", safety) { ObserveBrowserState = () => BraveBackup.Platform.Processes.ProcessPresence.Stopped };
+        var setWindow = new LeafCompareWindow(setVm) { Width = 1000, Height = 460 };
+        setWindow.Show(); await Task.Delay(600);
+        Check(setVm.LeftRoots.Count == 7 && setVm.RightRoots.Count == 7, "the Settings window lists the seven settings side by side");
+        Check(Rows(setVm.LeftRoots).Count(r => r.Status == CompareStatus.Differs) == 3 && setVm.CanCopyAny, "the settings that differ are flagged and can be copied");
+        Save(setWindow, Path.Combine(repo, "docs", "screenshots", "settings-compare-window.png"));
+        setVm.LeftSelected = Mark(setVm.LeftRoots, "homepage"); await Task.Delay(100);
+        Check(setVm.CopyToRightCommand.CanExecute(null), "a setting on the left can be copied to the right");
+        setVm.CopyToRightCommand.Execute(null); await Task.Delay(200);
+        Check(Mark(setVm.RightRoots, "homepage").Summary.Contains("pending") && setVm.PendingText.StartsWith("1 setting") && HashOf(prefs) == prefsBefore, "the copy is pending and nothing is written yet");
+        await setVm.ApplyCommand.ExecuteAsync(null);
+        for (var i = 0; i < 100 && !setVm.IsFinished; i++) await Task.Delay(200);
+        var written = File.ReadAllText(prefs);
+        Console.WriteLine("SETTINGS APPLY: " + setVm.Title + " | " + setVm.Message + " | " + setVm.Phase);
+        var compact = written.Replace(" ", "").Replace("\r", "").Replace("\n", "");
+        Check(setVm.IsFinished && compact.Contains("\"homepage\":\"https://home.example.test/\"") && !compact.Contains("beta-home") && compact.Contains("unknown_example") && compact.Contains("\"restore_on_startup\":1"), "Apply changed only the chosen setting and left every other preference alone");
+        setVm.OfferRollbackCommand.Execute(null); await Task.Delay(200);
+        await setVm.RollBackCommand.ExecuteAsync(null);
+        for (var i = 0; i < 100 && setVm.Phase != BraveBackup.Application.Restore.RestorePhase.RolledBack; i++) await Task.Delay(200);
+        Check(HashOf(prefs) == prefsBefore, "Rollback restores Preferences byte-identical");
+        setVm.Dispose(); setWindow.Close();
+    }
     try { Directory.Delete(safety, true); } catch (IOException) { }
 
     if (pause)

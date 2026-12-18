@@ -1,6 +1,6 @@
 # Password decoding checkpoint
 
-Implemented under the accepted [Passwords scope](passwords-backup-proposal.md), after
+Implemented after
 [encrypted database capture](passwords-snapshot.md). Format evidence and independently
 generated OpenSSL vectors are recorded in [password research](passwords-research.md).
 

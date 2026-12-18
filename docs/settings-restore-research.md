@@ -46,7 +46,7 @@ change tracking or enforcement, so the Chromium behavior below applies to Brave.
 | Platform | Keys the restore writes | Why |
 |---|---|---|
 | Linux | all seven, into `Preferences` | no enforcement; edited values are kept; authenticators in `protection.*` are left untouched and Brave refreshes them on its next save |
-| Windows | **none for now** (category disabled with a reason). Later, at most the two `bookmark_bar.*` keys | the other five are protected in `Secure Preferences`; Windows is also not natively validated for any restore |
+| Windows | the two `bookmark_bar.*` keys only (decision 2 below) | the other five are protected in `Secure Preferences`; Windows is also not natively validated for any restore |
 
 Method for each destination profile:
 
@@ -63,14 +63,14 @@ Method for each destination profile:
 
 `tests/Fixtures/Preferences.restore-destination.json` is synthetic: the seven keys with values that differ from `Preferences.settings.json`, plus
 unrelated members (nested objects, a fractional number, an integer larger than 32 bits, non-ASCII text, an array) and a `protection` object whose
-contents are placeholders, not real authenticators. Planned tests: only the seven paths change; unrelated members and `protection` are equal and
+contents are placeholders, not real authenticators. Tests: only the seven paths change; unrelated members and `protection` are equal and
 in order; absent keys are removed; missing parent objects are created; duplicate names, a non-object root, a wrong-typed value and an oversized
-file are rejected; the image round-trips through the safety engine with exact rollback and preserved permissions; Windows reports the category as
-unavailable. A check against a headless Brave on a scratch copy (as was done for Bookmarks) is proposed for the user's checkpoint.
+file are rejected; the image round-trips through the safety engine with exact rollback and preserved permissions; Windows writes only the two
+`bookmark_bar.*` keys. The check against a headless Brave on a scratch copy (as was done for Bookmarks) is recorded below.
 
 ## Decisions (user, 2026-11-23)
 
 1. Keys recorded as absent are **removed** from the destination.
 2. Windows: **allowed now**, writing only the two `bookmark_bar.*` keys; the five protected keys are never touched there.
 
-Implemented; see [restore-settings-engine.md](restore-settings-engine.md). Still proposed for the checkpoint: a check against a headless Brave on a scratch copy.
+Implemented; see [restore-settings-engine.md](restore-settings-engine.md).

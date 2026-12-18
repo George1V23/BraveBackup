@@ -32,7 +32,7 @@ public static class NodeComparer
         return new PairedNode(left, right, StatusOf(left, right, children), children, manual);
     }
 
-    private static bool IsLeaf(CompareNode node) => node.Kind is CompareNodeKind.Component or CompareNodeKind.Bookmark;
+    private static bool IsLeaf(CompareNode node) => node.Kind is CompareNodeKind.Component or CompareNodeKind.Bookmark or CompareNodeKind.Item;
 
     private static bool IsFolder(CompareNode node) => !IsLeaf(node);
 
@@ -49,12 +49,12 @@ public static class NodeComparer
             rows.Add((Pair(l, r, overrides, manual.Right is not null), l.Name, IsFolder(l)));
         }
         foreach (var r in right.Where(x => !usedRight.Contains(x))) rows.Add((Pair(null, r, overrides), r.Name, IsFolder(r)));
-        return rows.OrderBy(x => x.Folder ? 0 : 1).ThenBy(x => x.SortName, StringComparer.OrdinalIgnoreCase).Select(x => x.Pair).ToList();
+        return rows.OrderBy(x => x.Folder ? 0 : 1).ThenBy(x => x.SortName, NaturalOrder.Instance).Select(x => x.Pair).ToList();
     }
 
     /// <summary>Orders nodes the way paired rows are ordered: folders first, then files, each by name.</summary>
     public static IReadOnlyList<CompareNode> Order(IEnumerable<CompareNode> nodes) =>
-        nodes.OrderBy(n => IsFolder(n) ? 0 : 1).ThenBy(n => n.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        nodes.OrderBy(n => IsFolder(n) ? 0 : 1).ThenBy(n => n.Name, NaturalOrder.Instance).ToList();
 
     private static CompareStatus StatusOf(CompareNode? left, CompareNode? right, IReadOnlyList<PairedNode> children)
     {
@@ -65,5 +65,38 @@ public static class NodeComparer
                 : left.Digest == right.Digest ? CompareStatus.Same : CompareStatus.Differs;
         if (children.Any(c => c.Status is CompareStatus.Differs or CompareStatus.OnlyLeft or CompareStatus.OnlyRight)) return CompareStatus.Differs;
         return children.Any(c => c.Status == CompareStatus.Unknown) ? CompareStatus.Unknown : CompareStatus.Same;
+    }
+}
+
+/// <summary>Orders names the way file managers do: case-insensitive, and digit runs by their number ("Window 2" before "Window 10").</summary>
+internal sealed class NaturalOrder : IComparer<string>
+{
+    public static readonly NaturalOrder Instance = new();
+
+    public int Compare(string? x, string? y)
+    {
+        x ??= ""; y ??= "";
+        int i = 0, j = 0;
+        while (i < x.Length && j < y.Length)
+        {
+            if (char.IsAsciiDigit(x[i]) && char.IsAsciiDigit(y[j]))
+            {
+                int si = i, sj = j;
+                while (i < x.Length && char.IsAsciiDigit(x[i])) i++;
+                while (j < y.Length && char.IsAsciiDigit(y[j])) j++;
+                var a = x.AsSpan(si, i - si).TrimStart('0'); var b = y.AsSpan(sj, j - sj).TrimStart('0');
+                var byLength = a.Length.CompareTo(b.Length);                                   // more digits = bigger number
+                if (byLength != 0) return byLength;
+                var byDigits = a.SequenceCompareTo(b);
+                if (byDigits != 0) return byDigits;
+            }
+            else
+            {
+                var c = char.ToUpperInvariant(x[i]).CompareTo(char.ToUpperInvariant(y[j]));
+                if (c != 0) return c;
+                i++; j++;
+            }
+        }
+        return (x.Length - i).CompareTo(y.Length - j);
     }
 }

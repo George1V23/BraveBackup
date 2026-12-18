@@ -7,8 +7,10 @@ namespace BraveBackup.Backup.Compare;
 
 /// <summary>
 /// A folder of exports made by this app as a compare source: one profile holding the components it finds. Only <c>Bookmarks.json</c> (the app's portable
-/// bookmarks export, <see cref="BackupModel"/>) is read so far; it is converted in memory to the Chromium bookmarks layout and staged, so the bookmarks
-/// window can compare it with an installed profile or a backup. <c>Bookmarks.html</c> and the other export types are not read yet. Read-only.
+/// bookmarks export, <see cref="BackupModel"/>) is read, because the other export files (the HTML page, the extension list, the Tab Manager Plus import
+/// file, the password CSV) do not hold what a comparison needs; it is converted in memory to the Chromium bookmarks layout and staged, so the bookmarks
+/// window can compare it with an installed profile or a backup. Reading never changes the folder; a write-back is a separate, explicit step
+/// (see <see cref="ExportWriteBack"/>).
 /// </summary>
 public sealed class ExportFolderSource : ICompareSource
 {
@@ -30,7 +32,7 @@ public sealed class ExportFolderSource : ICompareSource
     public string Title { get; }
 
     /// <inheritdoc />
-    public bool CanWrite => false;
+    public bool CanWrite => true;
 
     /// <inheritdoc />
     public CompareNode Root { get; }
@@ -48,7 +50,8 @@ public sealed class ExportFolderSource : ICompareSource
             {
                 var model = JsonSerializer.Deserialize<BackupModel>(File.ReadAllBytes(file), JsonOptions) ?? throw new InvalidDataException();
                 var staged = workspace.StageBytes(ToChromiumJson(model), "Bookmarks");
-                components.Add(new CompareNode(CompareNodeKind.Component, "bookmarks", "Bookmarks", FormatSize(staged.Length), staged.Sha256, "bookmarks", []) { Staged = staged });
+                components.Add(new CompareNode(CompareNodeKind.Component, "bookmarks", "Bookmarks", FormatSize(staged.Length), staged.Sha256, "bookmarks", [])
+                    { Staged = staged, WriteBack = new ExportTarget(Path.GetFullPath(folder), ExportWriteBack.HashOf(folder)!) });
             }
             catch (Exception error) when (error is JsonException or InvalidDataException or IOException or UnauthorizedAccessException)
             {

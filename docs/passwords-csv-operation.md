@@ -69,8 +69,7 @@ choice, pre-cancellation, decline, source changes, header-only emptiness, missin
 unsupported named notes, cancellation in the warning, and protected destination rejection.
 They use only disposable synthetic profile/output folders and injected test keys.
 
-Next work: actual UI controls/authentication explanations, supported-version/product
-compatibility validation, broader URL/Android support, native Windows/keyring checks,
-and separately confirmed CSV entries inside encrypted/unencrypted archives. The current
-UI remains disabled for password CSV until that flow is wired and reviewed. Restore is
-not introduced.
+The UI controls and the CSV entries inside archives are described in
+[Export section](passwords-csv-section.md), [view model](passwords-csv-ui-behavior.md) and
+[inside backups](passwords-csv-archive-ui.md). Broader URL/Android/version compatibility and
+native Windows/keyring checks remain open.

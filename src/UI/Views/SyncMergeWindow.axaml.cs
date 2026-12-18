@@ -25,6 +25,8 @@ public partial class SyncMergeWindow : Window
         DataContext = model;
         model.OpenBookmarks = (left, right, leftTitle, rightTitle) =>
             _ = new BookmarksCompareWindow(new BookmarksCompareViewModel(left, right, leftTitle, rightTitle)).ShowDialog(this); // modal: the Sync & Merge window waits until it is closed
+        model.OpenComponent = (left, right, leftTitle, rightTitle) =>
+            _ = new LeafCompareWindow(new LeafCompareViewModel(left, right, leftTitle, rightTitle)).ShowDialog(this);
         Closed += (_, _) => model.Dispose();
     }
 

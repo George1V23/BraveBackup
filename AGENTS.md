@@ -24,7 +24,7 @@ Targets:
 - Windows 10/11
 - Linux
 
-Layers (dependencies point downward, see `docs/restructure-design.md`):
+Layers (dependencies point downward, see `docs/architecture.md`):
 
 - UI and CLI use the Application project; Application uses Backup; Backup uses Platform, TabManagerPlus and Core; Platform uses Core.
 - The Application project coordinates use cases (backup, export, restore, later import and merge) for both front ends.
@@ -76,14 +76,17 @@ Run from the repository root. These are known to work; use them instead of redis
   only exists in Debug builds, so never run them with `-c Release`):
   `dotnet run --project tests/Manual/SyncMergeSmoke` (about 1 minute; prints PASS/FAIL per check and ends with
   `SCREENSHOT`; any FAIL is an exception with a stack trace; it rewrites the tracked PNGs in `docs/screenshots/`,
-  so check `git status` afterwards), `dotnet run --project tests/Manual/PasswordUiSmoke`.
+  so check `git status` afterwards), `dotnet run --project tests/Manual/PasswordUiSmoke` (it rewrites five more PNGs
+  there; put back the ones you did not mean to change with `git checkout -- <file>`).
   `--pause` leaves the window open for the user: start it detached with `(dotnet run --project tests/Manual/SyncMergeSmoke -- --pause > /tmp/pause.log 2>&1 &)`
   and stop it with `pkill -f "[S]yncMergeSmoke"` when the user is done.
 - Stand-alone Sync & Merge window on the sample data: `dotnet run --project src/SyncMerge -- --sample`.
   `BRAVEBACKUP_SAMPLE_DATA=0` hides the sample data in a Debug build.
-- Sync & Merge tests (`tests/Backup.Tests`, `tests/UI.Tests`) are deferred by the user until the end of that feature's
-  review; the smoke runner is the check meanwhile. Two `ShellViewModelTests` (`OpeningAGlobalPageMovesTheSidebarHighlightOffTheInstallationAndBack`,
-  `GlobalActions_ReplaceTheTabsUntilAnInstallationIsChosenAgain`) fail because Sync & Merge is now a window, not a page; they are re-pointed in plan Task 9. Alignment behaviour: `docs/sync-merge-alignment.md`.
+- Sync & Merge: behaviour in `docs/sync-merge.md`, alignment rules in `docs/sync-merge-alignment.md` (they follow
+  Beyond Compare, WinMerge, Meld and KDiff3). Its tests are in `tests/Backup.Tests/Compare`, `tests/UI.Tests/Compare` and
+  `tests/Linux.Tests/SettingsCopySessionTests.cs`; the smoke runner checks the real window.
+- The runners in `tests/Manual` are not part of `BraveBackup.slnx`: a solution build does not compile them, so build one
+  explicitly (`dotnet build tests/Manual/SyncMergeSmoke`) after changing code it uses.
 
 Pitfalls seen before:
 

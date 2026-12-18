@@ -1,6 +1,6 @@
 # Persisted Sessions backup and archive v4
 
-The user kept all six [Sessions scope choices](sessions-backup-proposal.md). The Backup
+The user kept all six Sessions scope choices. The Backup
 form now supports Sessions alone or with existing supported categories, with optional
 additional native files. [Restore on Linux](restore-sessions.md) can apply the
 verified native snapshot to a compatible existing profile. Existing archive-v1/v2/v3

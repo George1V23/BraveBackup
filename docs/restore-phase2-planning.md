@@ -71,5 +71,5 @@ mapping, disabled unsupported categories and controlled Recheck feedback. Synthe
 bytes were unchanged. See [mapping screenshot](screenshots/restore-phase2-mapping.png).
 No new package or archive version was added. Windows desktop validation remains untested.
 
-Next is phase 3: the encrypted safety snapshot, modification journal and tested
-pause/resume/rollback engine, initially against synthetic directories only.
+Phase 3 is the encrypted safety snapshot, modification journal and tested
+pause/resume/rollback engine ([restore-safety-v1.md](restore-safety-v1.md)), built first against synthetic directories only.

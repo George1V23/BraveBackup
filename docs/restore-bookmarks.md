@@ -2,7 +2,7 @@
 
 `BraveProfileRestoreSession` restores the **Bookmarks** category of selected archive profiles into
 explicitly mapped destination profiles through the Phase 3 safety engine. The Restore page drives it on Linux; see
-[execution controls](restore-execution-controls-draft.md).
+[Restore Bookmarks on Linux](restore-bookmarks-execution.md).
 
 ## Research note: what is written
 
@@ -31,7 +31,7 @@ embedded `checksum` field (Chromium recomputes it; this was not exercised agains
 Metadata: an existing destination keeps its permissions with the modified time set to the restore time.
 An absent destination (Linux only) borrows permissions from the same profile's `Preferences`; if that is
 missing the profile has never been used and the error asks the user to open it in Brave once. Windows
-absent destinations are not supported yet, and Windows is not natively validated at all.
+absent destinations are not supported, and Windows is not natively validated at all.
 
 ## Tests
 
@@ -60,6 +60,6 @@ unchanged after Brave loaded it. The live profile was never opened for writing; 
 Not covered: Windows, a profile with Brave Sync enabled, a destination Brave version different from the source, and
 Brave running on the destination (blocked by design).
 
-## Remaining for Phase 4
+## Open
 
-Your review of the implemented controls and Windows native validation are still outstanding.
+Windows native validation is outstanding (see [architecture.md](architecture.md), development notes and open items).

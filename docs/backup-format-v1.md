@@ -1,7 +1,7 @@
 # Existing bookmark backup format (schema 1)
 
 This documents the existing JSON export; the project split does not change it.
-It is not the planned `.bravebackup` archive format.
+It is not the [`.bravebackup` archive format](archive-format.md).
 
 The UTF-8 JSON object has PascalCase properties:
 
@@ -13,7 +13,7 @@ The UTF-8 JSON object has PascalCase properties:
 Export uses indented System.Text.Json defaults, including default character escaping.
 It preserves root/child order, names, URL strings and hierarchy; it intentionally omits
 Chromium identifiers, GUIDs and timestamps. No password, setting, extension or session
-data is stored. The schema version stays 1. There is no restore/import workflow yet.
+data is stored. The schema version stays 1. [Sync & Merge](sync-merge.md) opens an export folder that holds this file.
 
 `tests/Fixtures/Backup.v1.json` is the frozen canonical representation of
 `Bookmarks.sample.json`. Regression tests verify the old data can still deserialize and

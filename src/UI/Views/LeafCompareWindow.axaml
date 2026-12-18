@@ -1,0 +1,58 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:BraveBackup.UI.ViewModels"
+        xmlns:views="using:BraveBackup.UI.Views"
+        x:Class="BraveBackup.UI.Views.LeafCompareWindow"
+        x:DataType="vm:LeafCompareViewModel"
+        Title="Compare" Width="1000" Height="640" MinWidth="720" MinHeight="420"
+        WindowStartupLocation="CenterOwner">
+    <Window.Styles>
+        <!-- Flat toolbar buttons like the compare tools: no frame until hovered, a tint for the active filter. -->
+        <Style Selector="Button.tb"><Setter Property="Padding" Value="10,4" /><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="1" /><Setter Property="BorderBrush" Value="Transparent" /><Setter Property="CornerRadius" Value="3" /></Style>
+        <Style Selector="Button.tb:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#26808080" /></Style>
+        <Style Selector="Button.tb.on /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#40808080" /></Style>
+        <Style Selector="Rectangle.sep"><Setter Property="Width" Value="1" /><Setter Property="Margin" Value="6,4" /><Setter Property="Fill" Value="#40808080" /></Style>
+    </Window.Styles>
+    <DockPanel Margin="10">
+        <Border DockPanel.Dock="Bottom" BorderThickness="0,1,0,0" BorderBrush="#40808080" Padding="6,4">
+            <TextBlock Text="{Binding Status}" Opacity="0.8" TextTrimming="CharacterEllipsis" />
+        </Border>
+        <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,8,0,8">
+            <TextBlock Text="{Binding Explanation}" Opacity="0.7" FontSize="11" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding ApplyNote}" IsVisible="{Binding ShowApplyPanel}" Opacity="0.7" FontSize="11" TextWrapping="Wrap" />
+            <TextBox Text="{Binding TargetPassword}" PasswordChar="●" Watermark="Backup password (needed to write into this encrypted backup)" IsVisible="{Binding NeedsTargetPassword}" MaxWidth="420" HorizontalAlignment="Left" />
+            <TextBlock Text="{Binding ApplyHint}" IsVisible="{Binding HasHint}" Opacity="0.8" TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal" Spacing="10">
+                <Button Content="Apply" Command="{Binding ApplyCommand}" Classes="accent" IsVisible="{Binding ShowApplyPanel}" />
+                <Button Content="Undo pending changes" Command="{Binding ClearPendingCommand}" IsVisible="{Binding ShowApplyPanel}" />
+                <Button Content="Close" Command="{Binding AbortCommand}" />
+            </StackPanel>
+            <TextBlock Text="{Binding Message}" TextWrapping="Wrap" IsVisible="{Binding HasMessage}" />
+        </StackPanel>
+        <views:OperationPanel DockPanel.Dock="Bottom" />
+        <Border DockPanel.Dock="Bottom" Margin="0,8,0,0" Padding="8" BorderThickness="1" BorderBrush="#40808080" IsVisible="{Binding ShowApplyPanel}">
+            <TextBlock Text="{Binding PendingText}" FontSize="12" TextWrapping="Wrap" />
+        </Border>
+        <Border DockPanel.Dock="Top" BorderThickness="0,0,0,1" BorderBrush="#40808080" Padding="0,0,0,4" Margin="0,0,0,6">
+            <StackPanel Orientation="Horizontal">
+                <Button Classes="tb" Classes.on="{Binding IsFilterAll}" Content="All" Command="{Binding ShowAllCommand}" ToolTip.Tip="Show every item" />
+                <Button Classes="tb" Classes.on="{Binding IsFilterDiffs}" Content="≠ Differences" Command="{Binding ShowDiffsCommand}" ToolTip.Tip="Show only what differs" />
+                <Button Classes="tb" Classes.on="{Binding IsFilterSame}" Content="= Same" Command="{Binding ShowSameCommand}" ToolTip.Tip="Show only what is identical" />
+                <Rectangle Classes="sep" />
+                <Button Classes="tb" Content="Expand all" Command="{Binding ExpandAllCommand}" />
+                <Button Classes="tb" Content="Collapse all" Command="{Binding CollapseAllCommand}" />
+                <Rectangle Classes="sep" />
+                <Button Classes="tb" Content="⇄ Align" Command="{Binding AlignCommand}" ToolTip.Tip="Pair the item selected on each side" />
+                <Button Classes="tb" Content="Unpair" Command="{Binding UnpairCommand}" />
+                <Rectangle Classes="sep" IsVisible="{Binding ShowApplyPanel}" />
+                <Button Classes="tb" Content="Copy to right ▶" Command="{Binding CopyToRightCommand}" IsVisible="{Binding ShowApplyPanel}" ToolTip.Tip="Copy the picked settings into the right profile (pending until Apply)" />
+                <Button Classes="tb" Content="◀ Copy to left" Command="{Binding CopyToLeftCommand}" IsVisible="{Binding ShowApplyPanel}" ToolTip.Tip="Copy the picked settings into the left profile (pending until Apply)" />
+            </StackPanel>
+        </Border>
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,40,*" Margin="0,0,0,8">
+            <TextBlock Text="{Binding LeftTitle}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+            <TextBlock Grid.Column="2" Text="{Binding RightTitle}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+        </Grid>
+        <views:AlignedTreesView />
+    </DockPanel>
+</Window>

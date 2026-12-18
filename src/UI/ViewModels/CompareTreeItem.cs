@@ -73,8 +73,8 @@ public sealed partial class CompareTreeItem : ObservableObject
     /// <summary>Gets whether the row shows an icon.</summary>
     public bool HasIcon => Icon is not null;
 
-    /// <summary>Gets whether the row is a bookmark (shown in regular weight, folders in bold).</summary>
-    public bool IsBookmark => Node?.Kind == CompareNodeKind.Bookmark;
+    /// <summary>Gets whether the row is a leaf, a bookmark or an item (shown in regular weight, folders in bold).</summary>
+    public bool IsBookmark => Node?.Kind is CompareNodeKind.Bookmark or CompareNodeKind.Item;
 
     /// <summary>Gets the display name.</summary>
     public string Name => Node?.Name ?? "";

@@ -53,5 +53,7 @@ profile bytes remained unchanged. See [preview screenshot](screenshots/restore-p
 The native open picker is wired but was not manually driven; Windows desktop execution
 remains untested. No packages or archive-format versions changed.
 
-Phase 2 adds source choices and destination mapping. Restoration stays unavailable until
-the safety engine and category writers are implemented and tested.
+Later phases added source choices and destination mapping ([phase 2](restore-phase2-planning.md)), the safety engine
+([restore-safety-v1.md](restore-safety-v1.md)) and the category writers: [bookmarks](restore-bookmarks.md),
+[settings](restore-settings.md), [extensions](restore-extensions.md), [sessions](restore-sessions.md),
+[Tab Manager Plus](tabmanagerplus-restore.md) and [passwords](passwords-restore.md).

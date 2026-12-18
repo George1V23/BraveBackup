@@ -63,7 +63,7 @@ The [complete supported-profile operation](passwords-csv-operation.md) now conne
 offline grouping and browser CSV projection to this confirmed save transaction. Broader
 URL/Android/version compatibility remains unfinished.
 The API accepts prepared rows so that file safety and consent can be verified independently;
-it does not claim that a raw database-row dump matches Brave's export. UI integration,
-encrypted-archive CSV consent, portable password archive saving, explicit raw-file fallback
-and real native authentication validation remain pending. Password export remains disabled
-in the UI until the full flow is implemented and reviewed.
+it does not claim that a raw database-row dump matches Brave's export. The UI, CSV inside archives, portable password archives and the raw-file fallback are described in
+[Export section](passwords-csv-section.md), [inside backups](passwords-csv-archive-ui.md),
+[protected backup](passwords-protected-backup.md) and [raw fallback](passwords-raw-fallback.md).
+Real native authentication validation remains open.

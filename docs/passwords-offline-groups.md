@@ -64,7 +64,7 @@ for grouping itself. Metadata cannot be reliably erased and must not be logged; 
 `ToString` is redacted. Protected portable/raw backup behavior and archive formats remain
 unchanged.
 
-## Validation and next work
+## Validation and open items
 
 Twenty PSL/facet cases cover pinned-data integrity, ICANN/private rules, wildcards,
 exceptions, unknown suffixes, IP/single-label/suffix-only hosts, extension chaining,
@@ -74,8 +74,9 @@ stored overrides and unrequested returned-facet bridges, excluding unreturned gr
 IP/local hosts, unresolved lookups, ambiguous overlaps, Android nonparticipation and
 empty/cancelled scopes. All data/credentials are synthetic; no live profile was read.
 
-A [single-profile CSV capture/projection/save operation](passwords-csv-operation.md) now
-connects these components behind a conservative researched-version gate. Broader browser-release validation,
-broader origin/Android support, CSV archive contracts/consent and Passwords UI remain
-unfinished. Native real-keyring/Windows validation is still pending. Safe password and
-affiliation source verification must bracket the eventual confirmed save.
+A [single-profile CSV capture/projection/save operation](passwords-csv-operation.md)
+connects these components behind a conservative researched-version gate; the Passwords UI and the
+archive integration are described in [protected backup](passwords-protected-backup.md) and
+[CSV inside backups](passwords-csv-archive-ui.md). Broader browser-release validation, broader
+origin/Android support and native real-keyring/Windows validation remain open. Safe password and
+affiliation source verification must bracket the confirmed save.

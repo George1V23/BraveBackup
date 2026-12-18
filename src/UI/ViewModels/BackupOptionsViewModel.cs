@@ -78,10 +78,10 @@ public partial class BackupOptionsViewModel : ViewModelBase
     /// <summary>Gets the approved compression choices.</summary>
     public IReadOnlyList<string> CompressionLevels { get; } = new[] { "None", "Fast", "Balanced", "High" };
 
-    /// <summary>Gets or sets the future custom archive's destination, separate from the legacy JSON export.</summary>
+    /// <summary>Gets or sets the destination of the backup archive, separate from the legacy JSON export.</summary>
     [ObservableProperty] private string _backupPath = string.Empty;
 
-    /// <summary>Gets or sets whether the entire future archive will be encrypted.</summary>
+    /// <summary>Gets or sets whether the entire archive is encrypted.</summary>
     [ObservableProperty] private bool _encryptBackup = true;
 
     /// <summary>Gets or sets the encryption password in memory; never log or persist this property.</summary>

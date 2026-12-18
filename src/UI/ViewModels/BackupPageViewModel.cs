@@ -144,7 +144,7 @@ public sealed partial class BackupPageViewModel : ViewModelBase, IDisposable
         foreach (var profile in _host.Installations.SelectMany(item => item.Profiles)) profile.IsSelected = false;
     }
 
-    /// <summary>Chooses the future archive destination without writing data.</summary>
+    /// <summary>Chooses the archive destination without writing data.</summary>
     [RelayCommand]
     public async Task BrowseBackupPathAsync()
     {

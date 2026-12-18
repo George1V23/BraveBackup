@@ -13,7 +13,7 @@ Implements steps (a) and (b) of [extensions-restore-research.md](extensions-rest
   in the review and report ("Not installed in the destination profile; install it first").
 - Package files are never copied and `Preferences` is never edited (Chromium deletes unregistered package folders, see the research note).
 - Blocked, like every restore, when Brave is running; blocked with a clear message when none of the backed-up extensions with data is installed.
-- Linux only for now (the UI row says so elsewhere); Windows needs a native check.
+- Linux only (the UI row says so elsewhere); Windows needs a native check.
 
 ## How it fits the engine
 

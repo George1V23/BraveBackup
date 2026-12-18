@@ -1,11 +1,12 @@
 using BraveBackup.Backup.Discovery;
 using BraveBackup.Platform.Files;
+using BraveBackup.Platform.Processes;
 
 namespace BraveBackup.Backup.Compare;
 
 /// <summary>
-/// An installed Brave (all its profiles) or a single profile as a compare source. Only a profile's Bookmarks file is staged so far;
-/// the other components appear as nodes and are compared once a reviewed comparer exists. Reading never modifies the profile.
+/// An installed Brave (all its profiles) or a single profile as a compare source. A profile's Bookmarks file is staged; Settings, Extensions, Sessions,
+/// Tab Manager Plus and Passwords are read into comparable items (<see cref="ComponentLeaves"/>; the last two only while Brave is closed). Reading never modifies the profile.
 /// </summary>
 public sealed class InstalledBraveSource : ICompareSource
 {
@@ -16,24 +17,27 @@ public sealed class InstalledBraveSource : ICompareSource
     ];
 
     private readonly CompareWorkspace _workspace;
+    private readonly Func<ProcessPresence>? _observe;
 
-    private InstalledBraveSource(string title, CompareWorkspace workspace, Func<InstalledBraveSource, CompareNode> build)
+    private InstalledBraveSource(string title, CompareWorkspace workspace, Func<ProcessPresence>? observe, Func<InstalledBraveSource, CompareNode> build)
     {
         Title = title;
         _workspace = workspace;
+        _observe = observe;
         Root = build(this);
     }
 
     /// <summary>Creates a source for a whole installation: its profiles are the children.</summary>
-    public static InstalledBraveSource ForInstallation(BraveAppInfo app, CompareWorkspace workspace) =>
-        new(Describe(app), workspace, self => new CompareNode(
+    /// <param name="observe">Tells whether Brave runs (Tab Manager Plus and Passwords are only read while it is closed); null observes the real processes.</param>
+    public static InstalledBraveSource ForInstallation(BraveAppInfo app, CompareWorkspace workspace, Func<ProcessPresence>? observe = null) =>
+        new(Describe(app), workspace, observe, self => new CompareNode(
             CompareNodeKind.Installation, app.Product + "/" + app.Channel, Describe(app), app.Version, null, null,
             BraveProfileFinder.FindProfiles(app).Select(profile => self.ProfileNode(app, profile)).ToList())
         { App = app });
 
     /// <summary>Creates a source rooted at one profile of an installation.</summary>
-    public static InstalledBraveSource ForProfile(BraveAppInfo app, BraveProfileInfo profile, CompareWorkspace workspace) =>
-        new(Describe(app) + " / " + profile.ProfileName, workspace, self => self.ProfileNode(app, profile));
+    public static InstalledBraveSource ForProfile(BraveAppInfo app, BraveProfileInfo profile, CompareWorkspace workspace, Func<ProcessPresence>? observe = null) =>
+        new(Describe(app) + " / " + profile.ProfileName, workspace, observe, self => self.ProfileNode(app, profile));
 
     /// <inheritdoc />
     public string Title { get; }
@@ -59,11 +63,21 @@ public sealed class InstalledBraveSource : ICompareSource
         {
             if (!present.Contains(id)) continue;
             var node = new CompareNode(CompareNodeKind.Component, id, name, "present", null, id, []) { App = app, Profile = profile };
-            if (id == "bookmarks") node = StageBookmarks(node, profile);
-            children.Add(node);
+            children.Add(id == "bookmarks" ? StageBookmarks(node, profile) : ReadComponent(node, id, profile));
         }
         return new CompareNode(CompareNodeKind.Profile, profile.ProfileName, profile.ProfileName, System.IO.Path.GetFileName(profile.ProfileDirectory), null, null, children)
         { App = app, Profile = profile };
+    }
+
+    private CompareNode ReadComponent(CompareNode node, string id, BraveProfileInfo profile)
+    {
+        var read = LiveComponents.Read(id, profile, _workspace, _observe);
+        return node with
+        {
+            Summary = read.Summary, Leaves = read.Leaves, Staged = read.Staged,
+            Digest = read.Leaves is null ? null : ComponentLeaves.Digest(read.Leaves),
+            LivePath = id == "settings" ? System.IO.Path.Combine(profile.ProfileDirectory, "Preferences") : null
+        };
     }
 
     private CompareNode StageBookmarks(CompareNode node, BraveProfileInfo profile)

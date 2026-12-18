@@ -172,10 +172,9 @@ public sealed class ShellViewModelTests : IDisposable
         shell.ShowGlobalExportCommand.Execute(null);
         Assert.True(shell.IsGlobalExportPage); Assert.False(shell.IsGlobalBackupPage); Assert.False(shell.IsBulkMode);
         Assert.Equal(4, shell.GlobalExport.Rows.Count);                                   // every profile of every installation
-        shell.ShowGlobalSyncMergeCommand.Execute(null);
-        Assert.True(shell.IsGlobalSyncMergePage); Assert.Equal(4, shell.SyncMerge.Profiles.Count); Assert.False(shell.ShowInstallationTabs);
+        Assert.False(shell.ShowInstallationTabs);
         shell.Installations[1].ActivateCommand.Execute(null);
-        Assert.Equal(GlobalPage.None, shell.GlobalPage); Assert.True(shell.ShowInstallationTabs); Assert.False(shell.IsGlobalSyncMergePage);
+        Assert.Equal(GlobalPage.None, shell.GlobalPage); Assert.True(shell.ShowInstallationTabs);
     }
 
     [Fact]
@@ -202,8 +201,7 @@ public sealed class ShellViewModelTests : IDisposable
         using var shell = CreateShell(); await shell.RefreshAsync();
         var stable = shell.Installations[0]; stable.ActivateCommand.Execute(null); Assert.True(stable.IsActive);
         shell.ShowGlobalExportCommand.Execute(null); Assert.False(stable.IsActive); Assert.True(shell.IsGlobalExportPage);
-        shell.ShowGlobalSyncMergeCommand.Execute(null); Assert.False(stable.IsActive); Assert.True(shell.IsGlobalSyncMergePage); Assert.False(shell.IsGlobalExportPage);
-        stable.ActivateCommand.Execute(null); Assert.True(stable.IsActive); Assert.False(shell.IsGlobalSyncMergePage);
+        stable.ActivateCommand.Execute(null); Assert.True(stable.IsActive); Assert.False(shell.IsGlobalExportPage);
     }
 
     [Fact]

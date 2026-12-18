@@ -1,6 +1,6 @@
 # Tab Manager Plus: automatic-storage research checkpoint
 
-Inspected 2026-11-17. Scope: the accepted [saved-window proposal](tabmanagerplus-backup-proposal.md).
+Inspected 2026-11-17. Scope: the saved windows of Tab Manager Plus, read automatically from the profile.
 The subsequent [offline reader checkpoint](tabmanagerplus-storage-reader.md) implements
 storage decoding with tests. Subsequent capture and [archive/UI integration](tabmanagerplus-backup.md)
 now enable supported saved-window backups in v5. No new package was required.
@@ -18,7 +18,7 @@ Chromium revision `c0837d415025e31505c769f6ef13ba0196feaea2`:
   the `Local Extension Settings` directory name.
 
 Tab Manager Plus revision `3937a32841441b7349673dddf0be895d67e9ef99`:
-the proposal links the inspected saved-window type, consolidated `sessions` map,
+this note links the inspected saved-window type, consolidated `sessions` map,
 official export format and migration code. Initial target: researched 7.0.0 modern
 consolidated records; legacy individual records/localStorage are not yet supported.
 Missing `sessions` is unavailable, not proof of an empty collection. An explicit valid

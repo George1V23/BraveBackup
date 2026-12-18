@@ -1,6 +1,6 @@
 # Extensions restore: research (Phase 5, increment 2)
 
-Status: **research only, no writer yet; waiting for the user's decisions below.** Date: 2026-11-24.
+Status: **research; steps (a) and (b) were implemented** ([Web Store install](restore-extensions-store-install.md), [Local stores](restore-extensions.md)). Date: 2026-11-24. The text below is the research that led to that choice.
 
 ## What a backup contains
 
