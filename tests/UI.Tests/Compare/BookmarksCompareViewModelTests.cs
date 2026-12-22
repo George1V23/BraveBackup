@@ -325,8 +325,8 @@ public sealed class BookmarksCompareViewModelTests : IDisposable
         var vm = await Open();
         DropOnlyA(vm, move: true);
         vm.Drop(false, true, Row(vm.LeftRoots, "bookmark_bar"), Row(vm.RightRoots, "Only A"));            // all of it goes back
-        Assert.Equal(2, vm.PendingCount); Assert.Contains(All(vm.LeftRoots), r => r.Name == "Only A"); Assert.DoesNotContain(All(vm.RightRoots), r => r.Name == "Only A");
-        Assert.Equal("", vm.ApplyHint); Assert.True(vm.ApplyCommand.CanExecute(null));
+        Assert.Equal(0, vm.PendingCount); Assert.Contains(All(vm.LeftRoots), r => r.Name == "Only A"); Assert.DoesNotContain(All(vm.RightRoots), r => r.Name == "Only A");
+        Assert.Equal("", vm.ApplyHint); Assert.False(vm.ApplyCommand.CanExecute(null));            // back where it started: nothing to write
     }
 
     [Fact]
@@ -366,6 +366,92 @@ public sealed class BookmarksCompareViewModelTests : IDisposable
         vm.SelectContent(true, bar);
         vm.TogglePick(true, Row(vm.LeftRoots, "Home"));
         Assert.False(bar.IsMarked); Assert.True(Row(vm.LeftRoots, "Only A").IsMarked);
+    }
+
+    private async Task<BookmarksCompareViewModel> OpenForAlignment()
+    {
+        var other = "\"other\":{\"type\":\"folder\",\"name\":\"Other bookmarks\",\"children\":[";
+        var beta = CompareFixture.Marks(("Home", "https://a.test/"));
+        beta = beta.Insert(beta.IndexOf(other, StringComparison.Ordinal) + other.Length,
+            "{\"type\":\"folder\",\"name\":\"Projects\",\"children\":[{\"type\":\"url\",\"name\":\"P\",\"url\":\"https://p.test/\"}]}");
+        var left = CompareFixture.Marks(("Home", "https://a.test/"));
+        var at = left.IndexOf("\"children\":[", StringComparison.Ordinal) + "\"children\":[".Length;
+        return await Open(left: left[..at] + "{\"type\":\"folder\",\"name\":\"Work\",\"children\":[{\"type\":\"url\",\"name\":\"W\",\"url\":\"https://w.test/\"}]}," + left[at..], beta: beta);
+    }
+
+    private static void Align(BookmarksCompareViewModel vm)
+    {
+        vm.LeftSelected = Row(vm.LeftRoots, "Work"); vm.RightSelected = Row(vm.RightRoots, "Projects");
+        vm.AlignCommand.Execute(null);
+    }
+
+    private static bool IsPaired(BookmarksCompareViewModel vm) => vm.RowPairs.Any(p => p.Left.Name == "Work" && p.Right.Name == "Projects");
+
+    [Fact]
+    public async Task AligningCanBeUndoneAndRedone()
+    {
+        var vm = await OpenForAlignment();
+        Align(vm);
+        Assert.True(IsPaired(vm)); Assert.True(vm.UndoCommand.CanExecute(null));
+        vm.UndoCommand.Execute(null);
+        Assert.False(IsPaired(vm)); Assert.False(vm.UndoCommand.CanExecute(null)); Assert.True(vm.RedoCommand.CanExecute(null));
+        vm.RedoCommand.Execute(null);
+        Assert.True(IsPaired(vm)); Assert.False(vm.RedoCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task UnpairingWhatWasJustAlignedTakesThatStepOutOfTheHistory()
+    {
+        var vm = await OpenForAlignment();
+        Align(vm);
+        vm.LeftSelected = Row(vm.LeftRoots, "Work");
+        vm.UnpairCommand.Execute(null);
+        Assert.False(IsPaired(vm)); Assert.False(vm.UndoCommand.CanExecute(null)); Assert.Contains("Same as Undo", vm.Status);
+    }
+
+    [Fact]
+    public async Task AligningAgainWhatWasUndoneIsARedo()
+    {
+        var vm = await OpenForAlignment();
+        Align(vm); vm.UndoCommand.Execute(null);
+        Align(vm);
+        Assert.True(IsPaired(vm)); Assert.True(vm.UndoCommand.CanExecute(null)); Assert.False(vm.RedoCommand.CanExecute(null));
+        vm.UndoCommand.Execute(null);
+        Assert.False(IsPaired(vm)); Assert.False(vm.UndoCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task MovingSomethingBackIsAnUndoAndLeavesNoPendingChange()
+    {
+        var vm = await Open();
+        DropOnlyA(vm, move: true);
+        Assert.Equal(1, vm.PendingCount);
+        vm.SetMarked(false, [Row(vm.RightRoots, "Only A")]);
+        vm.Drop(false, true, Row(vm.LeftRoots, "bookmark_bar"));
+        Assert.Equal(0, vm.PendingCount); Assert.False(vm.UndoCommand.CanExecute(null)); Assert.True(vm.RedoCommand.CanExecute(null));
+        Assert.Contains(All(vm.LeftRoots), r => r.Name == "Only A"); Assert.DoesNotContain(All(vm.RightRoots), r => r.Name == "Only A");
+        vm.RedoCommand.Execute(null);
+        Assert.Equal(1, vm.PendingCount);
+    }
+
+    [Fact]
+    public async Task APickedFolderIsClearedFromTheMenuAndTheCountsShowWhatIsPicked()
+    {
+        var vm = await OpenWithFolders();
+        var bar = Row(vm.LeftRoots, "bookmark_bar");
+        Assert.Equal("", vm.LeftPickedText); Assert.Equal("", vm.RightPickedText);
+        var work = Row(vm.LeftRoots, "Work");
+        Assert.False(BookmarksCompareViewModel.IsContentPicked(work));
+        vm.SelectContent(true, work);
+        Assert.True(BookmarksCompareViewModel.IsContentPicked(work)); Assert.Equal("1 URL picked", vm.LeftPickedText);
+        vm.TogglePick(true, Row(vm.LeftRoots, "Home")); vm.TogglePick(true, Row(vm.LeftRoots, "Spare"));
+        Assert.Equal("1 folder · 2 URLs picked", vm.LeftPickedText);   // Spare is a folder; Work's own URL and Home are counted once
+        vm.ClearContent(true, work);
+        Assert.False(BookmarksCompareViewModel.IsContentPicked(work)); Assert.Equal("1 folder · 1 URL picked", vm.LeftPickedText);
+        vm.TogglePick(true, bar);                                          // a picked main folder counts alone, whatever is inside it
+        Assert.Equal("1 folder picked", vm.LeftPickedText);
+        vm.ClearContent(true, bar);
+        Assert.Equal("", vm.LeftPickedText);
     }
 
     [Fact]

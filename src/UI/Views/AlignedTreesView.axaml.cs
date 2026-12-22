@@ -86,7 +86,11 @@ public partial class AlignedTreesView : UserControl
         var paste = new MenuItem { Header = "Paste", InputGesture = new KeyGesture(Key.V, KeyModifiers.Control) };
         var remove = new MenuItem { Header = "Remove", InputGesture = new KeyGesture(Key.Delete) };
         remove.TemplateApplied += (_, e) => { if (e.NameScope.Find<TextBlock>("PART_InputGestureText") is { } text) text.Text = "Del"; }; // Avalonia would print "Delete"
-        content.Click += (_, _) => { if (pointed is not null) (DataContext as AlignedTreesViewModel)?.SelectContent(left, pointed); };
+        content.Click += (_, _) =>
+        {
+            if (pointed is null || DataContext is not AlignedTreesViewModel model) return;
+            if (AlignedTreesViewModel.IsContentPicked(pointed)) model.ClearContent(left, pointed); else model.SelectContent(left, pointed);
+        };
         copy.Click += (_, _) => (DataContext as BookmarksCompareViewModel)?.Begin(left, false, pointed);
         cut.Click += (_, _) => (DataContext as BookmarksCompareViewModel)?.Begin(left, true, pointed);
         paste.Click += (_, _) => { if (pointed is not null) (DataContext as BookmarksCompareViewModel)?.Paste(left, pointed); };
@@ -95,6 +99,7 @@ public partial class AlignedTreesView : UserControl
         menu.Opening += (_, e) => // in the bookmarks window the menu always opens: what cannot be done is greyed out and the status bar says why
         {
             if (DataContext is not BookmarksCompareViewModel model) { e.Cancel = true; return; }
+            content.Header = pointed is not null && AlignedTreesViewModel.IsContentPicked(pointed) ? "Clear selection" : "Select content";
             content.IsEnabled = pointed is { IsSpacer: false, Node.Kind: CompareNodeKind.Folder } && pointed.Children.Any(c => !c.IsSpacer);
             copy.IsEnabled = model.CanBegin(left, false, pointed);
             cut.IsEnabled = model.CanBegin(left, true, pointed);

@@ -62,7 +62,8 @@ A component that cannot be read shows a short reason in its row and `?`; nothing
 ## Copying bookmarks
 
 Click a row to highlight it; **Ctrl+click** picks rows (the outline), several at a time, and picking a folder picks everything inside it; picking its rows one by one never picks the folder itself.
-**Select content** (right-click a folder) picks what is inside and opens the folder. Clicking outside the table (also its scroll bars) clears the highlight,
+**Select content** (right-click a folder) picks what is inside and opens the folder; on a folder that is already picked the item reads **Clear selection**
+and unpicks it. Above each tree a count shows what is picked there: folders (with everything inside) and URLs outside the picked folders. Clicking outside the table (also its scroll bars) clears the highlight,
 Ctrl+click outside it clears the picks. An action means the picked rows; a row that is right-clicked or dragged without being picked is acted on alone. Then:
 
 - **Copy** (right-click, Ctrl+C) goes to the **other side**: click the destination folder, an empty row or a bookmark there, or press
@@ -80,7 +81,8 @@ content.
 
 The trees show the result at once, as the files will be after Apply (also while Brave is running): moved and removed rows leave their place, and new or
 moved ones are noted `to be added` / `moved`. It all stays **pending**: **Ctrl+Z** / **Ctrl+Y** (**Undo** / **Redo**)
-step back and forth, **Discard changes** drops everything and the undo history, **Abort** closes without writing. Copies, removals and moves within a side can
+step back and forth (aligning, unpairing and clearing the alignment are steps too; a change that leaves the trees as an Undo or Redo would, such as moving
+something back, is that Undo or Redo and adds nothing to the history), **Discard changes** drops everything and the undo history, **Abort** closes without writing. Copies, removals and moves within a side can
 affect both sides. What was moved can be moved back, in either direction. Folders closed where they came from arrive closed. Folders with the same name are merged into. Moving and removing need that side to be
 writable.
 

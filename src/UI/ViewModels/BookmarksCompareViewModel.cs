@@ -30,7 +30,9 @@ public sealed partial class BookmarksCompareViewModel : ApplyingCompareViewModel
     private readonly CompareNode _left, _right;
     private CompareNode _leftTree, _rightTree;
     private readonly List<Change> _pending = new();
-    private readonly Stack<(CompareNode Left, CompareNode Right, Change[] Pending)> _undo = new(), _redo = new();
+    private readonly Stack<State> _undo = new(), _redo = new();
+    private State[] _redoBefore = [];  // what could be redone before the change in progress (it ends that), to tell a change that equals a Redo
+    private bool _settle;              // a change was recorded and is not yet compared with the history
     private (bool FromLeft, bool Move, List<CompareNode> Nodes)? _carry;
     private bool? _writtenLeft; // the side already written while the other one still waits
     private (bool FirstLeft, bool Blocked)? _order;
@@ -156,6 +158,7 @@ public sealed partial class BookmarksCompareViewModel : ApplyingCompareViewModel
     /// <inheritdoc />
     protected override void Changed()
     {
+        if (_settle) Settle();
         base.Changed();
         _order = null;
         if (Phase == RestorePhase.Completed) _completed = true; else if (Phase == RestorePhase.RolledBack) _completed = false;
@@ -541,22 +544,68 @@ public sealed partial class BookmarksCompareViewModel : ApplyingCompareViewModel
     private bool CanUndo() => CanEdit && _undo.Count > 0;
     private bool CanRedo() => CanEdit && _redo.Count > 0;
 
-    private (CompareNode, CompareNode, Change[]) Snapshot() => (_leftTree, _rightTree, _pending.ToArray()); // nodes are immutable records
+    // The trees, the pending changes and the manual pairings at one moment (nodes are immutable records).
+    private sealed record State(CompareNode Left, CompareNode Right, Change[] Pending, (CompareNode Left, CompareNode Right)[] Pairs);
+
+    private State Snapshot() => new(_leftTree, _rightTree, _pending.ToArray(), Pairings());
 
     // Called before every change; a new change ends what could be redone.
-    private void Record() { _undo.Push(Snapshot()); _redo.Clear(); }
+    private void Record() { _undo.Push(Snapshot()); _redoBefore = [.. _redo.Reverse()]; _redo.Clear(); _settle = true; }
+
+    protected override void AlignmentChanging() => Record();
+    protected override void AlignmentChanged() => Changed();
+    protected override void AlignmentFailed() { _undo.Pop(); Reinstate(_redoBefore); _settle = false; }
+
+    private void Reinstate(IEnumerable<State> bottomFirst) { _redo.Clear(); foreach (var s in bottomFirst) _redo.Push(s); }
+
+    // A change that leaves the trees as an Undo or a Redo would is that Undo or Redo: nothing is added to the history, and the pending list is the older one.
+    private void Settle()
+    {
+        _settle = false;
+        var now = Snapshot();
+        if (_undo.Count >= 2 && _undo.ElementAt(1) is var older && Same(now, older))
+        {
+            var recorded = _undo.Pop(); _undo.Pop();
+            Reinstate([.. _redoBefore, recorded]);
+            Restore(older); Status = "Same as Undo: removed from the history.";
+        }
+        else if (_redoBefore.Length > 0 && Same(now, _redoBefore[^1]))
+        {
+            Reinstate(_redoBefore[..^1]);
+            Restore(_redoBefore[^1]); Status = "Same as Redo: removed from the history.";
+        }
+    }
+
+    private static bool Same(State a, State b) =>
+        a.Pairs.Length == b.Pairs.Length && a.Pairs.Zip(b.Pairs).All(p => ReferenceEquals(p.First.Left, p.Second.Left) && ReferenceEquals(p.First.Right, p.Second.Right))
+        && Same(a.Left, b.Left) && Same(a.Right, b.Right);
+
+    // The same folders and bookmarks, whatever their order and notes ("moved", "to be added").
+    private static bool Same(CompareNode a, CompareNode b)
+    {
+        if (ReferenceEquals(a, b)) return true;
+        if (a.Kind != b.Kind || a.Key != b.Key || a.Name != b.Name || a.Children.Count != b.Children.Count) return false;
+        var order = (CompareNode n) => (n.Kind, n.Key, n.Name);
+        return a.Children.OrderBy(order).Zip(b.Children.OrderBy(order)).All(p => Same(p.First, p.Second));
+    }
+
+    private void Restore(State state)
+    {
+        (_leftTree, _rightTree) = (state.Left, state.Right);
+        _pending.Clear(); _pending.AddRange(state.Pending);
+        SetPairings(state.Pairs);
+        _carry = null; CarryChanged();
+        Rebuild(statusKept: true);
+    }
 
     // Also used once a copy was written: it is on disk, so undoing it here would only hide that.
     private void ForgetHistory() { _undo.Clear(); _redo.Clear(); }
 
-    private void Step(Stack<(CompareNode Left, CompareNode Right, Change[] Pending)> from, Stack<(CompareNode Left, CompareNode Right, Change[] Pending)> to, string done)
+    private void Step(Stack<State> from, Stack<State> to, string done)
     {
         if (!CanEdit || !from.TryPop(out var step)) return;
         to.Push(Snapshot());
-        (_leftTree, _rightTree) = (step.Left, step.Right);
-        _pending.Clear(); _pending.AddRange(step.Pending);
-        _carry = null; CarryChanged();
-        Rebuild(statusKept: true);
+        Restore(step);
         Status = done; Message = string.Empty;
         Changed();
     }

@@ -58,8 +58,14 @@
                 </DockPanel>
             </Border>
             <Grid ColumnDefinitions="*,40,*">
-                <TextBlock Text="{Binding LeftTitle}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                <TextBlock Grid.Column="2" Text="{Binding RightTitle}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding LeftPickedText}" Margin="8,0,0,0" Opacity="0.8" Foreground="{DynamicResource SystemAccentColor}" />
+                    <TextBlock Text="{Binding LeftTitle}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+                <DockPanel Grid.Column="2">
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding RightPickedText}" Margin="8,0,0,0" Opacity="0.8" Foreground="{DynamicResource SystemAccentColor}" />
+                    <TextBlock Text="{Binding RightTitle}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
             </Grid>
         </StackPanel>
         <views:AlignedTreesView />

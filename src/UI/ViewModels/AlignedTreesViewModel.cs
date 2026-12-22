@@ -101,7 +101,35 @@ public abstract partial class AlignedTreesViewModel : ViewModelBase
     {
         var picked = (left ? LeftRoots : RightRoots).SelectMany(Flatten).Where(r => r.IsMarked && !r.IsSpacer).ToList();
         if (left) MarkedLeft = picked; else MarkedRight = picked;
+        OnPropertyChanged(left ? nameof(LeftPickedText) : nameof(RightPickedText));
         OnSelectionChanged();
+    }
+
+    /// <summary>Gets what is picked in the left tree, e.g. "2 folders · 3 URLs picked"; empty when nothing is.</summary>
+    public string LeftPickedText => PickedText(MarkedLeft);
+
+    /// <summary>Gets what is picked in the right tree; empty when nothing is.</summary>
+    public string RightPickedText => PickedText(MarkedRight);
+
+    // Folders count with everything inside them; URLs count only when no picked folder holds them.
+    private static string PickedText(IReadOnlyList<CompareTreeItem> picked)
+    {
+        var top = picked.Where(p => p.Parent is not { IsMarked: true }).ToList();
+        var folders = top.Count(p => p.Node?.Kind == CompareNodeKind.Folder);
+        var urls = top.Count - folders;
+        if (top.Count == 0) return "";
+        return string.Join(" · ", new[] { folders > 0 ? folders + (folders == 1 ? " folder" : " folders") : null, urls > 0 ? urls + (urls == 1 ? " URL" : " URLs") : null }.OfType<string>()) + " picked";
+    }
+
+    /// <summary>Gets whether the folder is picked or everything inside it is (the menu then offers to clear instead of select).</summary>
+    public static bool IsContentPicked(CompareTreeItem folder) =>
+        folder.IsMarked || folder.Children.Where(c => !c.IsSpacer).ToList() is { Count: > 0 } kids && kids.All(k => k.IsMarked);
+
+    /// <summary>Unpicks a folder and everything inside it (the folders above it stay unpicked too).</summary>
+    public void ClearContent(bool left, CompareTreeItem folder)
+    {
+        if (folder.IsSpacer) return;
+        Pick(folder, false); Refresh(left);
     }
 
     /// <summary>Gets or sets the node filter.</summary>
@@ -224,6 +252,7 @@ public abstract partial class AlignedTreesViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanAlign))]
     private void Align()
     {
+        AlignmentChanging();
         var (left, right) = (LeftSelected!, RightSelected!);
         var (ln, rn) = (left.Node!, right.Node!);
         // Whoever faced these two before is left without a partner; when both leftovers are alike they are paired with each other instead of facing blank rows.
@@ -241,6 +270,7 @@ public abstract partial class AlignedTreesViewModel : ViewModelBase
         {
             _overrides.RemoveAll(o => ReferenceEquals(o.Left, ln) && ReferenceEquals(o.Right, rn));
             Rebuild(statusKept: true);
+            AlignmentFailed();
             Status = "Cannot align " + ln.Name + " with " + rn.Name + ": the folder holding the shallower one has no partner. Align that folder first.";
             return;
         }
@@ -250,7 +280,23 @@ public abstract partial class AlignedTreesViewModel : ViewModelBase
             if (_rightItems.GetValueOrDefault(rn) is { } r) r.IsExpanded = false;
         }
         Status = "Paired " + ln.Name + " ⇄ " + rn.Name + ".";
+        AlignmentChanged();
     }
+
+    /// <summary>The manual pairings (left node, right node) as they are now.</summary>
+    protected (CompareNode Left, CompareNode Right)[] Pairings() => _overrides.ToArray();
+
+    /// <summary>Replaces the manual pairings; the caller rebuilds.</summary>
+    protected void SetPairings(IEnumerable<(CompareNode Left, CompareNode Right)> pairs) => _overrides = pairs.ToList();
+
+    /// <summary>Called before the manual pairings change (a history step is taken here).</summary>
+    protected virtual void AlignmentChanging() { }
+
+    /// <summary>Called after the manual pairings changed.</summary>
+    protected virtual void AlignmentChanged() { }
+
+    /// <summary>Called when the change announced by <see cref="AlignmentChanging"/> did not happen.</summary>
+    protected virtual void AlignmentFailed() { }
 
     private bool CanUnpair() => (LeftSelected?.Node is { } l && _overrides.Any(o => ReferenceEquals(o.Left, l))) || (RightSelected?.Node is { } r && _overrides.Any(o => ReferenceEquals(o.Right, r)));
 
@@ -259,17 +305,21 @@ public abstract partial class AlignedTreesViewModel : ViewModelBase
     private void Unpair()
     {
         var (l, r) = (LeftSelected?.Node, RightSelected?.Node);
+        AlignmentChanging();
         _overrides.RemoveAll(o => ReferenceEquals(o.Left, l) || ReferenceEquals(o.Right, r));
         Rebuild(statusKept: true);
         Status = "Back to matching by name.";
+        AlignmentChanged();
     }
 
     /// <summary>Removes every manual pairing.</summary>
     [RelayCommand(CanExecute = nameof(HasManualPairs))]
     private void ClearAlignment()
     {
+        AlignmentChanging();
         _overrides.Clear();
         Rebuild();
+        AlignmentChanged();
     }
 
     private bool HasManualPairs() => _overrides.Count > 0;
@@ -285,7 +335,7 @@ public abstract partial class AlignedTreesViewModel : ViewModelBase
     {
         _ghosts = new();
         _leftItems = new(ReferenceEqualityComparer.Instance); _rightItems = new(ReferenceEqualityComparer.Instance);
-        LeftSelected = null; RightSelected = null; MarkedLeft = []; MarkedRight = [];
+        LeftSelected = null; RightSelected = null; MarkedLeft = []; MarkedRight = []; OnPropertyChanged(nameof(LeftPickedText)); OnPropertyChanged(nameof(RightPickedText));
         LeftRoots.Clear(); RightRoots.Clear();
         var pairs = NodeComparer.PairRoots(LeftRootNode, RightRootNode, _overrides);
         _pairs = new(ReferenceEqualityComparer.Instance);
