@@ -25,10 +25,36 @@ public static class NodeComparer
         return rows;
     }
 
-    /// <summary>Pairs two nodes and, recursively, their children.</summary>
+    /// <summary>
+    /// Pairs two nodes and, recursively, their children. A hand pairing of two nodes whose parents do not face each other puts the pair where the shallower node
+    /// (the left one when both are as deep) is, and the other node is shown there too instead of under its own parent; a pairing that cannot be placed is ignored.
+    /// </summary>
     public static PairedNode Pair(CompareNode? left, CompareNode? right, IReadOnlyList<(CompareNode Left, CompareNode Right)>? overrides = null, bool manual = false)
     {
-        var children = PairChildren(left?.Children ?? [], right?.Children ?? [], overrides ?? []);
+        var depth = new Dictionary<CompareNode, int>(ReferenceEqualityComparer.Instance);
+        void Measure(CompareNode? node, int level) { if (node is null) return; depth[node] = level; foreach (var c in node.Children) Measure(c, level + 1); }
+        Measure(left, 0); Measure(right, 0);
+        var active = overrides ?? [];
+        while (true)
+        {
+            var context = new Context(active, depth);
+            var pair = Pair(left, right, context, manual);
+            var unplaced = context.Displaced.Where(n => !context.Placed.Contains(n)).ToList();
+            if (unplaced.Count == 0) return pair;
+            active = active.Where(o => !unplaced.Any(n => ReferenceEquals(n, o.Left) || ReferenceEquals(n, o.Right))).ToList();
+        }
+    }
+
+    // What one pairing run knows: the hand pairings, how deep every node is, and which nodes were taken from their own parent and where they were put.
+    private sealed record Context(IReadOnlyList<(CompareNode Left, CompareNode Right)> Overrides, Dictionary<CompareNode, int> Depth)
+    {
+        public HashSet<CompareNode> Displaced { get; } = new(ReferenceEqualityComparer.Instance);
+        public HashSet<CompareNode> Placed { get; } = new(ReferenceEqualityComparer.Instance);
+    }
+
+    private static PairedNode Pair(CompareNode? left, CompareNode? right, Context context, bool manual)
+    {
+        var children = PairChildren(left?.Children ?? [], right?.Children ?? [], context, left is not null && right is not null);
         return new PairedNode(left, right, StatusOf(left, right, children), children, manual);
     }
 
@@ -36,8 +62,20 @@ public static class NodeComparer
 
     private static bool IsFolder(CompareNode node) => !IsLeaf(node);
 
-    private static IReadOnlyList<PairedNode> PairChildren(IReadOnlyList<CompareNode> left, IReadOnlyList<CompareNode> right, IReadOnlyList<(CompareNode Left, CompareNode Right)> overrides)
+    private static IReadOnlyList<PairedNode> PairChildren(IReadOnlyList<CompareNode> leftKids, IReadOnlyList<CompareNode> rightKids, Context context, bool bothSides)
     {
+        var overrides = context.Overrides;
+        var (left, right) = (leftKids.ToList(), rightKids.ToList());
+        foreach (var o in overrides) // a pairing across levels: the shallower node keeps its place, the other one is shown beside it
+        {
+            bool inLeft = left.Any(n => ReferenceEquals(n, o.Left)), inRight = right.Any(n => ReferenceEquals(n, o.Right));
+            if (inLeft == inRight) continue;
+            var leftAnchors = context.Depth.GetValueOrDefault(o.Left) <= context.Depth.GetValueOrDefault(o.Right);
+            if (inLeft && leftAnchors && bothSides) { right.Add(o.Right); context.Placed.Add(o.Right); }
+            else if (inRight && !leftAnchors && bothSides) { left.Add(o.Left); context.Placed.Add(o.Left); }
+            else if (inLeft && !leftAnchors) { left.RemoveAll(n => ReferenceEquals(n, o.Left)); context.Displaced.Add(o.Left); }
+            else if (inRight && leftAnchors) { right.RemoveAll(n => ReferenceEquals(n, o.Right)); context.Displaced.Add(o.Right); }
+        }
         var rows = new List<(PairedNode Pair, string SortName, bool Folder)>();
         var usedRight = new HashSet<CompareNode>(ReferenceEqualityComparer.Instance);
         foreach (var l in left)
@@ -46,9 +84,9 @@ public static class NodeComparer
             var r = manual.Right ?? right.FirstOrDefault(x => !usedRight.Contains(x) && x.Kind == l.Kind && string.Equals(x.Key, l.Key, StringComparison.OrdinalIgnoreCase)
                                                               && !overrides.Any(o => ReferenceEquals(o.Right, x)));
             if (r is not null) usedRight.Add(r);
-            rows.Add((Pair(l, r, overrides, manual.Right is not null), l.Name, IsFolder(l)));
+            rows.Add((Pair(l, r, context, manual.Right is not null), l.Name, IsFolder(l)));
         }
-        foreach (var r in right.Where(x => !usedRight.Contains(x))) rows.Add((Pair(null, r, overrides), r.Name, IsFolder(r)));
+        foreach (var r in right.Where(x => !usedRight.Contains(x))) rows.Add((Pair(null, r, context, false), r.Name, IsFolder(r)));
         return rows.OrderBy(x => x.Folder ? 0 : 1).ThenBy(x => x.SortName, NaturalOrder.Instance).Select(x => x.Pair).ToList();
     }
 

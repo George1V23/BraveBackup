@@ -14,7 +14,7 @@ public sealed class WriteBackTests : IDisposable
     private static CompareNode Bookmarks(CompareNode root) => (root.Kind == CompareNodeKind.Component ? [root] : root.Children.SelectMany(c => c.Kind == CompareNodeKind.Profile ? c.Children : [c])).Single(c => c.Key == "bookmarks");
 
     private static byte[] AddOne(CompareNode target, string title = "Added", string url = "https://added.test/") =>
-        BookmarksCopyPlan.ForTarget(target).AddEntries([new BookmarkEntry("bookmark_bar", [], title, url)], DateTimeOffset.UtcNow);
+        BookmarksCopyPlan.ForTarget(target).Apply([new BookmarkStep.Add([new BookmarkEntry("bookmark_bar", [], title, url)])], DateTimeOffset.UtcNow);
 
     private static string[] Temporaries(string folder) => Directory.GetFiles(folder, ".bravebackup-*.tmp");
 

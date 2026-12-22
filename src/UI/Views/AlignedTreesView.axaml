@@ -5,24 +5,48 @@
              x:Class="BraveBackup.UI.Views.AlignedTreesView"
              x:DataType="vm:AlignedTreesViewModel">
     <UserControl.Resources>
+        <!-- The Fluent tree item with a 16-pixel expander cell instead of 12 + 12 pixels of margin around it, so the tree starts at the left edge and the rows sit next
+             to the lines. The part names stay, so the theme's selection and hover styles still apply. -->
+        <ControlTheme x:Key="CompareTreeItemTheme" TargetType="TreeViewItem" BasedOn="{StaticResource {x:Type TreeViewItem}}">
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <StackPanel>
+                        <Border Name="PART_LayoutRoot" Focusable="True" TemplatedControl.IsTemplateFocusTarget="True" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}"
+                                MinHeight="{TemplateBinding MinHeight}">
+                            <Grid Name="PART_Header" ColumnDefinitions="16,*" Margin="{TemplateBinding Level, Mode=OneWay, Converter={x:Static views:LevelMargin.Instance}}">
+                                <Panel Name="PART_ExpandCollapseChevronContainer">
+                                    <ToggleButton Name="PART_ExpandCollapseChevron" Focusable="False" IsChecked="{TemplateBinding IsExpanded, Mode=TwoWay}" />
+                                </Panel>
+                                <ContentPresenter Name="PART_HeaderPresenter" Grid.Column="1" Background="Transparent" Padding="{TemplateBinding Padding}"
+                                                  Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}" />
+                            </Grid>
+                        </Border>
+                        <ItemsPresenter Name="PART_ItemsPresenter" IsVisible="{TemplateBinding IsExpanded}" ItemsPanel="{TemplateBinding ItemsPanel}" />
+                    </StackPanel>
+                </ControlTemplate>
+            </Setter>
+        </ControlTheme>
         <TreeDataTemplate x:Key="NodeTemplate" x:DataType="vm:CompareTreeItem" ItemsSource="{Binding Children}">
-            <Border Classes="row" Classes.ghost="{Binding IsSpacer}" Classes.marked="{Binding IsMarked}" Classes.bookmark="{Binding IsBookmark}" Classes.differs="{Binding IsDiffers}" Classes.onesided="{Binding IsOneSided}" Classes.same="{Binding IsSame}" Classes.unknown="{Binding IsUnknown}" Height="{Binding RowHeight}" HorizontalAlignment="Stretch">
+            <Border Classes="row" Classes.cut="{Binding IsCut}" Classes.ghost="{Binding IsSpacer}" Classes.marked="{Binding IsMarked}" Classes.bookmark="{Binding IsBookmark}" Classes.differs="{Binding IsDiffers}" Classes.onesided="{Binding IsOneSided}" Classes.same="{Binding IsSame}" Classes.unknown="{Binding IsUnknown}" Height="{Binding RowHeight}" HorizontalAlignment="Stretch">
                 <Panel>
                     <views:TreeLines />
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <PathIcon Data="{Binding Icon}" IsVisible="{Binding HasIcon}" Width="14" Height="14" VerticalAlignment="Center" />
                         <TextBlock Classes="name" Text="{Binding Name}" VerticalAlignment="Center" />
                         <TextBlock Text="{Binding Summary}" Opacity="0.6" VerticalAlignment="Center" />
+                        <TextBlock Classes="ditto" Text="〃" IsVisible="{Binding IsDitto}" FontWeight="Bold" VerticalAlignment="Center" ToolTip.Tip="Already here: nothing was added" />
                     </StackPanel>
                 </Panel>
             </Border>
         </TreeDataTemplate>
     </UserControl.Resources>
     <UserControl.Styles>
-        <Style Selector="TreeViewItem" x:DataType="vm:CompareTreeItem"><Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" /><Setter Property="MinHeight" Value="0" /><Setter Property="Padding" Value="0" /><Setter Property="BorderThickness" Value="0" /></Style>
+        <Style Selector="TreeViewItem" x:DataType="vm:CompareTreeItem"><Setter Property="Theme" Value="{StaticResource CompareTreeItemTheme}" /><Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" /><Setter Property="MinHeight" Value="0" /><Setter Property="Padding" Value="0" /><Setter Property="BorderThickness" Value="0" /></Style>
         <Style Selector="TreeViewItem /template/ ContentPresenter#PART_HeaderPresenter"><Setter Property="HorizontalContentAlignment" Value="Stretch" /></Style>
         <!-- The Fluent template frames every item with a 1px border; without it a row is exactly RowPitch high, so a placeholder of n rows is exactly as tall as the n rows it faces. -->
-        <Style Selector="Border.row"><Setter Property="Padding" Value="4,2" /><Setter Property="BorderThickness" Value="1" /><Setter Property="BorderBrush" Value="Transparent" /></Style>
+        <Style Selector="Border.row"><Setter Property="Padding" Value="1,2,4,2" /><Setter Property="BorderThickness" Value="1" /><Setter Property="BorderBrush" Value="Transparent" /></Style>
+        <Style Selector="Border.row.cut"><Setter Property="Opacity" Value="0.4" /></Style>
         <Style Selector="Border.row.marked"><Setter Property="BorderBrush" Value="{DynamicResource SystemAccentColor}" /></Style>
         <Style Selector="Border.row TextBlock.name"><Setter Property="FontWeight" Value="SemiBold" /></Style>
         <Style Selector="Border.row.bookmark TextBlock.name"><Setter Property="FontWeight" Value="Normal" /></Style>
@@ -31,6 +55,7 @@
         <Style Selector="Border.row.onesided"><Setter Property="Background" Value="#335B8DEF" /></Style>
         <Style Selector="Border.row.unknown"><Setter Property="Background" Value="#33E6A23C" /></Style>
         <Style Selector="Border.row.same TextBlock"><Setter Property="Opacity" Value="0.6" /></Style>
+        <!-- The Fluent theme puts 12 pixels before and after every expander; without them the tree starts at the left edge and the rows sit next to the lines. -->
         <!-- Boxed +/- expander instead of the Fluent chevron. -->
         <Style Selector="TreeViewItem /template/ ToggleButton#PART_ExpandCollapseChevron">
             <Setter Property="Template">
@@ -50,16 +75,31 @@
             <Setter Property="IsVisible" Value="False" />
         </Style>
     </UserControl.Styles>
-    <!-- One scroll viewer carries both panes, so facing rows can never drift apart (like Beyond Compare, WinMerge, Meld and KDiff3). -->
-    <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <Grid ColumnDefinitions="*,40,*">
-            <Border BorderBrush="#40808080" BorderThickness="1">
-                <TreeView x:Name="LeftTree" ItemsSource="{Binding LeftRoots}" SelectedItem="{Binding LeftSelected}" ItemTemplate="{StaticResource NodeTemplate}" Padding="0" ScrollViewer.VerticalScrollBarVisibility="Disabled" />
-            </Border>
-            <views:AlignmentMarks x:Name="Marks" Grid.Column="1" />
-            <Border Grid.Column="2" BorderBrush="#40808080" BorderThickness="1">
-                <TreeView x:Name="RightTree" ItemsSource="{Binding RightRoots}" SelectedItem="{Binding RightSelected}" ItemTemplate="{StaticResource NodeTemplate}" Padding="0" ScrollViewer.VerticalScrollBarVisibility="Disabled" />
-            </Border>
+    <!-- One scroll viewer carries both panes, so facing rows can never drift apart (like Beyond Compare, WinMerge, Meld and KDiff3). The trees scroll
+         sideways by themselves, with their bars under it so they are on screen however long the lists are. -->
+    <Panel>
+    <Grid RowDefinitions="*,Auto">
+        <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <Grid ColumnDefinitions="*,40,*">
+                <Border BorderBrush="#40808080" BorderThickness="1">
+                    <TreeView x:Name="LeftTree" ItemsSource="{Binding LeftRoots}" SelectedItem="{Binding LeftSelected}" ItemTemplate="{StaticResource NodeTemplate}" Padding="0" ScrollViewer.VerticalScrollBarVisibility="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Hidden" />
+                </Border>
+                <views:AlignmentMarks x:Name="Marks" Grid.Column="1" />
+                <Border Grid.Column="2" BorderBrush="#40808080" BorderThickness="1">
+                    <TreeView x:Name="RightTree" ItemsSource="{Binding RightRoots}" SelectedItem="{Binding RightSelected}" ItemTemplate="{StaticResource NodeTemplate}" Padding="0" ScrollViewer.VerticalScrollBarVisibility="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Hidden" />
+                </Border>
+            </Grid>
+        </ScrollViewer>
+        <Grid Grid.Row="1" ColumnDefinitions="*,40,*">
+            <ScrollBar x:Name="LeftScroll" Orientation="Horizontal" AllowAutoHide="False" />
+            <ScrollBar x:Name="RightScroll" Grid.Column="2" Orientation="Horizontal" AllowAutoHide="False" />
         </Grid>
-    </ScrollViewer>
+    </Grid>
+        <!-- Follows the pointer while a drag would add nothing: what is dragged is in that folder already. -->
+        <Canvas IsHitTestVisible="False">
+            <Border x:Name="DittoHandle" IsVisible="False" Padding="8,2" CornerRadius="4" BorderThickness="1" BorderBrush="{DynamicResource SystemAccentColor}" Background="{DynamicResource SystemControlBackgroundAltHighBrush}">
+                <TextBlock Text="〃" FontWeight="Bold" FontSize="16" />
+            </Border>
+        </Canvas>
+    </Panel>
 </UserControl>

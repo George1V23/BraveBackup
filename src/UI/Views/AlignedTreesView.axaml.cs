@@ -1,8 +1,13 @@
 using System.Linq;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
-using BraveBackup.UI.ViewModels;
+using Avalonia.Interactivity;
 using Avalonia.VisualTree;
+using BraveBackup.Backup.Compare;
+using BraveBackup.UI.ViewModels;
 
 namespace BraveBackup.UI.Views;
 
@@ -19,95 +24,130 @@ public partial class AlignedTreesView : UserControl
         var marks = this.FindControl<AlignmentMarks>("Marks")!;
         marks.LeftTree = this.FindControl<TreeView>("LeftTree");
         marks.RightTree = this.FindControl<TreeView>("RightTree");
-        KeyDown += (_, e) => // Ctrl+C / Ctrl+X / Delete act on the side that has picked rows
+        foreach (var (tree, left) in new[] { (marks.LeftTree!, true), (marks.RightTree!, false) })
         {
-            if (DataContext is not BookmarksCompareViewModel model) return;
-            var left = model.MarkedLeft.Count > 0;
-            if (e.Key == Key.Delete) model.Delete(left);
-            else if (e.KeyModifiers.HasFlag(KeyModifiers.Control) && e.Key is Key.C or Key.X) model.Begin(left, e.Key == Key.X);
-            else return;
-            e.Handled = true;
-        };
-        foreach (var (tree, left) in new[] { (marks.LeftTree!, true), (marks.RightTree!, false) }) Wire(tree, left);
+            Wire(tree, left);
+            WireSideScroll(tree, this.FindControl<ScrollBar>(left ? "LeftScroll" : "RightScroll")!);
+        }
     }
 
-    // Ctrl+click picks (or unpicks) a row without changing the selection; right-click picks the row under the pointer when it is not picked yet and opens
-    // the Copy / Cut / Delete menu (bookmarks window only).
+    // Ties the bar under a tree to the tree's own sideways scrolling, and keeps "bring the row into view" (every click and arrow key) vertical only:
+    // sideways only the user scrolls, so the expanders and connector lines do not slide out of view.
+    private static void WireSideScroll(TreeView tree, ScrollBar bar) =>
+        tree.TemplateApplied += (_, t) =>
+        {
+            var scroller = tree.GetVisualDescendants().OfType<ScrollViewer>().First(); // the Fluent template does not name it
+            var items = t.NameScope.Find<ItemsPresenter>("PART_ItemsPresenter")!;
+            items.AddHandler(RequestBringIntoViewEvent, (_, e) => // here, below the scrolling presenter, so it sees the adjusted request
+            {
+                if (e.TargetObject is not Visual target || target.TranslatePoint(e.TargetRect.Position, items) is not { } at) return;
+                e.TargetRect = new Rect(scroller.Offset.X, at.Y, 1, e.TargetRect.Height);
+                e.TargetObject = items;
+            });
+            void Follow()
+            {
+                bar.Maximum = System.Math.Max(0, scroller.Extent.Width - scroller.Viewport.Width);
+                bar.ViewportSize = scroller.Viewport.Width;
+                bar.Value = scroller.Offset.X;
+                bar.IsVisible = bar.Maximum > 0.5;
+            }
+            scroller.ScrollChanged += (_, _) => Follow();
+            bar.ValueChanged += (_, e) => scroller.Offset = scroller.Offset.WithX(e.NewValue);
+        };
+
+    // The row under the pointer, placeholders included.
+    private static CompareTreeItem? RowAt(object? source) => (source as Visual)?.FindAncestorOfType<TreeViewItem>(includeSelf: true)?.DataContext as CompareTreeItem;
+
+    // Ctrl+click picks (or unpicks) a row, the only way to outline rows; right-click opens the Copy / Cut / Paste / Remove menu for the picked rows, or for
+    // the row under the pointer alone when that one is not picked (bookmarks window only).
     private void Wire(TreeView tree, bool left)
     {
+        CompareTreeItem? pointed = null;
         tree.AddHandler(PointerPressedEvent, (_, e) =>
         {
             var point = e.GetCurrentPoint(tree).Properties;
-            if (DataContext is not AlignedTreesViewModel model || (e.Source as Control)?.FindAncestorOfType<TreeViewItem>() is not { DataContext: CompareTreeItem { IsSpacer: false } item }) return;
-            if (point.IsLeftButtonPressed && e.KeyModifiers.HasFlag(KeyModifiers.Control)) { model.TogglePick(left, item); e.Handled = true; }
+            var bookmarks = DataContext as BookmarksCompareViewModel;
+            pointed = null;
+            if (bookmarks is not null) bookmarks.ActiveLeft = left;
+            if (DataContext is not AlignedTreesViewModel model || RowAt(e.Source) is not { } item) return;
+            if (point.IsLeftButtonPressed && e.KeyModifiers.HasFlag(KeyModifiers.Control) && !item.IsSpacer) { model.TogglePick(left, item); e.Handled = true; }
             else if (point.IsRightButtonPressed)
             {
-                if (!item.IsMarked) model.SetMarked(left, [item]);
-                model.ClearSelection(!left); // the menu acts on the picked rows; the other side's highlight would only confuse
+                pointed = item;
+                if (bookmarks is not null) bookmarks.HoldPlacing = true; // selecting the row for the menu must not paste into it
+                model.ClearSelection(!left); // the menu acts on this side; the other side's highlight would only confuse
             }
-        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        }, RoutingStrategies.Tunnel);
+        tree.AddHandler(PointerPressedEvent, (_, _) => { if (DataContext is BookmarksCompareViewModel model) model.HoldPlacing = false; }, RoutingStrategies.Bubble, handledEventsToo: true);
         WireDrag(tree, left);
+        var content = new MenuItem { Header = "Select content" };
         var copy = new MenuItem { Header = "Copy", InputGesture = new KeyGesture(Key.C, KeyModifiers.Control) };
         var cut = new MenuItem { Header = "Cut", InputGesture = new KeyGesture(Key.X, KeyModifiers.Control) };
-        var delete = new MenuItem { Header = "Delete", InputGesture = new KeyGesture(Key.Delete) };
-        copy.Click += (_, _) => (DataContext as BookmarksCompareViewModel)?.Begin(left, false);
-        cut.Click += (_, _) => (DataContext as BookmarksCompareViewModel)?.Begin(left, true);
-        delete.Click += (_, _) => (DataContext as BookmarksCompareViewModel)?.Delete(left);
-        var menu = new ContextMenu { ItemsSource = new[] { copy, cut, delete } };
-        menu.Opening += (_, e) =>
+        var paste = new MenuItem { Header = "Paste", InputGesture = new KeyGesture(Key.V, KeyModifiers.Control) };
+        var remove = new MenuItem { Header = "Remove", InputGesture = new KeyGesture(Key.Delete) };
+        remove.TemplateApplied += (_, e) => { if (e.NameScope.Find<TextBlock>("PART_InputGestureText") is { } text) text.Text = "Del"; }; // Avalonia would print "Delete"
+        content.Click += (_, _) => { if (pointed is not null) (DataContext as AlignedTreesViewModel)?.SelectContent(left, pointed); };
+        copy.Click += (_, _) => (DataContext as BookmarksCompareViewModel)?.Begin(left, false, pointed);
+        cut.Click += (_, _) => (DataContext as BookmarksCompareViewModel)?.Begin(left, true, pointed);
+        paste.Click += (_, _) => { if (pointed is not null) (DataContext as BookmarksCompareViewModel)?.Paste(left, pointed); };
+        remove.Click += (_, _) => (DataContext as BookmarksCompareViewModel)?.Delete(left, pointed);
+        var menu = new ContextMenu { ItemsSource = new[] { content, copy, cut, paste, remove } };
+        menu.Opening += (_, e) => // in the bookmarks window the menu always opens: what cannot be done is greyed out and the status bar says why
         {
-            if (DataContext is not BookmarksCompareViewModel model || !(model.CanBegin(left, false) || model.CanDelete(left))) { e.Cancel = true; return; }
-            copy.IsEnabled = model.CanBegin(left, false);
-            cut.IsEnabled = model.CanBegin(left, true);
-            delete.IsEnabled = model.CanDelete(left);
+            if (DataContext is not BookmarksCompareViewModel model) { e.Cancel = true; return; }
+            content.IsEnabled = pointed is { IsSpacer: false, Node.Kind: CompareNodeKind.Folder } && pointed.Children.Any(c => !c.IsSpacer);
+            copy.IsEnabled = model.CanBegin(left, false, pointed);
+            cut.IsEnabled = model.CanBegin(left, true, pointed);
+            paste.IsEnabled = pointed is not null && model.CanPaste(pointed);
+            remove.IsEnabled = model.CanDelete(left, pointed);
+            if (!model.IsCarrying && model.WhyNot(left, false, pointed) is { } why) model.Status = why;
         };
         tree.ContextMenu = menu;
     }
 
-    private static readonly DataFormat<string> DragFormat = DataFormat.CreateStringApplicationFormat("bravebackup-bookmarks-side");
-
-    // Drag the picked rows (or the row under the pointer) to the other tree: Copy by default, Shift moves, like dragging between drives in a file manager.
+    // Dragging a row (or the picked rows) with the left button moves it, to a folder of either tree. Handled with the captured pointer inside the window,
+    // not with the system drag and drop, whose behaviour differs between desktops.
     private void WireDrag(TreeView tree, bool left)
     {
-        PointerPressedEventArgs? pressed = null;
+        (Point At, CompareTreeItem Row)? pressed = null;
+        var dragging = false;
+        var handle = this.FindControl<Border>("DittoHandle")!;
+        void End() { pressed = null; dragging = false; tree.Cursor = null; handle.IsVisible = false; }
+        CompareTreeItem? Under(PointerEventArgs e) =>
+            this.InputHitTest(e.GetPosition(this)) is Visual under && under.FindAncestorOfType<TreeView>(includeSelf: true) is not null ? RowAt(under) : null;
         tree.AddHandler(PointerPressedEvent, (_, e) =>
         {
-            pressed = e.GetCurrentPoint(tree).Properties.IsLeftButtonPressed && !e.KeyModifiers.HasFlag(KeyModifiers.Control)
-                && (e.Source as Control)?.FindAncestorOfType<TreeViewItem>() is { DataContext: CompareTreeItem { IsSpacer: false } } ? e : null;
-        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
-        tree.PointerReleased += (_, _) => pressed = null;
-        tree.PointerMoved += async (_, e) =>
+            End();
+            if (e.GetCurrentPoint(tree).Properties.IsLeftButtonPressed && !e.KeyModifiers.HasFlag(KeyModifiers.Control) && RowAt(e.Source) is { IsSpacer: false } row
+                && (e.Source as Visual)?.FindAncestorOfType<ToggleButton>(includeSelf: true) is null) pressed = (e.GetPosition(tree), row);
+        }, RoutingStrategies.Tunnel);
+        tree.AddHandler(PointerMovedEvent, (_, e) =>
         {
             if (pressed is not { } start || DataContext is not BookmarksCompareViewModel model) return;
-            if (!e.GetCurrentPoint(tree).Properties.IsLeftButtonPressed) { pressed = null; return; }
-            var d = e.GetPosition(tree) - start.GetPosition(tree);
-            if (d.X * d.X + d.Y * d.Y < 64) return;
-            pressed = null;
-            if ((start.Source as Control)?.FindAncestorOfType<TreeViewItem>()?.DataContext is CompareTreeItem { IsMarked: false } item) model.SetMarked(left, [item]);
-            if (!model.CanBegin(left, false)) return;
-            var data = new DataTransfer();
-            data.Add(DataTransferItem.Create(DragFormat, left ? "L" : "R"));
-            await DragDrop.DoDragDropAsync(start, data, DragDropEffects.Copy | DragDropEffects.Move);
-        };
-        DragDrop.SetAllowDrop(tree, true);
-        tree.AddHandler(DragDrop.DragOverEvent, (_, e) =>
+            if (!e.GetCurrentPoint(tree).Properties.IsLeftButtonPressed) { End(); return; }
+            var d = e.GetPosition(tree) - start.At;
+            if (!dragging && d.X * d.X + d.Y * d.Y < 64) return;
+            dragging = true;
+            var why = model.WhyNot(left, true, start.Row);
+            var place = Under(e) is { } under && !ReferenceEquals(under, start.Row) ? under : null;
+            var there = why is null && place is not null && model.AlreadyAt(left, place, start.Row);
+            string? into = null;
+            if (why is null && !there && place is not null) (why, into) = model.DropTarget(left, place, start.Row);
+            tree.Cursor = why is not null ? DropCursors.No : into is not null ? DropCursors.Into : DropCursors.Move;
+            handle.IsVisible = there;
+            var at = e.GetPosition(this);
+            Canvas.SetLeft(handle, at.X + 14); Canvas.SetTop(handle, at.Y + 10);
+            model.Status = why ?? (there ? "〃 Already there: releasing changes nothing."
+                : into is not null ? "Release to move into " + into + "." : "Release on a folder, an empty row or a bookmark to move there.");
+        }, RoutingStrategies.Bubble, handledEventsToo: true);
+        tree.AddHandler(PointerReleasedEvent, (_, e) =>
         {
-            var move = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
-            var ok = DropTarget(e, left) is { } t && DataContext is BookmarksCompareViewModel model && (model.WhyNot(t.FromLeft, move) is not { } why || Say(model, why));
-            e.DragEffects = ok ? (move ? DragDropEffects.Move : DragDropEffects.Copy) : DragDropEffects.None;
-            e.Handled = true;
-        });
-        tree.AddHandler(DragDrop.DropEvent, (_, e) =>
-        {
-            if (DropTarget(e, left) is { } t && DataContext is BookmarksCompareViewModel model) model.Drop(t.FromLeft, e.KeyModifiers.HasFlag(KeyModifiers.Shift), t.Place);
-            e.Handled = true;
-        });
+            var (start, moved) = (pressed, dragging);
+            End();
+            if (!moved || start is not { } from || DataContext is not BookmarksCompareViewModel model) return;
+            if (Under(e) is not { } place || ReferenceEquals(place, from.Row)) { model.Status = "Nothing moved."; return; }
+            model.Drop(left, true, place, from.Row);
+        }, RoutingStrategies.Bubble, handledEventsToo: true);
+        tree.PointerCaptureLost += (_, _) => End();
     }
-
-    private static bool Say(BookmarksCompareViewModel model, string why) { model.Status = why; return false; }
-
-    // The row under the pointer and the side the drag came from; null when the drag is not from the other tree.
-    private static (bool FromLeft, CompareTreeItem Place)? DropTarget(DragEventArgs e, bool dropLeft) =>
-        e.DataTransfer.TryGetValue(DragFormat) is { } from && (from == "L") != dropLeft
-        && (e.Source as Control)?.FindAncestorOfType<TreeViewItem>()?.DataContext is CompareTreeItem place ? (from == "L", place) : null;
 }

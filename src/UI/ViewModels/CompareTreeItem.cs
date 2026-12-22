@@ -85,6 +85,12 @@ public sealed partial class CompareTreeItem : ObservableObject
     /// <summary>Gets or sets whether the user picked the row (shown with an outline, not a filled highlight).</summary>
     [ObservableProperty] private bool _isMarked;
 
+    /// <summary>Gets or sets whether the row was cut and waits to be pasted (shown greyed out).</summary>
+    [ObservableProperty] private bool _isCut;
+
+    /// <summary>Gets or sets whether what was just dropped is this row, so nothing changed (shown with a ditto mark).</summary>
+    [ObservableProperty] private bool _isDitto;
+
     /// <summary>Gets or sets whether the children are shown.</summary>
     [ObservableProperty] private bool _isExpanded;
 

@@ -24,14 +24,36 @@ public sealed class CopyPlanTests : IDisposable
         var plan = BookmarksCopyPlan.ForTarget(Component(source.Root, "bookmarks"));
         Assert.True(plan.IsLive); Assert.True(plan.CanWrite);
 
-        var added = plan.AddEntries([new BookmarkEntry("bookmark_bar", [], "New", "https://new.test/"), new BookmarkEntry("bookmark_bar", [], "Home again", "https://a.test/")], DateTimeOffset.UtcNow);
+        var added = Apply(plan, Add("New", "https://new.test/"), Add("Home again", "https://a.test/"));
         var text = System.Text.Encoding.UTF8.GetString(added);
         Assert.Contains("https://new.test/", text); Assert.Contains("https://gone.test/", text); Assert.Equal(1, text.Split("https://a.test/").Length - 1);   // the existing address is not added twice
-        Assert.Equal("nothing", Assert.Throws<InvalidDataException>(() => plan.AddEntries([new BookmarkEntry("bookmark_bar", [], "Home", "https://a.test/")], DateTimeOffset.UtcNow)).Message);
+        Assert.Equal("nothing", Assert.Throws<InvalidDataException>(() => Apply(plan, Add("Home", "https://a.test/"))).Message);
 
-        var removed = System.Text.Encoding.UTF8.GetString(plan.RemoveEntries([new BookmarkRemoval("bookmark_bar", [], "Gone", "https://gone.test/")]));
+        var removed = System.Text.Encoding.UTF8.GetString(Apply(plan, new BookmarkStep.Remove([new BookmarkRemoval("bookmark_bar", [], "Gone", "https://gone.test/")])));
         Assert.DoesNotContain("gone.test", removed); Assert.Contains("https://a.test/", removed);
-        Assert.Equal("nothing", Assert.Throws<InvalidDataException>(() => plan.RemoveEntries([new BookmarkRemoval("bookmark_bar", [], "Nope", "https://nope.test/")])).Message);
+        Assert.Equal("nothing", Assert.Throws<InvalidDataException>(() => Apply(plan, new BookmarkStep.Remove([new BookmarkRemoval("bookmark_bar", [], "Nope", "https://nope.test/")]))).Message);
+    }
+
+    private static BookmarkStep Add(string title, string url) => new BookmarkStep.Add([new BookmarkEntry("bookmark_bar", [], title, url)]);
+    private static byte[] Apply(BookmarksCopyPlan plan, params BookmarkStep[] steps) => plan.Apply(steps, DateTimeOffset.UtcNow);
+
+    [Fact]
+    public void StepsRunInOrderAndAMoveKeepsTheNodeAndWhatIsInside()
+    {
+        var (app, profile) = _fx.Profile("Stable", "Default", CompareFixture.Marks(("Home", "https://a.test/")).Replace("\"name\":\"Home\"", "\"guid\":\"kept\",\"name\":\"Home\""));
+        using var source = InstalledBraveSource.ForProfile(app, profile, _fx.Workspace);
+        var plan = BookmarksCopyPlan.ForTarget(Component(source.Root, "bookmarks"));
+
+        var bytes = Apply(plan,
+            new BookmarkStep.Add([new BookmarkEntry("other", ["Box"], "", "")]),                                             // an empty folder
+            new BookmarkStep.Move([new BookmarkRemoval("bookmark_bar", [], "Home", "https://a.test/")], "other", ["Box"]),
+            new BookmarkStep.Move([new BookmarkRemoval("other", [], "Box", null)], "bookmark_bar", ["Shelf"]),
+            new BookmarkStep.Move([new BookmarkRemoval("bookmark_bar", [], "Shelf", null)], "bookmark_bar", ["Shelf", "Box"]));   // into itself: stays
+
+        var file = BraveBookmarksParser.Parse(System.Text.Encoding.UTF8.GetString(bytes));
+        var entry = Assert.Single(BraveBookmarksCompare.Flatten(file));
+        Assert.Equal("bookmark_bar/Shelf/Box/Home", string.Join("/", entry.Folders.Prepend(entry.Root).Append(entry.Title)));
+        Assert.Contains("\"kept\"", System.Text.Encoding.UTF8.GetString(bytes));
     }
 
     [Fact]
@@ -42,7 +64,7 @@ public sealed class CopyPlanTests : IDisposable
         var plan = BookmarksCopyPlan.ForTarget(Component(source.Root, "bookmarks"));
         File.WriteAllText(profile.BookmarksPath, CompareFixture.Marks(("Home", "https://a.test/"), ("Meanwhile", "https://m.test/")));
         var changed = File.ReadAllBytes(profile.BookmarksPath);
-        Assert.Equal("Changed since compared", Assert.Throws<InvalidOperationException>(() => plan.AddEntries([new BookmarkEntry("bookmark_bar", [], "New", "https://new.test/")], DateTimeOffset.UtcNow)).Message);
+        Assert.Equal("Changed since compared", Assert.Throws<InvalidOperationException>(() => Apply(plan, Add("New", "https://new.test/"))).Message);
         Assert.Equal(changed, File.ReadAllBytes(profile.BookmarksPath));
     }
 

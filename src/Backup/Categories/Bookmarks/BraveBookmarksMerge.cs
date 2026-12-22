@@ -27,6 +27,19 @@ public enum BookmarkResolution
 /// </summary>
 public sealed record BookmarkRemoval(string Root, IReadOnlyList<string> Folders, string Title, string? Url);
 
+/// <summary>One change to a Bookmarks file; steps are applied in the order the user made them.</summary>
+public abstract record BookmarkStep
+{
+    /// <summary>Adds bookmarks at the root and folders each entry names; an entry without an address only creates that folder.</summary>
+    public sealed record Add(IReadOnlyList<BookmarkEntry> Entries) : BookmarkStep;
+
+    /// <summary>Deletes bookmarks and folders.</summary>
+    public sealed record Remove(IReadOnlyList<BookmarkRemoval> Items) : BookmarkStep;
+
+    /// <summary>Moves bookmarks and folders of the file into the folder at <see cref="Folders"/> under <see cref="Root"/> of the same file.</summary>
+    public sealed record Move(IReadOnlyList<BookmarkRemoval> Items, string Root, IReadOnlyList<string> Folders) : BookmarkStep;
+}
+
 /// <summary>The merged Bookmarks file bytes and what changed; contains no bookmark contents.</summary>
 public sealed record BookmarkMergeResult(byte[] Json, int Added, int Retitled, int Moved, int FoldersCreated);
 
@@ -57,26 +70,12 @@ public static class BraveBookmarksMerge
         var nextId = MaxId(roots) + 1; var stamp = ((now.ToUnixTimeMilliseconds() * 1000L) + 11_644_473_600_000_000L).ToString(CultureInfo.InvariantCulture);
         int added = 0, retitled = 0, moved = 0, folders = 0; var used = new HashSet<JsonNode>(ReferenceEqualityComparer.Instance);
 
-        JsonObject Folder(JsonObject root, IReadOnlyList<string> path)
-        {
-            var current = root;
-            foreach (var name in path)
-            {
-                var children = current["children"] as JsonArray ?? (JsonArray)(current["children"] = new JsonArray());
-                var next = children.OfType<JsonObject>().FirstOrDefault(c => (string?)c["type"] == "folder" && (string?)c["name"] == name);
-                if (next is null)
-                {
-                    next = new JsonObject { ["children"] = new JsonArray(), ["date_added"] = stamp, ["date_modified"] = stamp, ["guid"] = Guid.NewGuid().ToString(), ["id"] = (nextId++).ToString(CultureInfo.InvariantCulture), ["name"] = name, ["type"] = "folder" };
-                    children.Add(next); folders++;
-                }
-                current = next;
-            }
-            return current;
-        }
+        JsonObject Folder(JsonObject root, IReadOnlyList<string> path) => Ensure(root, path, stamp, ref nextId, ref folders);
         JsonObject RootFor(string key) => roots[key] as JsonObject ?? roots["other"] as JsonObject ?? roots.Select(p => p.Value).OfType<JsonObject>().FirstOrDefault() ?? throw new InvalidDataException("The target has no bookmark roots.");
         void AddUrl(BookmarkEntry entry)
         {
             var folder = Folder(RootFor(entry.Root), entry.Folders);
+            if (entry.Url.Length == 0) { added++; return; } // an empty folder
             ((JsonArray)(folder["children"] ??= new JsonArray())).Add(new JsonObject { ["date_added"] = stamp, ["guid"] = Guid.NewGuid().ToString(), ["id"] = (nextId++).ToString(CultureInfo.InvariantCulture), ["name"] = entry.Title, ["type"] = "url", ["url"] = entry.Url });
             added++;
         }
@@ -127,18 +126,83 @@ public static class BraveBookmarksMerge
         var removed = 0;
         foreach (var item in removals)
         {
-            var current = roots[item.Root] as JsonObject;
-            foreach (var name in item.Folders)
-                current = (current?["children"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(c => (string?)c["type"] == "folder" && (string?)c["name"] == name);
-            if (current?["children"] is not JsonArray list) continue;
-            var node = list.OfType<JsonObject>().FirstOrDefault(c => item.Url is null
-                ? (string?)c["type"] == "folder" && (string?)c["name"] == item.Title
-                : (string?)c["type"] == "url" && (string?)c["url"] == item.Url && (string?)c["name"] == item.Title);
-            if (node is null) continue;
-            list.Remove(node); removed++;
+            if (Find(roots, item) is not { } found) continue;
+            found.List.Remove(found.Node); removed++;
         }
         document.Remove("checksum");
         return (Encoding.UTF8.GetBytes(document.ToJsonString(Options)), removed);
+    }
+
+    /// <summary>
+    /// Moves bookmarks and folders into another folder of the same file; the node itself moves, so its GUID, date and unknown fields stay. A folder that meets
+    /// a folder of the same name is merged into it, and a bookmark with the same address and title as one already there is dropped. Items that are not found,
+    /// and a folder whose destination lies inside itself, stay where they are.
+    /// </summary>
+    /// <returns>The new file and how many items moved.</returns>
+    public static (byte[] Json, int Moved) Move(ReadOnlySpan<byte> json, IEnumerable<BookmarkRemoval> items, string root, IReadOnlyList<string> folders, DateTimeOffset now)
+    {
+        if (json.StartsWith(new byte[] { 0xEF, 0xBB, 0xBF })) json = json[3..];
+        var document = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { AllowTrailingCommas = true }) as JsonObject
+                       ?? throw new InvalidDataException("The Bookmarks file is not an object.");
+        var roots = document["roots"] as JsonObject ?? throw new InvalidDataException("The Bookmarks file has no roots.");
+        var nextId = MaxId(roots) + 1; var created = 0; var moved = 0;
+        var stamp = ((now.ToUnixTimeMilliseconds() * 1000L) + 11_644_473_600_000_000L).ToString(CultureInfo.InvariantCulture);
+        foreach (var item in items)
+        {
+            if (Find(roots, item) is not { } found) continue;
+            var destination = Ensure(roots[root] as JsonObject ?? throw new InvalidDataException("The file has no such bookmark root."), folders, stamp, ref nextId, ref created);
+            var children = destination["children"] as JsonArray ?? (JsonArray)(destination["children"] = new JsonArray());
+            if (ReferenceEquals(children, found.List)) continue;
+            var inside = false;
+            for (JsonNode? p = destination; p is not null; p = p.Parent) inside |= ReferenceEquals(p, found.Node);
+            if (inside) continue;
+            found.List.Remove(found.Node);
+            Put(children, found.Node);
+            moved++;
+        }
+        document.Remove("checksum");
+        return (Encoding.UTF8.GetBytes(document.ToJsonString(Options)), moved);
+
+        static void Put(JsonArray into, JsonObject node)
+        {
+            var same = into.OfType<JsonObject>().FirstOrDefault(c => (string?)c["type"] == (string?)node["type"] && (string?)c["name"] == (string?)node["name"]
+                                                                  && (string?)c["url"] == (string?)node["url"]);
+            if (same is null) { into.Add(node); return; }
+            if ((string?)node["type"] != "folder" || node["children"] is not JsonArray list) return;
+            var target = same["children"] as JsonArray ?? (JsonArray)(same["children"] = new JsonArray());
+            foreach (var child in list.OfType<JsonObject>().ToList()) { list.Remove(child); Put(target, child); }
+        }
+    }
+
+    // The folder at <path> below <root>, creating the folders that are missing.
+    private static JsonObject Ensure(JsonObject root, IReadOnlyList<string> path, string stamp, ref long nextId, ref int created)
+    {
+        var current = root;
+        foreach (var name in path)
+        {
+            var children = current["children"] as JsonArray ?? (JsonArray)(current["children"] = new JsonArray());
+            var next = children.OfType<JsonObject>().FirstOrDefault(c => (string?)c["type"] == "folder" && (string?)c["name"] == name);
+            if (next is null)
+            {
+                next = new JsonObject { ["children"] = new JsonArray(), ["date_added"] = stamp, ["date_modified"] = stamp, ["guid"] = Guid.NewGuid().ToString(), ["id"] = (nextId++).ToString(CultureInfo.InvariantCulture), ["name"] = name, ["type"] = "folder" };
+                children.Add(next); created++;
+            }
+            current = next;
+        }
+        return current;
+    }
+
+    // The node a removal names and the list holding it.
+    private static (JsonArray List, JsonObject Node)? Find(JsonObject roots, BookmarkRemoval item)
+    {
+        var current = roots[item.Root] as JsonObject;
+        foreach (var name in item.Folders)
+            current = (current?["children"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(c => (string?)c["type"] == "folder" && (string?)c["name"] == name);
+        if (current?["children"] is not JsonArray list) return null;
+        var node = list.OfType<JsonObject>().FirstOrDefault(c => item.Url is null
+            ? (string?)c["type"] == "folder" && (string?)c["name"] == item.Title
+            : (string?)c["type"] == "url" && (string?)c["url"] == item.Url && (string?)c["name"] == item.Title);
+        return node is null ? null : (list, node);
     }
 
     private static long MaxId(JsonNode? node)

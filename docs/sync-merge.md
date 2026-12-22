@@ -30,10 +30,14 @@ Each side is one root:
 ![Main window](screenshots/sync-merge-window.png)
 
 - **Main window.** Installations, profiles and components side by side with a sign per row (`=` same, `≠` differs, `?` not compared). Filters (All, ≠ Diffs,
-  = Same), Expand/Collapse, Swap, Refresh, Align/Unpair/Clear alignment. **Compare bookmarks…** opens the Bookmarks window for two Bookmarks components;
-  **Compare component…** opens the Component window for two components of the same kind (Settings, Extensions, Sessions, Tab Manager Plus, Passwords).
+  = Same), Expand/Collapse, Swap, Refresh, Align/Unpair/Clear alignment. **Compare…** works on the same component selected on both sides, once their
+  profiles face each other (matched by name, or aligned by hand): Bookmarks open the Bookmarks window, the others (Settings, Extensions, Sessions, Tab Manager Plus, Passwords) the Component window.
 - **Bookmarks window.** The main folders (Bookmarks bar, Other bookmarks, Mobile bookmarks) side by side, folders first and then bookmarks, each by name.
   Folders pair by name and bookmarks by address; a bookmark with another title differs. See [Copying bookmarks](#copying-bookmarks).
+- **Sources.** A source (installation, backup or export folder) is on one side only: the other list shows it greyed out, and picking the same file or folder with
+  **Backup…** / **Folder…** is refused. Two profiles of one installation therefore cannot be compared with each other here.
+- **Scrolling.** In all three windows both panes scroll up and down together. Each pane has its own bar under it for long names and addresses; a sideways
+  swipe or Shift+wheel works too. Clicking or dragging a row never moves the view sideways.
 - **Component window.** The items of one component, aligned the same way. Settings can be copied, the other components are compare-only
   ([why](#what-can-be-copied)).
 
@@ -57,17 +61,35 @@ A component that cannot be read shows a short reason in its row and `?`; nothing
 
 ## Copying bookmarks
 
-Pick rows with a click (Ctrl+click for several; picking a folder picks everything inside it), then:
+Click a row to highlight it; **Ctrl+click** picks rows (the outline), several at a time, and picking a folder picks everything inside it; picking its rows one by one never picks the folder itself.
+**Select content** (right-click a folder) picks what is inside and opens the folder. Clicking outside the table (also its scroll bars) clears the highlight,
+Ctrl+click outside it clears the picks. An action means the picked rows; a row that is right-clicked or dragged without being picked is acted on alone. Then:
 
-- **Copy** (right-click, Ctrl+C) or **Cut** (Ctrl+X, a move), then click the destination folder, an empty row or a bookmark on the other side, or press
+- **Copy** (right-click, Ctrl+C) goes to the **other side**: click the destination folder, an empty row or a bookmark there, or press
   **New folder in Other bookmarks**, which puts them in a new folder named `<where from> · N folders · M links`.
-- **Drag and drop** between the trees does the same: Copy by default, **Shift** moves. A drop that is not possible says why in the status line.
-- **Delete** marks the picked rows of a writable side to be removed on Apply.
+- **Cut** (right-click, Ctrl+X) greys the rows out until they are pasted, on **either side**: right-click the destination and choose **Paste**, or select it and
+  press Ctrl+V; a plain click completes it only on the other side. Esc cancels.
+- **Drag** with the left button moves, within a tree or to the other one; use Copy to keep the original. Over a folder the pointer
+  turns into an arrow with a folder, over a place that refuses the drop into the "not allowed" sign.
+- **Remove** (right-click, Del) takes rows out of a writable side.
 
-The result shows in the tree at once, marked `to be added` / `to be removed`, but stays **pending**: **Undo pending changes** takes it back, **Abort** closes
-without writing. One side receives per Apply. A bookmark that is already in the target folder with the same address is not added twice; folders with the same
-name are merged into. Moving and deleting need the source side to be writable, and the removals run as a **second Apply** after the copy was written, so a
-failed copy never loses the original.
+The right-click menu always opens; what cannot be done is greyed out and the status line says why. Dropping or pasting what the destination already has (a
+bookmark with that address, or a folder of that name with all of that content) changes nothing and adds no undo step: the existing row gets a ditto mark
+`〃`, and a drag shows `〃` at the pointer before release. Picking a whole main folder and putting it into the same main folder of the other side means its
+content.
+
+The trees show the result at once, as the files will be after Apply (also while Brave is running): moved and removed rows leave their place, and new or
+moved ones are noted `to be added` / `moved`. It all stays **pending**: **Ctrl+Z** / **Ctrl+Y** (**Undo** / **Redo**)
+step back and forth, **Discard changes** drops everything and the undo history, **Abort** closes without writing. Copies, removals and moves within a side can
+affect both sides. What was moved can be moved back, in either direction. Folders closed where they came from arrive closed. Folders with the same name are merged into. Moving and removing need that side to be
+writable.
+
+**Apply** writes one side's file at a time, each file once, so with changes on both sides it is pressed twice. The side items were moved from is written last,
+so a failed copy never loses the original. When each side would give up items the other does not have yet, Apply is refused (the hint says so):
+undo the moves in one direction, Apply, and move the rest in a new comparison. After the first write nothing can be edited or undone in this window. Rolling back a write closes the window
+without going on to the other side.
+
+Folders facing each other open and close together. Between two installed browsers, **Mobile bookmarks** is shown only when one of them has bookmarks in it.
 
 ## Settings
 
@@ -119,7 +141,7 @@ version do not change; everything else in the archive is copied byte for byte. W
 | Backup (`Compare/`) | `ICompareSource`, `InstalledBraveSource`, `ArchiveSource`, `ExportFolderSource`, `CompareNode`, `NodeComparer`, `ComponentLeaves`, `LiveComponents`, `ArchiveReader`, `ArchiveComponents`, `BookmarksCopyPlan`, `SettingsCopyPlan`, `ArchiveWriteBack`, `ExportWriteBack`, `WriteBackTarget`, `SampleData` |
 | Backup (`Restore/`) | `BraveFileWriteSession` (guarded live write), `BraveBookmarksMergeSession` |
 | Platform | `CompareWorkspace` |
-| UI | `CompareWindowViewModel`, `AlignedTreesViewModel`, `BookmarksCompareViewModel`, `LeafCompareViewModel`, `ApplyingCompareViewModel`, windows and `OperationPanel` |
+| UI | `CompareWindowViewModel`, `AlignedTreesViewModel`, `BookmarksCompareViewModel`, `LeafCompareViewModel`, `ApplyingCompareViewModel`, windows, `OperationPanel`, `LevelMargin` (tree indentation), `DropCursors` (drag cursors) |
 | Executable | `src/SyncMerge` (the stand-alone window) |
 
 ## Tests

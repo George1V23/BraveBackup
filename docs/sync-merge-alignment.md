@@ -9,16 +9,16 @@ Below a pair of folders (installations, profiles) the children of the two sides 
 - **By name** (`CompareNode.Key`, case-insensitive). A folder only pairs with a folder, a component only with a component of the same name.
 - **Order:** folders first, then components and items, each by name with digit runs compared by value, upper and lower case alike (Beyond Compare, WinMerge and Meld order rows this way).
 - **One row per pair.** Paired rows face each other; a node with no partner faces a blank placeholder as tall as the node's visible subtree, so rows stay level (WinMerge and Meld show an empty slot, Beyond Compare an orphan row).
-- **Signs between the trees:** `=` same, `≠` differs, `?` not compared yet (Beyond Compare's centre column). Rows paired by hand get `⇄`.
+- **Signs between the trees:** `=` same, `≠` differs, `?` not compared yet (Beyond Compare's centre column). Rows paired by hand show the same signs.
 - Expanding or collapsing a row does the same to the row facing it; placeholders resize.
 - The filters (All / Diffs / Same) hide rows on both sides together and keep the path to a match.
 - Two roots of the same kind (two installations) are compared with each other whatever their names.
 
 ## Pairing by hand (Beyond Compare's "Align With")
 
-Select one node on each side and press **Align selected**. Allowed only when both nodes are the same kind (and, for components, the same category) **and sit at the same level of one folder pair**, i.e. their parents already face each other. This is Beyond Compare's rule: "Align With only works within the same tree level" and never pairs a file with a folder. To compare two profiles with different names (for example `Default` against `Profile 2`), pair the profiles; their children then match by name, and two components under them can be opened side by side (**Compare bookmarks…**, **Compare component…**). Components of profiles that are not paired are refused: pair the parents first.
+Select one node on each side and press **Align selected**. Allowed only when both nodes are the same kind (and, for components, the same category) **and sit at the same level of one folder pair**, i.e. their parents already face each other. This is Beyond Compare's rule: "Align With only works within the same tree level" and never pairs a file with a folder. The **bookmarks window** also pairs folders of different levels: the shallower folder (the left one on a tie) keeps its place and the deeper one is shown beside it, in the other tree, as if it lived in the same parent (`NodeComparer` context with the depth map). A pair that cannot be placed is dropped with a status message. After aligning, the selection is cleared. To compare two profiles with different names (for example `Default` against `Profile 2`), pair the profiles; their children then match by name, and two components under them can be compared (**Compare…**). Components of profiles that do not face each other cannot be compared: pair the profiles first.
 
-A node has one partner. **Unpair** returns the selected nodes to name matching; **Clear alignment** removes every manual pairing. Pairing happens before comparing, so paired nodes are compared with each other.
+A node has one partner. **Unpair** returns the selected nodes to name matching; **Clear alignment** removes every manual pairing and is available only when there is one. **Align selected** is unavailable for two rows that already face each other. Pairing happens before comparing, so paired nodes are compared with each other.
 
 The pairing only changes what is shown; the working copies and the real data are untouched.
 

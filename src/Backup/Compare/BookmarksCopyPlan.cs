@@ -43,33 +43,44 @@ public sealed class BookmarksCopyPlan
     public static BookmarksCopyPlan ForTarget(CompareNode to) => Build(to, to);
 
     /// <summary>
-    /// Adds the bookmarks (their destination root and folders are in each entry) to a copy of the target's bookmarks, skipping any that already exist
-    /// in the same folder with the same address, and returns the complete new Bookmarks file. Nothing is removed from the target.
+    /// Applies the steps, in order, to a copy of the target's bookmarks and returns the complete new Bookmarks file. An added bookmark that already exists in
+    /// the same folder with the same address is skipped. Nothing is removed beyond what a Remove or Move step names.
     /// </summary>
     /// <exception cref="InvalidOperationException">The live target file changed since it was compared ("Changed since compared").</exception>
-    /// <exception cref="InvalidDataException">Nothing would be added ("nothing").</exception>
-    public byte[] AddEntries(IEnumerable<BookmarkEntry> entries, DateTimeOffset now)
+    /// <exception cref="InvalidDataException">The steps would change nothing ("nothing").</exception>
+    public byte[] Apply(IEnumerable<BookmarkStep> steps, DateTimeOffset now)
     {
         EnsureTargetUnchanged();
-        var bytes = File.ReadAllBytes(Copy(To).Path);
-        var present = BraveBookmarksCompare.Flatten(Parse(bytes)).Select(e => e.LocationKey + "\u0002" + e.Url).ToHashSet(StringComparer.Ordinal);
-        var items = entries.Where(e => present.Add(e.LocationKey + "\u0002" + e.Url)).Select(e => new BookmarkComparisonItem(BookmarkDifference.OnlyInSource, e, null)).ToList();
-        if (items.Count == 0) throw new InvalidDataException("nothing");
-        var result = BraveBookmarksMerge.Merge(bytes, new BookmarkComparison(items, new Dictionary<string, string>()), _ => BookmarkResolution.Add, now);
-        return result.Json;
+        var bytes = Replay(File.ReadAllBytes(Copy(To).Path), steps, now, out var changed);
+        if (changed == 0) throw new InvalidDataException("nothing");
+        return bytes;
     }
 
-    /// <summary>
-    /// Deletes the moved items from a copy of the target's bookmarks and returns the complete new Bookmarks file; only the listed items are removed.
-    /// </summary>
-    /// <exception cref="InvalidOperationException">The live target file changed since it was compared ("Changed since compared").</exception>
-    /// <exception cref="InvalidDataException">None of the items was found ("nothing").</exception>
-    public byte[] RemoveEntries(IEnumerable<BookmarkRemoval> removals)
+    /// <summary>The addresses in the bookmarks of the node's working copy once the steps are applied (no steps: as compared). Reads only.</summary>
+    public static HashSet<string> Addresses(CompareNode node, IEnumerable<BookmarkStep> steps) =>
+        BraveBookmarksCompare.Flatten(Parse(Replay(File.ReadAllBytes(Copy(node).Path), steps, DateTimeOffset.UtcNow, out _))).Select(e => e.Url).ToHashSet(StringComparer.Ordinal);
+
+    private static byte[] Replay(byte[] bytes, IEnumerable<BookmarkStep> steps, DateTimeOffset now, out int changed)
     {
-        EnsureTargetUnchanged();
-        var (json, removed) = BraveBookmarksMerge.Remove(File.ReadAllBytes(Copy(To).Path), removals);
-        if (removed == 0) throw new InvalidDataException("nothing");
-        return json;
+        changed = 0;
+        foreach (var step in steps)
+        {
+            int count;
+            switch (step)
+            {
+                case BookmarkStep.Add add:
+                    var present = BraveBookmarksCompare.Flatten(Parse(bytes)).Select(e => e.LocationKey + "\u0002" + e.Url).ToHashSet(StringComparer.Ordinal);
+                    var items = add.Entries.Where(e => present.Add(e.LocationKey + "\u0002" + e.Url)).Select(e => new BookmarkComparisonItem(BookmarkDifference.OnlyInSource, e, null)).ToList();
+                    count = items.Count;
+                    if (count > 0) bytes = BraveBookmarksMerge.Merge(bytes, new BookmarkComparison(items, new Dictionary<string, string>()), _ => BookmarkResolution.Add, now).Json;
+                    break;
+                case BookmarkStep.Remove remove: (bytes, count) = BraveBookmarksMerge.Remove(bytes, remove.Items); break;
+                case BookmarkStep.Move move: (bytes, count) = BraveBookmarksMerge.Move(bytes, move.Items, move.Root, move.Folders, now); break;
+                default: throw new InvalidOperationException("Unknown step.");
+            }
+            changed += count;
+        }
+        return bytes;
     }
 
     /// <summary>Compares the working copies of two Bookmarks components. Reads only.</summary>

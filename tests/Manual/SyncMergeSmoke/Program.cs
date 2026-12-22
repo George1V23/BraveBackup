@@ -66,6 +66,13 @@ async Task RunAsync()
 
     // Two installations: children are matched by name, folders first, then files by name.
     await Load("Brave Stable  (all", "Brave Beta  (all");
+    {
+        var lists = window.GetVisualDescendants().OfType<ComboBox>().Take(2).ToList();
+        lists[1].IsDropDownOpen = true; await Task.Delay(300);
+        var offered = Enumerable.Range(0, lists[1].ItemCount).Select(i => lists[1].ContainerFromIndex(i) as ComboBoxItem).Where(c => c is not null).ToList();
+        Check(offered.Any(c => c!.DataContext == model.LeftChoice && !c.IsEnabled) && offered.Any(c => c!.DataContext != model.LeftChoice && c.IsEnabled), "the right list greys out the source shown on the left");
+        lists[1].IsDropDownOpen = false; await Task.Delay(100);
+    }
     Dump();
     var (sDefault, bDefault) = (Find(model.LeftRoots, "Default"), Find(model.RightRoots, "Default"));
     var (sProfile1, bProfile2) = (Find(model.LeftRoots, "Profile 1"), Find(model.RightRoots, "Profile 2"));
@@ -101,7 +108,7 @@ async Task RunAsync()
     Check(!Rows(model.LeftRoots).Concat(Rows(model.RightRoots)).Any(r => r.IsSpacer && (r.Partner == sProfile1 || r.Partner == bProfile2)), "no placeholder is left for the paired profiles");
     // Now two components under paired profiles can be compared in detail.
     model.LeftSelected = Part(sProfile1, "Bookmarks"); model.RightSelected = Part(bProfile2, "Bookmarks"); await Task.Delay(100);
-    Check(model.CompareBookmarksCommand.CanExecute(null), "two Bookmarks components can be opened side by side");
+    Check(model.CompareCommand.CanExecute(null), "two Bookmarks components under paired profiles can be compared");
     model.LeftSelected = sProfile1; model.RightSelected = bProfile2; await Task.Delay(100);
     Check(model.UnpairCommand.CanExecute(null), "a manual pairing can be undone");
     model.UnpairCommand.Execute(null); await Task.Delay(200);
@@ -164,7 +171,7 @@ async Task RunAsync()
     Check(model.LeftRoots[0].Node!.Kind == BraveBackup.Backup.Compare.CompareNodeKind.Installation, "an export folder opens as one profile");
     await Pair(exportLeft, exportRight);
     model.LeftSelected = Part(Find(model.LeftRoots, "Stable-Default"), "Bookmarks"); model.RightSelected = Part(Find(model.RightRoots, "Beta-Default"), "Bookmarks"); await Task.Delay(100);
-    Check(model.CompareBookmarksCommand.CanExecute(null), "two exports can be paired by hand and their bookmarks compared");
+    Check(model.CompareCommand.CanExecute(null), "two exports can be paired by hand and their bookmarks compared");
     var exportFolder = ((ExportTarget)model.RightSelected.Node!.WriteBack!).Folder;
     var intoExport = new BookmarksCompareViewModel(model.LeftSelected.Node!, model.RightSelected.Node!, "a", "b");
     intoExport.ExpandAllCommand.Execute(null); await Task.Delay(200);
@@ -177,13 +184,14 @@ async Task RunAsync()
     await Load("Brave Stable  (all", "Brave Beta  (all");
 
     // Bookmarks leaf window: compare, abort leaves the target untouched, apply writes through the restore engine, rollback restores it exactly.
+    (sDefault, bDefault) = (Find(model.LeftRoots, "Default"), Find(model.RightRoots, "Default")); // the rows of the reloaded sources
     var (aMarks, cMarks) = (Part(sDefault, "Bookmarks"), Part(bDefault, "Bookmarks"));
     model.LeftSelected = aMarks; model.RightSelected = cMarks; await Task.Delay(100);
-    Check(model.CompareBookmarksCommand.CanExecute(null), "Compare bookmarks is available for two Bookmarks components");
+    Check(model.CompareCommand.CanExecute(null), "Compare is available for two Bookmarks components");
     model.LeftSelected = Part(sDefault, "Settings"); await Task.Delay(100);
-    Check(!model.CompareBookmarksCommand.CanExecute(null) && !model.CompareComponentCommand.CanExecute(null), "no detail window is offered for two different components");
+    Check(!model.CompareCommand.CanExecute(null), "no detail window is offered for two different components");
     model.RightSelected = Part(bDefault, "Settings"); await Task.Delay(100);
-    Check(model.CompareComponentCommand.CanExecute(null) && !model.CompareBookmarksCommand.CanExecute(null), "Compare component is offered for two Settings components, Compare bookmarks is not");
+    Check(model.CompareCommand.CanExecute(null), "Compare is offered for two Settings components");
     string HashOf(string path) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)));
     var safety = Path.Combine(Path.GetTempPath(), "sync-merge-smoke-safety-" + Guid.NewGuid().ToString("N"));
     var live = cMarks.Node!.LivePath!;
@@ -223,6 +231,20 @@ async Task RunAsync()
             folder.IsExpanded = true; await Task.Delay(250);
             Check(Misaligned().Count == 0, "facing rows stay level after opening " + folder.Name);
         }
+        // Long addresses: only the bars under the trees scroll sideways, and they are on screen however long the list is.
+        leafWindow.Width = 720; leafWindow.Height = 460; await Task.Delay(500);
+        var tree = leafWindow.GetVisualDescendants().OfType<TreeView>().First(t => t.Name == "LeftTree");
+        var inner = tree.GetVisualDescendants().OfType<ScrollViewer>().First();
+        Check(inner.Extent.Width > inner.Viewport.Width + 40, "long addresses are wider than the pane");
+        var longest = tree.GetVisualDescendants().OfType<TreeViewItem>().Where(t => t.DataContext is CompareTreeItem { IsSpacer: false, Children.Count: 0 }).Last();
+        shown.LeftSelected = (CompareTreeItem)longest.DataContext!; longest.Focus(); longest.BringIntoView(); await Task.Delay(300);
+        Check(inner.Offset.X == 0, "selecting a row does not scroll sideways");
+        var bar = leafWindow.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ScrollBar>().FirstOrDefault(b => b.Name == "LeftScroll");
+        Check(bar is { IsEffectivelyVisible: true, AllowAutoHide: false } && bar.TranslatePoint(new Avalonia.Point(0, bar.Bounds.Height), leafWindow) is { } end && end.Y <= leafWindow.ClientSize.Height, "a horizontal scroll bar stays on screen under the left tree");
+        bar!.Value = 40; await Task.Delay(200);
+        Check(Math.Abs(inner.Offset.X - 40) < 0.6, "the bar scrolls the tree sideways");
+        longest.BringIntoView(); await Task.Delay(200);
+        Check(Math.Abs(inner.Offset.X - 40) < 0.6, "showing a row keeps the sideways position");
         leafWindow.Close();
     }
     // Copy a bookmark from the left into a folder on the right (pending), abort writes nothing.
@@ -264,8 +286,14 @@ async Task RunAsync()
         var al = new BookmarksCompareViewModel(aMarks.Node!, cMarks.Node!, "a", "b", safety);
         al.ExpandAllCommand.Execute(null); await Task.Delay(200);
         var lf = Rows(al.LeftRoots).First(r => !r.IsSpacer && r.Node?.Kind == BraveBackup.Backup.Compare.CompareNodeKind.Folder && r.Parent is not null && r.Children.Count > 0);
-        var rf = Rows(al.RightRoots).FirstOrDefault(r => !r.IsSpacer && r.Node?.Kind == BraveBackup.Backup.Compare.CompareNodeKind.Folder && r.Parent is not null && !ReferenceEquals(r.Node, lf.Node));
-        if (rf is not null) { al.LeftSelected = lf; al.RightSelected = rf; await Task.Delay(100); if (al.AlignCommand.CanExecute(null)) { al.AlignCommand.Execute(null); await Task.Delay(200); Check(!al.LeftSelected!.IsExpanded && !al.RightSelected!.IsExpanded, "aligning two bookmark folders leaves both closed"); } }
+        // The sample has one nested folder per side and those two already face each other, so two different main folders are paired here.
+        var mains = new BookmarksCompareViewModel(aMarks.Node!, cMarks.Node!, "a", "b", safety);
+        mains.ExpandAllCommand.Execute(null); await Task.Delay(200);
+        mains.LeftSelected = mains.LeftRoots.First(r => r.Node?.Key == "bookmark_bar"); mains.RightSelected = mains.RightRoots.First(r => r.Node?.Key == "synced"); await Task.Delay(100);
+        mains.AlignCommand.Execute(null); await Task.Delay(200);
+        Check(mains.LeftSelected is null && mains.RightSelected is null, "aligning clears the selection");
+        Check(!mains.LeftRoots.First(r => r.Node?.Key == "bookmark_bar").IsExpanded && !mains.RightRoots.First(r => r.Node?.Key == "synced").IsExpanded, "aligning two bookmark folders leaves both closed");
+        mains.Dispose();
         // Re-aligning displaced partners: their leftovers pair with each other, so no blank row is left facing a folder that has a like-kind folder opposite.
         {
             var F = (BraveBackup.Backup.Compare.CompareNodeKind k) => (Func<CompareTreeItem, bool>)(r => !r.IsSpacer && r.Node?.Kind == k && r.Parent is not null);
@@ -290,7 +318,15 @@ async Task RunAsync()
         dd.ExpandAllCommand.Execute(null); await Task.Delay(200);
         dd.SetMarked(true, [Mark(dd.LeftRoots, "Example")]);
         dd.Drop(true, false, Mark(dd.RightRoots, "Bookmarks bar")); await Task.Delay(200);
+        Check(dd.PendingCount == 0 && Rows(dd.RightRoots).Any(r => r.IsDitto), "dropping what the folder already has changes nothing and marks it with a ditto");
+        dd.SetMarked(true, [Mark(dd.LeftRoots, "Example")]);
+        dd.Drop(true, false, Mark(dd.RightRoots, "Research & notes")); await Task.Delay(200);
         Check(dd.PendingCount == 1, "dropping a picked row on a folder of the other side makes a pending copy");
+        dd.Begin(true, true, Mark(dd.LeftRoots, "Example"));
+        Check(Mark(dd.LeftRoots, "Example").IsCut, "a cut row is greyed out");
+        var own = Rows(dd.LeftRoots).First(r => r.Node is { Kind: BraveBackup.Backup.Compare.CompareNodeKind.Folder } && r.Parent is not null);
+        dd.Paste(true, own); await Task.Delay(200);
+        Check(dd.PendingCount == 2 && !dd.IsCarrying && Mark(dd.LeftRoots, "Example").Parent!.Name == own.Name, "a cut row is pasted on the same side");
         dd.Dispose();
         var rl = new BookmarksCompareViewModel(aMarks.Node!, cMarks.Node!, "Stable › Default", "Beta › Default", safety) { ObserveBrowserState = () => BraveBackup.Platform.Processes.ProcessPresence.Stopped };
         rl.ExpandAllCommand.Execute(null); await Task.Delay(200);
@@ -305,7 +341,7 @@ async Task RunAsync()
     var picked = new[] { Mark(bulk.LeftRoots, "Example"), Rows(bulk.LeftRoots).First(r => !r.IsSpacer && r.Node?.Kind == BraveBackup.Backup.Compare.CompareNodeKind.Folder && r.Parent is not null) };
     bulk.SetMarked(true, picked); await Task.Delay(50);
     Check(bulk.CanBegin(true, false) && !bulk.CanBegin(false, false), "right-click offers Copy for picked rows of one side only");
-    // Picking: a picked folder shows its content as picked; unpicking inside it unpicks the folder; all content picked picks the folder.
+    // Picking: a picked folder shows its content as picked; unpicking inside it unpicks the folder; picking the last unpicked row inside does not pick the folder again.
     {
         var folder = Rows(bulk.LeftRoots).First(r => !r.IsSpacer && r.Node?.Kind == BraveBackup.Backup.Compare.CompareNodeKind.Folder && r.Children.Count(c => !c.IsSpacer) >= 2);
         var kids = folder.Children.Where(c => !c.IsSpacer).ToList();
@@ -314,7 +350,7 @@ async Task RunAsync()
         bulk.TogglePick(true, kids[0]);
         Check(!folder.IsMarked && !kids[0].IsMarked && kids.Skip(1).All(k => k.IsMarked), "unpicking something inside unpicks the folder");
         bulk.TogglePick(true, kids[0]);
-        Check(folder.IsMarked, "picking everything inside picks the folder");
+        Check(!folder.IsMarked && kids.All(k => k.IsMarked), "picking everything inside does not pick the folder itself");
         bulk.SetMarked(true, []);
         var main = bulk.LeftRoots.First(r => !r.IsSpacer);
         bulk.SetMarked(true, [main]);
@@ -331,7 +367,7 @@ async Task RunAsync()
     mv.ExpandAllCommand.Execute(null); await Task.Delay(200);
     mv.SetMarked(true, [Mark(mv.LeftRoots, "Example")]); mv.Begin(true, true); await Task.Delay(50);
     mv.RightSelected = Mark(mv.RightRoots, "Research & notes"); await Task.Delay(300);
-    Check(mv.PendingCount == 1 && Mark(mv.LeftRoots, "Example").Summary.Contains("to be removed") && Mark(mv.RightRoots, "Research & notes").Children.Any(c => c.Name == "Example"), "a move copies the bookmark and marks the original to be removed");
+    Check(mv.PendingCount == 1 && Rows(mv.LeftRoots).All(r => r.Name != "Example") && Mark(mv.RightRoots, "Research & notes").Children.Any(c => c.Name == "Example"), "a move takes the bookmark out of one tree and puts it in the other");
     var beforeMove = File.ReadAllText(live);
     await mv.ApplyCommand.ExecuteAsync(null);
     for (var i = 0; i < 100 && !mv.IsFinished; i++) await Task.Delay(200);

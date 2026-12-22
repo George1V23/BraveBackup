@@ -29,7 +29,9 @@ public static class BookmarkTree
                     Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(child.Name))), null, [])
                 { Entry = new BookmarkEntry(rootKey, folders, child.Name, child.Url) });
         }
-        var count = nodes.Count == 0 ? "empty" : nodes.Count + (nodes.Count == 1 ? " item" : " items");
-        return new CompareNode(CompareNodeKind.Folder, key, name, count, null, null, nodes);
+        return new CompareNode(CompareNodeKind.Folder, key, name, CountText(nodes.Count), null, null, nodes);
     }
+
+    /// <summary>The summary of a folder holding <paramref name="count"/> items.</summary>
+    public static string CountText(int count) => count == 0 ? "empty" : count + (count == 1 ? " item" : " items");
 }

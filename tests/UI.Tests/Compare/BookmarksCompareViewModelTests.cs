@@ -23,14 +23,14 @@ public sealed class BookmarksCompareViewModelTests : IDisposable
     private static string[] Urls(byte[] bookmarks) => BraveBookmarksCompare.Flatten(BraveBookmarksParser.Parse(System.Text.Encoding.UTF8.GetString(bookmarks))).Select(e => e.Url).ToArray();
 
     /// <summary>The left side is the installation "Stable" (Home, Only A); the right side is chosen by <paramref name="right"/> (default: installation "Beta" with Home only).</summary>
-    private async Task<BookmarksCompareViewModel> Open(Action<CompareWindowViewModel>? right = null)
+    private async Task<BookmarksCompareViewModel> Open(Action<CompareWindowViewModel>? right = null, string? left = null, string? beta = null)
     {
-        var a = _fx.Profile("Stable", "Default", CompareFixture.Marks(("Home", "https://a.test/"), ("Only A", OnlyA)), CompareFixture.Prefs());
+        var a = _fx.Profile("Stable", "Default", left ?? CompareFixture.Marks(("Home", "https://a.test/"), ("Only A", OnlyA)), CompareFixture.Prefs());
         var window = new CompareWindowViewModel([a.App]); _window = window;
         window.LeftChoice = window.RootChoices[0];
         if (right is null)
         {
-            var b = _fx.Profile("Beta", "Default", CompareFixture.Marks(("Home", "https://a.test/")), CompareFixture.Prefs());
+            var b = _fx.Profile("Beta", "Default", beta ?? CompareFixture.Marks(("Home", "https://a.test/")), CompareFixture.Prefs());
             window.RootChoices.Add(new CompareRootChoice("Beta", ws => InstalledBraveSource.ForInstallation(b.App, ws)));
             window.RightChoice = window.RootChoices[^1];
         }
@@ -66,7 +66,7 @@ public sealed class BookmarksCompareViewModelTests : IDisposable
         var vm = await Open();
         Assert.Equal(CompareStatus.OnlyLeft, Row(vm.LeftRoots, "Only A").Status);
         Assert.Contains("2 bookmarks", vm.Status); Assert.Contains("1 only left", vm.Status);
-        Assert.Equal("Nothing pending. Click folders or bookmarks (Ctrl+click for several), right-click and choose Copy or Move, then click the place on the other side.", vm.PendingText);
+        Assert.Equal("Nothing pending. Click folders or bookmarks (Ctrl+click for several), right-click and choose Copy or Cut, then click the place on the other side (Cut can also be pasted on the same side).", vm.PendingText);
         Assert.False(vm.ApplyCommand.CanExecute(null));
     }
 
@@ -206,16 +206,313 @@ public sealed class BookmarksCompareViewModelTests : IDisposable
         Assert.Contains(OnlyA, File.ReadAllText(Component(reopened.Root, "bookmarks").Staged!.Path));
     }
 
+    // The left side ("Stable") with a folder "Work" (holding "W") and an empty folder "Spare" beside Home and Only A; the right side is Beta with Home only.
+    private Task<BookmarksCompareViewModel> OpenWithFolders()
+    {
+        const string start = "\"children\":[";
+        var folders = start + "{\"type\":\"folder\",\"name\":\"Spare\",\"children\":[]},{\"type\":\"folder\",\"name\":\"Work\",\"children\":[{\"type\":\"url\",\"name\":\"W\",\"url\":\"https://w.test/\"}]},";
+        var bar = CompareFixture.Marks(("Home", "https://a.test/"), ("Only A", OnlyA));
+        var at = bar.IndexOf(start, StringComparison.Ordinal);
+        return Open(left: bar[..at] + folders + bar[(at + start.Length)..]);
+    }
+
+    private BraveBookmarksFile Written(string installation) => BraveBookmarksParser.Parse(File.ReadAllText(LiveBookmarks(installation)));
+    private string[] Places(string installation) => BraveBookmarksCompare.Flatten(Written(installation)).Select(e => string.Join("/", e.Folders.Append(e.Title))).Order().ToArray();
+    private static IEnumerable<CompareTreeItem> Named(IEnumerable<CompareTreeItem> roots, string name) => All(roots).Where(r => r.Name == name);
+
     [Fact]
-    public async Task OnlyOneReceivingSideIsAllowedPerApplyAndTheReasonIsGiven()
+    public async Task CutRowsAreGreyedOutUntilTheyArePastedOrTheCutIsCancelled()
+    {
+        var vm = await OpenWithFolders();
+        vm.Begin(true, true, Row(vm.LeftRoots, "Work"));
+        Assert.True(Row(vm.LeftRoots, "Work").IsCut); Assert.True(Row(vm.LeftRoots, "W").IsCut); Assert.False(Row(vm.LeftRoots, "Home").IsCut);
+        vm.CancelCarryCommand.Execute(null);
+        Assert.DoesNotContain(All(vm.LeftRoots), r => r.IsCut); Assert.Equal(0, vm.PendingCount);
+        vm.Begin(true, false, Row(vm.LeftRoots, "Work"));                                                // a copy greys nothing
+        Assert.DoesNotContain(All(vm.LeftRoots), r => r.IsCut);
+    }
+
+    [Fact]
+    public async Task AWaitingCutNeitherSwitchesOffTheMenuNorRemove()
+    {
+        var vm = await OpenWithFolders();
+        vm.Begin(true, true, Row(vm.LeftRoots, "Work"));
+        var home = Row(vm.LeftRoots, "Home");
+        Assert.True(vm.CanBegin(true, false, home)); Assert.True(vm.CanDelete(true, home));
+        vm.Delete(true, home);
+        Assert.Equal(1, vm.PendingCount); Assert.False(vm.IsCarrying);
+    }
+
+    [Fact]
+    public async Task ACutIsPastedOnTheSameSideAndOnlyThatFileIsWritten()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var vm = await OpenWithFolders(); var right = File.ReadAllBytes(LiveBookmarks("Beta"));
+        vm.Begin(true, true, Row(vm.LeftRoots, "Only A"));
+        vm.LeftSelected = Row(vm.LeftRoots, "Work");                                                     // browsing the same side moves nothing
+        Assert.Equal(0, vm.PendingCount);
+        vm.Paste(true, Row(vm.LeftRoots, "Work"));
+        Assert.Equal(1, vm.PendingCount); Assert.Single(Named(vm.LeftRoots, "Only A")); Assert.Equal("Work", Row(vm.LeftRoots, "Only A").Parent!.Name);
+        vm.Begin(true, true, Row(vm.LeftRoots, "Work"));                                                 // a folder, with what was just put in it
+        vm.Paste(true, Row(vm.LeftRoots, "Spare"));
+        Assert.Equal("Work", Row(vm.LeftRoots, "Only A").Parent!.Name); Assert.Equal("Spare", Row(vm.LeftRoots, "Work").Parent!.Name);
+
+        await vm.ApplyCommand.ExecuteAsync(null);
+        Assert.Equal(RestorePhase.Completed, vm.Phase);
+        Assert.Equal(new[] { "Home", "Spare/Work/Only A", "Spare/Work/W" }, Places("Stable"));
+        Assert.Equal(right, File.ReadAllBytes(LiveBookmarks("Beta")));
+    }
+
+    [Fact]
+    public async Task ACopyStaysOnTheOtherSideAndAFolderCannotGoIntoItself()
+    {
+        var vm = await OpenWithFolders();
+        vm.Begin(true, false, Row(vm.LeftRoots, "Only A"));
+        Assert.False(vm.CanPaste(Row(vm.LeftRoots, "Work")));
+        vm.Paste(true, Row(vm.LeftRoots, "Work"));
+        Assert.Contains("use Cut", vm.Message); Assert.Equal(0, vm.PendingCount); Assert.True(vm.IsCarrying);
+        vm.Begin(true, true, Row(vm.LeftRoots, "Work"));
+        vm.Paste(true, Row(vm.LeftRoots, "Work"));
+        Assert.Contains("into itself", vm.Message); Assert.Equal(0, vm.PendingCount);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DroppingWhatIsThereAlreadyChangesNothingAndShowsADittoMark(bool move)
     {
         var vm = await Open();
-        Assert.Equal("Nothing is picked on the left side.", vm.WhyNot(true, false));
-        vm.SetMarked(true, [Row(vm.LeftRoots, "Only A")]);
-        Assert.Null(vm.WhyNot(true, false)); Assert.True(vm.CanBegin(true, true));                       // both sides are writable here, so a move is possible too
-        vm.Drop(true, false, Row(vm.RightRoots, "bookmark_bar"));
-        vm.SetMarked(false, [Row(vm.RightRoots, "Home")]);
-        Assert.Contains("Pending changes already go into the right profile", vm.WhyNot(false, false));
-        Assert.False(vm.CanBegin(false, false));
+        var (home, bar) = (Row(vm.LeftRoots, "Home"), Row(vm.RightRoots, "bookmark_bar"));
+        Assert.True(vm.AlreadyAt(true, bar, home));
+        vm.Drop(true, move, bar, home);
+        Assert.Equal(0, vm.PendingCount); Assert.False(vm.UndoCommand.CanExecute(null));
+        Assert.True(Row(vm.RightRoots, "Home").IsDitto); Assert.Contains("〃", vm.Status);
+        Assert.Contains(All(vm.LeftRoots), r => r.Name == "Home");
+    }
+
+    [Fact]
+    public async Task OnlyWhatIsNewIsMovedWhenPartOfADropIsThereAlready()
+    {
+        var vm = await Open();
+        vm.SetMarked(true, [Row(vm.LeftRoots, "Home"), Row(vm.LeftRoots, "Only A")]);
+        vm.Drop(true, true, Row(vm.RightRoots, "bookmark_bar"));
+        Assert.Equal(1, vm.PendingCount); Assert.Contains("〃", vm.Status);
+        Assert.DoesNotContain(All(vm.LeftRoots), r => r.Name == "Only A");
+        Assert.Contains(All(vm.LeftRoots), r => r.Name == "Home");
+    }
+
+    [Fact]
+    public async Task CopiesAndRemovalsGoBothWaysAndEachSideIsWrittenInItsOwnStep()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var vm = await OpenWithFolders();
+        vm.Drop(true, false, Row(vm.RightRoots, "bookmark_bar"), Row(vm.LeftRoots, "Only A"));
+        vm.Delete(false, Row(vm.RightRoots, "Home"));
+        vm.Drop(false, false, Row(vm.LeftRoots, "Work"), Row(vm.RightRoots, "Only A"));                  // and back the other way
+        Assert.Equal(3, vm.PendingCount); Assert.Contains("both profiles", vm.PendingText);
+
+        await vm.ApplyCommand.ExecuteAsync(null);                                                        // the side that only gains goes first
+        vm.DoneCommand.Execute(null);
+        Assert.StartsWith("Written.", vm.Status); Assert.False(vm.UndoCommand.CanExecute(null));
+        Assert.Contains("Work/Only A", Places("Stable"));
+        await vm.ApplyCommand.ExecuteAsync(null);
+        Assert.Equal(new[] { "Only A" }, Places("Beta"));
+    }
+
+    [Fact]
+    public async Task WhatWasMovedCanBeMovedBackAndAnythingLeftWouldNotLoseItems()
+    {
+        var vm = await Open();
+        DropOnlyA(vm, move: true);
+        vm.Drop(false, true, Row(vm.LeftRoots, "bookmark_bar"), Row(vm.RightRoots, "Only A"));            // all of it goes back
+        Assert.Equal(2, vm.PendingCount); Assert.Contains(All(vm.LeftRoots), r => r.Name == "Only A"); Assert.DoesNotContain(All(vm.RightRoots), r => r.Name == "Only A");
+        Assert.Equal("", vm.ApplyHint); Assert.True(vm.ApplyCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task MovesThatEachSideWouldGiveAwayBeforeTheOtherHasThemAreRefused()
+    {
+        var vm = await Open(beta: CompareFixture.Marks(("Home", "https://a.test/"), ("Only B", "https://ob.test/")));
+        vm.Drop(true, true, Row(vm.RightRoots, "bookmark_bar"), Row(vm.LeftRoots, "Only A"));
+        vm.Drop(false, true, Row(vm.LeftRoots, "bookmark_bar"), Row(vm.RightRoots, "Only B"));
+        Assert.Equal(2, vm.PendingCount); Assert.Contains("give up items", vm.ApplyHint); Assert.False(vm.ApplyCommand.CanExecute(null));
+        vm.UndoCommand.Execute(null);
+        Assert.Equal("", vm.ApplyHint); Assert.True(vm.ApplyCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task AFolderThatWasClosedArrivesClosed()
+    {
+        var vm = await OpenWithFolders();
+        Assert.False(Row(vm.LeftRoots, "Work").IsExpanded);
+        vm.Drop(true, false, Row(vm.RightRoots, "bookmark_bar"), Row(vm.LeftRoots, "Work"));
+        Assert.False(Row(vm.RightRoots, "Work").IsExpanded);
+    }
+
+    [Fact]
+    public async Task PickingTheLastRowOfAFolderDoesNotPickTheFolderAndSelectContentPicksWhatIsInside()
+    {
+        var vm = await OpenWithFolders();
+        var bar = Row(vm.LeftRoots, "bookmark_bar");
+        foreach (var row in bar.Children.Where(c => !c.IsSpacer)) vm.TogglePick(true, row);
+        Assert.All(bar.Children.Where(c => !c.IsSpacer), r => Assert.True(r.IsMarked)); Assert.False(bar.IsMarked);
+        vm.ClearPicks();
+        Assert.DoesNotContain(All(vm.LeftRoots), r => r.IsMarked); Assert.Empty(vm.MarkedLeft);
+
+        var work = Row(vm.LeftRoots, "Work");
+        vm.SelectContent(true, work);
+        Assert.True(work.IsExpanded); Assert.False(work.IsMarked); Assert.True(Row(vm.LeftRoots, "W").IsMarked);
+        vm.TogglePick(true, Row(vm.LeftRoots, "W"));                                                    // unpicking inside unpicks the folders above
+        vm.SelectContent(true, bar);
+        vm.TogglePick(true, Row(vm.LeftRoots, "Home"));
+        Assert.False(bar.IsMarked); Assert.True(Row(vm.LeftRoots, "Only A").IsMarked);
+    }
+
+    [Fact]
+    public async Task FoldersOnDifferentLevelsCanBeAlignedAndTheSelectionClears()
+    {
+        var other = "\"other\":{\"type\":\"folder\",\"name\":\"Other bookmarks\",\"children\":[";
+        var beta = CompareFixture.Marks(("Home", "https://a.test/"));
+        beta = beta.Insert(beta.IndexOf(other, StringComparison.Ordinal) + other.Length,
+            "{\"type\":\"folder\",\"name\":\"Stuff\",\"children\":[{\"type\":\"folder\",\"name\":\"Projects\",\"children\":[{\"type\":\"url\",\"name\":\"P\",\"url\":\"https://p.test/\"}]}]}");
+        var left = CompareFixture.Marks(("Home", "https://a.test/"));
+        var at = left.IndexOf("\"children\":[", StringComparison.Ordinal) + "\"children\":[".Length;
+        var vm = await Open(left: left[..at] + "{\"type\":\"folder\",\"name\":\"Work\",\"children\":[{\"type\":\"url\",\"name\":\"W\",\"url\":\"https://w.test/\"}]}," + left[at..], beta: beta);
+        vm.LeftSelected = Row(vm.LeftRoots, "Work"); vm.RightSelected = Row(vm.RightRoots, "Projects");
+        Assert.True(vm.AlignCommand.CanExecute(null));
+        vm.AlignCommand.Execute(null);
+
+        Assert.Null(vm.LeftSelected); Assert.Null(vm.RightSelected);                                    // aligning clears the selection
+        Assert.Contains(vm.RowPairs, p => p.Left.Name == "Work" && p.Right.Name == "Projects");
+        Assert.Equal("Bookmarks bar", Row(vm.RightRoots, "Projects").Parent!.Name);                      // the deeper folder is shown beside the other one
+        Assert.DoesNotContain(Row(vm.RightRoots, "Stuff").Children, c => c.Name == "Projects");
+        Assert.False(Row(vm.RightRoots, "Projects").IsExpanded);
+
+    }
+
+    [Fact]
+    public async Task RemovingSeveralRowsTakesEveryOneOut()
+    {
+        var vm = await OpenWithFolders();
+        vm.SetMarked(true, [Row(vm.LeftRoots, "Home"), Row(vm.LeftRoots, "Only A")]);
+        vm.Delete(true);
+        Assert.DoesNotContain(All(vm.LeftRoots), r => r.Name == "Home"); Assert.DoesNotContain(All(vm.LeftRoots), r => r.Name == "Only A");
+        Assert.Equal("2 items", Row(vm.LeftRoots, "bookmark_bar").Summary);                                 // the folders Spare and Work
+    }
+
+    [Fact]
+    public async Task AnEmptyFolderMovedAcrossArrivesBeforeItIsRemoved()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var vm = await OpenWithFolders();
+        vm.Drop(true, true, Row(vm.RightRoots, "bookmark_bar"), Row(vm.LeftRoots, "Spare"));
+        await vm.ApplyCommand.ExecuteAsync(null);
+        Assert.Contains(Written("Beta").Roots.SelectMany(r => r.Children), c => c.Name == "Spare");
+    }
+
+    [Fact]
+    public async Task RollingBackTheCopyOfAMoveNeverGoesOnToRemoveTheOriginals()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var vm = await Open(); var closed = false; vm.Close = () => closed = true;
+        DropOnlyA(vm, move: true);
+        await vm.ApplyCommand.ExecuteAsync(null);
+        vm.OfferRollbackCommand.Execute(null); await vm.RollBackCommand.ExecuteAsync(null);
+        vm.DoneCommand.Execute(null);
+        Assert.True(closed); Assert.Contains(OnlyA, Urls(File.ReadAllBytes(LiveBookmarks("Stable"))));
+    }
+
+    private static void RemoveOn(BookmarksCompareViewModel vm, bool left, string name)
+    {
+        vm.SetMarked(left, [Row(left ? vm.LeftRoots : vm.RightRoots, name)]);
+        vm.Delete(left);
+    }
+
+    [Fact]
+    public async Task RemoveWritesOnlyTheSideItWasChosenOn()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var vm = await Open();
+        var right = File.ReadAllBytes(LiveBookmarks("Beta"));
+        RemoveOn(vm, true, "Home");                                    // "Home" exists on both sides
+        Assert.Contains("pending into the left profile", vm.PendingText); Assert.DoesNotContain("Moved", vm.PendingText);
+        await vm.ApplyCommand.ExecuteAsync(null);
+        Assert.Equal(RestorePhase.Completed, vm.Phase);
+        Assert.DoesNotContain("https://a.test/", Urls(File.ReadAllBytes(LiveBookmarks("Stable"))));
+        Assert.Equal(right, File.ReadAllBytes(LiveBookmarks("Beta")));
+    }
+
+    [Fact]
+    public async Task UndoAndRedoStepThroughTheChangesAndDiscardForgetsThem()
+    {
+        var vm = await Open();
+        DropOnlyA(vm);
+        RemoveOn(vm, true, "Home");
+        Assert.Equal(2, vm.PendingCount);
+
+        vm.UndoCommand.Execute(null);
+        Assert.Equal(1, vm.PendingCount); Assert.Contains(All(vm.LeftRoots), r => r.Name == "Home");
+        vm.UndoCommand.Execute(null);
+        Assert.Equal(0, vm.PendingCount); Assert.False(vm.UndoCommand.CanExecute(null));
+        Assert.DoesNotContain(All(vm.RightRoots), r => r.Name == "Only A");
+
+        vm.RedoCommand.Execute(null); vm.RedoCommand.Execute(null);
+        Assert.Equal(2, vm.PendingCount); Assert.DoesNotContain(All(vm.LeftRoots), r => r.Name == "Home"); Assert.False(vm.RedoCommand.CanExecute(null));
+
+        vm.UndoCommand.Execute(null);
+        RemoveOn(vm, false, "Home");                                   // a new change drops what could be redone
+        Assert.False(vm.RedoCommand.CanExecute(null));
+
+        vm.ClearPendingCommand.Execute(null);
+        Assert.Equal(0, vm.PendingCount); Assert.False(vm.UndoCommand.CanExecute(null)); Assert.False(vm.RedoCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task DiscardIsStillOfferedAfterEverythingWasUndone()
+    {
+        var vm = await Open();
+        DropOnlyA(vm); vm.UndoCommand.Execute(null);
+        Assert.True(vm.ClearPendingCommand.CanExecute(null));
+        vm.ClearPendingCommand.Execute(null);
+        Assert.False(vm.RedoCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task RowsStandingSideBySideAreAlwaysOpenOrClosedTogether()
+    {
+        // The left side has a folder "Work" (with one inside) that the right side lacks; copying it pairs a closed folder with a new one.
+        var bar = CompareFixture.Marks(("Home", "https://a.test/"));
+        var at = bar.IndexOf("\"children\":[", StringComparison.Ordinal) + "\"children\":[".Length;
+        var vm = await Open(left: bar[..at] + "{\"type\":\"folder\",\"name\":\"Work\",\"children\":[{\"type\":\"folder\",\"name\":\"Deep\",\"children\":[{\"type\":\"url\",\"name\":\"W\",\"url\":\"https://w.test/\"}]}]}," + bar[at..], beta: bar);
+        void SameState() { foreach (var pair in vm.RowPairs) Assert.Equal(pair.Left.IsExpanded, pair.Right.IsExpanded); }
+        SameState();
+        vm.Drop(true, false, Row(vm.RightRoots, "bookmark_bar"), Row(vm.LeftRoots, "Work"));
+        Assert.Contains(vm.RowPairs, p => p.Left.Name == "Work");
+        SameState();
+    }
+
+    [Fact]
+    public async Task ARowThatIsNotPickedIsActedOnAloneWithoutPickingIt()
+    {
+        var vm = await Open();
+        vm.SetMarked(true, [Row(vm.LeftRoots, "Home")]);
+        var pointed = Row(vm.LeftRoots, "Only A");
+        vm.Drop(true, false, Row(vm.RightRoots, "bookmark_bar"), pointed);
+        Assert.Equal(1, vm.PendingCount); Assert.Contains("to be added", Row(vm.RightRoots, "Only A").Summary);
+        Assert.False(Row(vm.LeftRoots, "Only A").IsMarked);
+        Assert.DoesNotContain("to be added", Row(vm.RightRoots, "Home").Summary);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task MobileBookmarksShowOnlyWhenASideHasSome(bool filled, bool shown)
+    {
+        var mobile = CompareFixture.Marks(("Home", "https://a.test/"));
+        if (filled) mobile = mobile.Replace("\"Mobile bookmarks\",\"children\":[]", "\"Mobile bookmarks\",\"children\":[{\"type\":\"url\",\"name\":\"Phone\",\"url\":\"https://phone.test/\"}]");
+        var b = _fx.Profile("Phone", "Default", mobile, CompareFixture.Prefs());
+        var vm = await Open(w => { w.RootChoices.Add(new CompareRootChoice("Phone", ws => InstalledBraveSource.ForInstallation(b.App, ws))); w.RightChoice = w.RootChoices[^1]; });
+        Assert.Equal(shown, All(vm.LeftRoots).Any(r => r.Node?.Key == "synced"));
+        Assert.Equal(shown, All(vm.RightRoots).Any(r => r.Node?.Key == "synced"));
     }
 }

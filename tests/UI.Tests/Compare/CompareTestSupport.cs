@@ -28,7 +28,7 @@ internal static class CompareTestSupport
         window.OpenComponent = (l, r, lt, rt) => opened = (l, r, lt, rt);
         window.OpenBookmarks = (l, r, lt, rt) => opened = (l, r, lt, rt);
         window.LeftSelected = Row(window.LeftRoots, category); window.RightSelected = Row(window.RightRoots, category);
-        (category == "bookmarks" ? window.CompareBookmarksCommand : window.CompareComponentCommand).Execute(null);
+        window.CompareCommand.Execute(null);
         return opened!.Value;
     }
 

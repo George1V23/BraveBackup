@@ -12,9 +12,28 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace BraveBackup.UI.ViewModels;
 
-/// <summary>A root the user can put on one side: an installed Brave or one of its profiles.</summary>
-public sealed record CompareRootChoice(string Label, Func<CompareWorkspace, ICompareSource> Open)
+/// <summary>A root the user can put on one side: an installed Brave, a backup or a folder of exports.</summary>
+public sealed partial class CompareRootChoice(string label, Func<CompareWorkspace, ICompareSource> open, string? source = null) : ObservableObject
 {
+    /// <summary>Gets the text shown in the list.</summary>
+    public string Label { get; } = label;
+
+    /// <summary>Gets what copies the source into the working area.</summary>
+    public Func<CompareWorkspace, ICompareSource> Open { get; } = open;
+
+    /// <summary>Gets what identifies the source (its folder or file), so two entries for the same one count as the same.</summary>
+    public string Source { get; } = source ?? label;
+
+    /// <summary>Gets or sets whether the left side shows this source, so the right list does not offer it.</summary>
+    [ObservableProperty] private bool _takenByLeft;
+
+    /// <summary>Gets or sets whether the right side shows this source, so the left list does not offer it.</summary>
+    [ObservableProperty] private bool _takenByRight;
+
+    /// <summary>Whether <paramref name="other"/> is the same source.</summary>
+    public bool SameSourceAs(CompareRootChoice? other) =>
+        other is not null && string.Equals(Source, other.Source, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+
     /// <inheritdoc />
     public override string ToString() => Label;
 }
@@ -44,7 +63,7 @@ public sealed partial class CompareWindowViewModel : AlignedTreesViewModel, IDis
     private void AddInstallations(IReadOnlyList<BraveAppInfo> installations, string prefix)
     {
         foreach (var app in installations)
-            RootChoices.Add(new CompareRootChoice(prefix + InstalledBraveSource.Describe(app) + "  (all profiles)", ws => InstalledBraveSource.ForInstallation(app, ws)));
+            RootChoices.Add(new CompareRootChoice(prefix + InstalledBraveSource.Describe(app) + "  (all profiles)", ws => InstalledBraveSource.ForInstallation(app, ws), Key(app.UserDataDirectory)));
     }
 
     private void AddSampleSources(SampleData sample)
@@ -53,10 +72,10 @@ public sealed partial class CompareWindowViewModel : AlignedTreesViewModel, IDis
         {
             var name = Path.GetFileName(path);
             var password = name.Contains("protected", StringComparison.OrdinalIgnoreCase) ? SampleData.BackupPassword : null; // the sample's protected backup
-            RootChoices.Add(new CompareRootChoice(SamplePrefix + "Backup: " + name + (password is null ? "" : "  (password " + SampleData.BackupPassword + ")"), ws => ArchiveSource.Open(path, password, ws)));
+            RootChoices.Add(new CompareRootChoice(SamplePrefix + "Backup: " + name + (password is null ? "" : "  (password " + SampleData.BackupPassword + ")"), ws => ArchiveSource.Open(path, password, ws), Key(path)));
         }
         foreach (var folder in sample.ExportFolders)
-            RootChoices.Add(new CompareRootChoice(SamplePrefix + "Exports: " + Path.GetFileName(folder), ws => ExportFolderSource.Open(folder, ws)));
+            RootChoices.Add(new CompareRootChoice(SamplePrefix + "Exports: " + Path.GetFileName(folder), ws => ExportFolderSource.Open(folder, ws), Key(folder)));
     }
 
     /// <summary>Gets or sets the password for an encrypted backup about to be opened; used once, kept only in memory.</summary>
@@ -67,15 +86,31 @@ public sealed partial class CompareWindowViewModel : AlignedTreesViewModel, IDis
     {
         var password = BackupPassword.Length == 0 ? null : BackupPassword;
         BackupPassword = "";
-        Choose(left, new CompareRootChoice("Backup: " + Path.GetFileName(path), ws => ArchiveSource.Open(path, password, ws)));
+        Choose(left, new CompareRootChoice("Backup: " + Path.GetFileName(path), ws => ArchiveSource.Open(path, password, ws), Key(path)));
     }
 
     /// <summary>Puts a folder of exports made by this app on a side.</summary>
     public void UseExportFolder(bool left, string folder) =>
-        Choose(left, new CompareRootChoice("Exports: " + Path.GetFileName(Path.TrimEndingDirectorySeparator(folder)), ws => ExportFolderSource.Open(folder, ws)));
+        Choose(left, new CompareRootChoice("Exports: " + Path.GetFileName(Path.TrimEndingDirectorySeparator(folder)), ws => ExportFolderSource.Open(folder, ws), Key(folder)));
+
+    private static string Key(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+
+    // A source is on one side only: comparing it with itself shows nothing and writing would change what is being read.
+    private bool Refuse(bool left, CompareRootChoice? choice)
+    {
+        if (choice is null || !choice.SameSourceAs(left ? RightChoice : LeftChoice)) return false;
+        Status = choice.Label.Trim() + " is already on the " + (left ? "right" : "left") + " side; choose another source.";
+        return true;
+    }
+
+    private void MarkTaken()
+    {
+        foreach (var choice in RootChoices) (choice.TakenByLeft, choice.TakenByRight) = (choice.SameSourceAs(LeftChoice), choice.SameSourceAs(RightChoice));
+    }
 
     private void Choose(bool left, CompareRootChoice choice)
     {
+        if (Refuse(left, choice)) return;
         RootChoices.Add(choice);
         if (left) LeftChoice = choice; else RightChoice = choice;
     }
@@ -104,22 +139,34 @@ public sealed partial class CompareWindowViewModel : AlignedTreesViewModel, IDis
     /// <summary>Gets whether a source is being copied into the working area.</summary>
     [ObservableProperty] private bool _isLoading;
 
-    partial void OnLeftChoiceChanged(CompareRootChoice? value) { if (!_swapping) _ = LoadAsync(left: true, value); }
-    partial void OnRightChoiceChanged(CompareRootChoice? value) { if (!_swapping) _ = LoadAsync(left: false, value); }
+    partial void OnLeftChoiceChanged(CompareRootChoice? oldValue, CompareRootChoice? newValue) => ChoiceChanged(true, oldValue, newValue);
+    partial void OnRightChoiceChanged(CompareRootChoice? oldValue, CompareRootChoice? newValue) => ChoiceChanged(false, oldValue, newValue);
+
+    private void ChoiceChanged(bool left, CompareRootChoice? oldValue, CompareRootChoice? newValue)
+    {
+        if (_swapping) return;
+        if (Refuse(left, newValue))
+        {
+            _swapping = true; // put the old choice back without loading it again
+            if (left) LeftChoice = oldValue; else RightChoice = oldValue;
+            _swapping = false;
+            return;
+        }
+        MarkTaken();
+        _ = LoadAsync(left, newValue);
+    }
 
     /// <inheritdoc />
-    protected override void OnSelectionChanged() { CompareBookmarksCommand.NotifyCanExecuteChanged(); CompareComponentCommand.NotifyCanExecuteChanged(); }
+    protected override void OnSelectionChanged() => CompareCommand.NotifyCanExecuteChanged();
 
     /// <inheritdoc />
-    protected override void OnRebuilt() { CompareBookmarksCommand.NotifyCanExecuteChanged(); CompareComponentCommand.NotifyCanExecuteChanged(); }
+    protected override void OnRebuilt() => CompareCommand.NotifyCanExecuteChanged();
 
     /// <summary>Opens the bookmarks window for two bookmarks components (left node, right node, left title, right title); set by the window.</summary>
     public Action<CompareNode, CompareNode, string, string>? OpenBookmarks { get; set; }
 
     /// <summary>Opens the detail window for two components other than Bookmarks (left node, right node, left title, right title); set by the window.</summary>
     public Action<CompareNode, CompareNode, string, string>? OpenComponent { get; set; }
-
-    private static bool IsStagedBookmarks(CompareTreeItem? item) => item?.Node is { Category: "bookmarks", Staged: not null };
 
     private static string PathOf(CompareTreeItem item)
     {
@@ -128,19 +175,21 @@ public sealed partial class CompareWindowViewModel : AlignedTreesViewModel, IDis
         return string.Join(" › ", parts);
     }
 
-    /// <summary>Compares the two selected Bookmarks components in detail and lets the user copy differences either way.</summary>
-    [RelayCommand(CanExecute = nameof(CanCompareBookmarks))]
-    private void CompareBookmarks() => OpenBookmarks?.Invoke(LeftSelected!.Node!, RightSelected!.Node!, PathOf(LeftSelected), PathOf(RightSelected));
+    /// <summary>
+    /// Compares the two selected components in detail: Bookmarks in the bookmarks window, the others item by item (Settings can also be copied).
+    /// Only two components that face each other, so their profiles are aligned (by name or by hand).
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanCompare))]
+    private void Compare()
+    {
+        var open = LeftSelected!.Node!.Category == "bookmarks" ? OpenBookmarks : OpenComponent;
+        open?.Invoke(LeftSelected.Node, RightSelected!.Node!, PathOf(LeftSelected), PathOf(RightSelected));
+    }
 
-    private bool CanCompareBookmarks() => IsStagedBookmarks(LeftSelected) && IsStagedBookmarks(RightSelected);
-
-    /// <summary>Compares the two selected components other than Bookmarks item by item (Settings can also be copied).</summary>
-    [RelayCommand(CanExecute = nameof(CanCompareComponent))]
-    private void CompareComponent() => OpenComponent?.Invoke(LeftSelected!.Node!, RightSelected!.Node!, PathOf(LeftSelected), PathOf(RightSelected));
-
-    private static bool HasLeaves(CompareTreeItem? item) => item?.Node is { Kind: CompareNodeKind.Component, Category: not "bookmarks", Leaves: not null };
-
-    private bool CanCompareComponent() => HasLeaves(LeftSelected) && HasLeaves(RightSelected) && LeftSelected!.Node!.Category == RightSelected!.Node!.Category;
+    private bool CanCompare() =>
+        LeftSelected?.Node is { Kind: CompareNodeKind.Component } left && RightSelected?.Node is { Kind: CompareNodeKind.Component } right
+        && Faces(left, right) && left.Category == right.Category
+        && (left.Category == "bookmarks" ? left.Staged is not null && right.Staged is not null : left.Leaves is not null && right.Leaves is not null);
 
     /// <summary>Exchanges the left and right sides.</summary>
     [RelayCommand]
@@ -151,6 +200,7 @@ public sealed partial class CompareWindowViewModel : AlignedTreesViewModel, IDis
         (LeftChoice, RightChoice) = (RightChoice, LeftChoice);
         SwapSideState();
         _swapping = false;
+        MarkTaken();
         Rebuild();
     }
 

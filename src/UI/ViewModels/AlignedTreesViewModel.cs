@@ -70,8 +70,8 @@ public abstract partial class AlignedTreesViewModel : ViewModelBase
     }
 
     /// <summary>
-    /// Picks or unpicks a row (Ctrl+click). A picked folder shows all its content as picked; unpicking something inside a picked folder unpicks the folder,
-    /// and a folder whose content is entirely picked counts as picked.
+    /// Picks or unpicks a row (Ctrl+click). A picked folder shows all its content as picked; unpicking something inside a picked folder unpicks the folder.
+    /// Picking the last unpicked row of a folder does not pick the folder.
     /// </summary>
     public void TogglePick(bool left, CompareTreeItem item)
     {
@@ -79,10 +79,22 @@ public abstract partial class AlignedTreesViewModel : ViewModelBase
         Pick(item, !item.IsMarked); Refresh(left);
     }
 
+    /// <summary>Picks everything inside a folder (not the folder itself) like Ctrl+click on each row, and opens the folder so the picks can be seen.</summary>
+    public void SelectContent(bool left, CompareTreeItem folder)
+    {
+        if (folder.IsSpacer) return;
+        foreach (var child in folder.Children.Where(c => !c.IsSpacer)) Pick(child, true);
+        folder.IsExpanded = true;
+        Refresh(left);
+    }
+
+    /// <summary>Removes every pick (the outlined rows) of both sides.</summary>
+    public void ClearPicks() { SetMarked(true, []); SetMarked(false, []); }
+
     private static void Pick(CompareTreeItem item, bool on)
     {
         foreach (var row in Flatten(item).Where(r => !r.IsSpacer)) row.IsMarked = on;
-        for (var parent = item.Parent; parent is not null; parent = parent.Parent) parent.IsMarked = parent.Children.Where(c => !c.IsSpacer).All(c => c.IsMarked);
+        if (!on) for (var parent = item.Parent; parent is not null; parent = parent.Parent) parent.IsMarked = false;
     }
 
     private void Refresh(bool left)
@@ -100,8 +112,10 @@ public abstract partial class AlignedTreesViewModel : ViewModelBase
 
     /// <summary>Gets the explanation of the Align button: what is selected and whether the two can be paired.</summary>
     public string AlignText => LeftSelected is null || RightSelected is null ? "Select a node on each side to pair them."
+        : AlreadyAligned() ? "Already aligned."
         : !HasAnchorPair() ? "Only nodes of the same kind (and component) can be paired."
-        : !ParentsFace() ? "Not at the same level: pair their parents first."
+        : !ParentsFace() && !AllowsCrossLevel ? "Not at the same level: pair their parents first."
+        : !ParentsFace() ? "Different levels: " + LeftSelected.Name + " is shown beside " + RightSelected.Name + "  ⇄"
         : LeftSelected.Name + "  ⇄  " + RightSelected.Name;
 
     /// <summary>Gets whether every node is shown (filter buttons).</summary>
@@ -171,6 +185,12 @@ public abstract partial class AlignedTreesViewModel : ViewModelBase
         _overrides = _overrides.Select(o => (o.Right, o.Left)).ToList();
     }
 
+    /// <summary>Closes the rows at these paths on both sides when the rows are built next (rows that arrive somewhere new start closed when they were closed before).</summary>
+    protected void CollapsePaths(IEnumerable<string> paths)
+    {
+        foreach (var path in paths) { _collapsedLeft.Add(path); _collapsedRight.Add(path); }
+    }
+
     /// <summary>Forgets the manual pairings (the sources changed).</summary>
     protected void ForgetPairings() => _overrides.Clear();
 
@@ -183,10 +203,19 @@ public abstract partial class AlignedTreesViewModel : ViewModelBase
     {
         if (LeftSelected is not { } l || RightSelected is not { } r) return false;
         if (l.Parent is null || r.Parent is null) return l.Parent is null && r.Parent is null;
-        return l.Parent.Node is { } lp && _pairs.TryGetValue(lp, out var pair) && ReferenceEquals(pair.Left, lp) && ReferenceEquals(pair.Right, r.Parent.Node);
+        return l.Parent.Node is { } lp && r.Parent.Node is { } rp && Faces(lp, rp);
     }
 
-    private bool CanAlign() => HasAnchorPair() && ParentsFace();
+    /// <summary>Whether the two nodes are paired, i.e. their rows face each other.</summary>
+    protected bool Faces(CompareNode left, CompareNode right) =>
+        _pairs.TryGetValue(left, out var pair) && ReferenceEquals(pair.Left, left) && ReferenceEquals(pair.Right, right);
+
+    private bool AlreadyAligned() => LeftSelected?.Node is { } l && RightSelected?.Node is { } r && Faces(l, r);
+
+    /// <summary>Gets whether two nodes whose parents do not face each other can be paired (the deeper one is then shown beside the other).</summary>
+    protected virtual bool AllowsCrossLevel => false;
+
+    private bool CanAlign() => HasAnchorPair() && (ParentsFace() || AllowsCrossLevel && LeftSelected?.Node is { } && RightSelected?.Node is { }) && !AlreadyAligned();
 
     /// <summary>
     /// Pairs the two selected nodes by hand, overriding the name matching ("Align With" of Beyond Compare): same kind (and component), same level. The
@@ -208,11 +237,17 @@ public abstract partial class AlignedTreesViewModel : ViewModelBase
             _overrides.Add((oldLeft, oldRight));
         }
         Rebuild(statusKept: true);
-        LeftSelected = _leftItems.GetValueOrDefault(ln); RightSelected = _rightItems.GetValueOrDefault(rn);
+        if (!Faces(ln, rn)) // the pair has no place to be shown (the parent of the shallower node has no partner)
+        {
+            _overrides.RemoveAll(o => ReferenceEquals(o.Left, ln) && ReferenceEquals(o.Right, rn));
+            Rebuild(statusKept: true);
+            Status = "Cannot align " + ln.Name + " with " + rn.Name + ": the folder holding the shallower one has no partner. Align that folder first.";
+            return;
+        }
         if (ln.Kind == CompareNodeKind.Folder) // aligned folders end closed, both rows (the paired row's path changes, so its old open/closed state does not carry over)
         {
-            if (LeftSelected is not null) LeftSelected.IsExpanded = false;
-            if (RightSelected is not null) RightSelected.IsExpanded = false;
+            if (_leftItems.GetValueOrDefault(ln) is { } l) l.IsExpanded = false;
+            if (_rightItems.GetValueOrDefault(rn) is { } r) r.IsExpanded = false;
         }
         Status = "Paired " + ln.Name + " ⇄ " + rn.Name + ".";
     }
@@ -230,12 +265,14 @@ public abstract partial class AlignedTreesViewModel : ViewModelBase
     }
 
     /// <summary>Removes every manual pairing.</summary>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(HasManualPairs))]
     private void ClearAlignment()
     {
         _overrides.Clear();
         Rebuild();
     }
+
+    private bool HasManualPairs() => _overrides.Count > 0;
 
     /// <summary>The left row of <paramref name="node"/>, if shown.</summary>
     protected CompareTreeItem? LeftItemOf(CompareNode node) => _leftItems.GetValueOrDefault(node);
@@ -265,7 +302,7 @@ public abstract partial class AlignedTreesViewModel : ViewModelBase
         }
         RowPairs = rowPairs;
         RefreshGhosts();
-        AlignCommand.NotifyCanExecuteChanged(); UnpairCommand.NotifyCanExecuteChanged();
+        AlignCommand.NotifyCanExecuteChanged(); UnpairCommand.NotifyCanExecuteChanged(); ClearAlignmentCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(AlignText)); OnPropertyChanged(nameof(RowPairs));
         OnRebuilt();
         if (!statusKept && Summarize(pairs) is { Length: > 0 } text) Status = text;
@@ -296,6 +333,8 @@ public abstract partial class AlignedTreesViewModel : ViewModelBase
         var path = parentPath + "/" + key;
         if (pair.Left is not null && pair.Right is not null)
         {
+            // Rows side by side are open or closed together; each side remembers its own, e.g. a one-sided folder that just got a partner.
+            if (_collapsedLeft.Contains(path) || _collapsedRight.Contains(path)) { _collapsedLeft.Add(path); _collapsedRight.Add(path); }
             var (li, ri) = (Item(pair.Left, pair.Status, path, true, leftInto, leftParent), Item(pair.Right, pair.Status, path, false, rightInto, rightParent));
             leftInto.Add(li); rightInto.Add(ri);
             rowPairs.Add(new RowPair(li, ri, pair.Status, pair.Manual));

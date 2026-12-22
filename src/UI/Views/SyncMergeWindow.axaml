@@ -31,8 +31,7 @@
             <Button Classes="tool" Content="Align selected  ⇄" Command="{Binding AlignCommand}" />
             <Button Classes="tool" Content="Unpair" Command="{Binding UnpairCommand}" />
             <Button Classes="tool" Content="Clear alignment" Command="{Binding ClearAlignmentCommand}" />
-            <Button Classes="tool" Content="Compare bookmarks…" Command="{Binding CompareBookmarksCommand}" />
-            <Button Classes="tool" Content="Compare component…" Command="{Binding CompareComponentCommand}" ToolTip.Tip="Compare the selected Settings, Extensions, Sessions, Tab Manager Plus or Passwords of both sides item by item" />
+            <Button Classes="tool" Content="Compare…" Command="{Binding CompareCommand}" ToolTip.ShowOnDisabled="True" ToolTip.Tip="Compare the same component selected on both sides. Their profiles must face each other: align the profiles first." />
             <Border Width="10" />
             <TextBox Text="{Binding BackupPassword}" PasswordChar="●" Watermark="Password (only for an encrypted backup, then press Backup…)" Width="330" Margin="0,0,4,4" />
         </WrapPanel>
@@ -40,12 +39,20 @@
             <DockPanel>
                 <Button DockPanel.Dock="Right" Classes="tool" Content="Folder…" Click="LeftFolder" Margin="4,0,0,0" ToolTip.Tip="Choose a folder of exports made by this app" />
                 <Button DockPanel.Dock="Right" Classes="tool" Content="Backup…" Click="LeftBackup" Margin="4,0,0,0" ToolTip.Tip="Choose a .bravebackup file" />
-                <ComboBox ItemsSource="{Binding RootChoices}" SelectedItem="{Binding LeftChoice}" PlaceholderText="Choose a Brave installation, backup or exports" HorizontalAlignment="Stretch" />
+                <ComboBox ItemsSource="{Binding RootChoices}" SelectedItem="{Binding LeftChoice}" PlaceholderText="Choose a Brave installation, backup or exports" HorizontalAlignment="Stretch">
+                    <ComboBox.Styles>
+                        <Style Selector="ComboBoxItem" x:DataType="vm:CompareRootChoice"><Setter Property="IsEnabled" Value="{Binding !TakenByRight}" /></Style>
+                    </ComboBox.Styles>
+                </ComboBox>
             </DockPanel>
             <DockPanel Grid.Column="2">
                 <Button DockPanel.Dock="Right" Classes="tool" Content="Folder…" Click="RightFolder" Margin="4,0,0,0" ToolTip.Tip="Choose a folder of exports made by this app" />
                 <Button DockPanel.Dock="Right" Classes="tool" Content="Backup…" Click="RightBackup" Margin="4,0,0,0" ToolTip.Tip="Choose a .bravebackup file" />
-                <ComboBox ItemsSource="{Binding RootChoices}" SelectedItem="{Binding RightChoice}" PlaceholderText="Choose a Brave installation, backup or exports" HorizontalAlignment="Stretch" />
+                <ComboBox ItemsSource="{Binding RootChoices}" SelectedItem="{Binding RightChoice}" PlaceholderText="Choose a Brave installation, backup or exports" HorizontalAlignment="Stretch">
+                    <ComboBox.Styles>
+                        <Style Selector="ComboBoxItem" x:DataType="vm:CompareRootChoice"><Setter Property="IsEnabled" Value="{Binding !TakenByLeft}" /></Style>
+                    </ComboBox.Styles>
+                </ComboBox>
             </DockPanel>
         </Grid>
         <views:AlignedTreesView />

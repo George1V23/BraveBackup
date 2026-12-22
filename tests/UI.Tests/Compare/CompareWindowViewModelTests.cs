@@ -34,16 +34,76 @@ public sealed class CompareWindowViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task TheCompareButtonsAreOfferedOnlyForTwoComponentsOfTheSameKind()
+    public async Task CompareIsOfferedOnlyForTwoComponentsOfTheSameKind()
     {
         using var vm = await TwoInstallations();
-        Assert.False(vm.CompareBookmarksCommand.CanExecute(null)); Assert.False(vm.CompareComponentCommand.CanExecute(null));
+        Assert.False(vm.CompareCommand.CanExecute(null));
         vm.LeftSelected = Row(vm.LeftRoots, "bookmarks"); vm.RightSelected = Row(vm.RightRoots, "bookmarks");
-        Assert.True(vm.CompareBookmarksCommand.CanExecute(null)); Assert.False(vm.CompareComponentCommand.CanExecute(null));
+        Assert.True(vm.CompareCommand.CanExecute(null));
         vm.LeftSelected = Row(vm.LeftRoots, "settings"); vm.RightSelected = Row(vm.RightRoots, "settings");
-        Assert.False(vm.CompareBookmarksCommand.CanExecute(null)); Assert.True(vm.CompareComponentCommand.CanExecute(null));
+        Assert.True(vm.CompareCommand.CanExecute(null));
         vm.RightSelected = Row(vm.RightRoots, "bookmarks");
-        Assert.False(vm.CompareComponentCommand.CanExecute(null));                                    // different components cannot be compared item by item
+        Assert.False(vm.CompareCommand.CanExecute(null));                                             // different components cannot be compared
+    }
+
+    [Fact]
+    public async Task ComponentsCanBeComparedOnlyAfterTheirProfilesAreAligned()
+    {
+        var a = _fx.Profile("Stable", "Default", CompareFixture.Marks(("Home", "https://a.test/")), CompareFixture.Prefs());
+        var b = _fx.Profile("Nightly", "Profile 1", CompareFixture.Marks(("Home", "https://a.test/")), CompareFixture.Prefs());
+        using var vm = new CompareWindowViewModel([a.App, b.App]);
+        vm.LeftChoice = vm.RootChoices[0]; vm.RightChoice = vm.RootChoices[1];
+        await Loaded(vm);
+        foreach (var component in new[] { "bookmarks", "settings" })
+        {
+            vm.LeftSelected = Row(vm.LeftRoots, component); vm.RightSelected = Row(vm.RightRoots, component);
+            Assert.False(vm.CompareCommand.CanExecute(null));
+        }
+        vm.LeftSelected = Row(vm.LeftRoots, "Default"); vm.RightSelected = Row(vm.RightRoots, "Profile 1");
+        vm.AlignCommand.Execute(null);
+        vm.LeftSelected = Row(vm.LeftRoots, "bookmarks"); vm.RightSelected = Row(vm.RightRoots, "bookmarks");
+        Assert.True(vm.CompareCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task AlignAndClearAlignmentAreOfferedOnlyWhenTheyWouldChangeSomething()
+    {
+        var a = _fx.Profile("Stable", "Default", CompareFixture.Marks(("Home", "https://a.test/")), CompareFixture.Prefs());
+        var b = _fx.Profile("Nightly", "Profile 1", CompareFixture.Marks(("Home", "https://a.test/")), CompareFixture.Prefs());
+        using var vm = new CompareWindowViewModel([a.App, b.App]);
+        vm.LeftChoice = vm.RootChoices[0]; vm.RightChoice = vm.RootChoices[1];
+        await Loaded(vm);
+        Assert.False(vm.ClearAlignmentCommand.CanExecute(null));
+        vm.LeftSelected = vm.LeftRoots[0]; vm.RightSelected = vm.RightRoots[0];                       // the installations already face each other
+        Assert.False(vm.AlignCommand.CanExecute(null)); Assert.Equal("Already aligned.", vm.AlignText);
+        vm.LeftSelected = Row(vm.LeftRoots, "Default"); vm.RightSelected = Row(vm.RightRoots, "Profile 1");
+        Assert.True(vm.AlignCommand.CanExecute(null));
+        vm.AlignCommand.Execute(null);
+        Assert.False(vm.AlignCommand.CanExecute(null)); Assert.True(vm.ClearAlignmentCommand.CanExecute(null));
+        vm.ClearAlignmentCommand.Execute(null);
+        Assert.False(vm.ClearAlignmentCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task ASourceShownOnOneSideCannotBeChosenOnTheOther()
+    {
+        var profile = _fx.Profile("Stable", "Default", CompareFixture.Marks(("Home", "https://a.test/")), CompareFixture.Prefs());
+        var path = await _fx.Archive("one", profile, ["bookmarks"]);
+        using var vm = new CompareWindowViewModel([profile.App]);
+        vm.LeftChoice = vm.RootChoices[0];
+        vm.RightChoice = vm.RootChoices[0];
+        Assert.Null(vm.RightChoice); Assert.Contains("already on the left", vm.Status);
+
+        vm.UseBackup(false, path); await WaitUntil(() => vm.Right is not null);
+        var onRight = vm.RightChoice!;
+        Assert.True(onRight.TakenByRight); Assert.False(onRight.TakenByLeft);
+        var offered = vm.RootChoices.Count;
+        vm.UseBackup(true, path);                                                                     // the same file through the file picker
+        Assert.Same(vm.RootChoices[0], vm.LeftChoice); Assert.Equal(offered, vm.RootChoices.Count);
+        Assert.Contains("already on the right", vm.Status);
+
+        vm.SwapCommand.Execute(null);
+        Assert.True(onRight.TakenByLeft); Assert.False(onRight.TakenByRight);
     }
 
     [Fact]
@@ -54,11 +114,11 @@ public sealed class CompareWindowViewModelTests : IDisposable
         vm.OpenComponent = (l, r, lt, rt) => component = (l, r, lt, rt);
         vm.OpenBookmarks = (l, r, lt, rt) => bookmarks = (l, r, lt, rt);
         vm.LeftSelected = Row(vm.LeftRoots, "settings"); vm.RightSelected = Row(vm.RightRoots, "settings");
-        vm.CompareComponentCommand.Execute(null);
+        vm.CompareCommand.Execute(null);
         Assert.Equal("settings", component!.Value.L.Category); Assert.Equal(7, component.Value.R.Leaves!.Children.Count);
         Assert.EndsWith("Settings", component.Value.LT); Assert.Contains("Default", component.Value.RT); Assert.Null(bookmarks);
         vm.LeftSelected = Row(vm.LeftRoots, "bookmarks"); vm.RightSelected = Row(vm.RightRoots, "bookmarks");
-        vm.CompareBookmarksCommand.Execute(null);
+        vm.CompareCommand.Execute(null);
         Assert.NotNull(bookmarks!.Value.L.Staged);
     }
 
