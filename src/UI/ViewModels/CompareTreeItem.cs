@@ -18,8 +18,8 @@ public sealed partial class CompareTreeItem : ObservableObject
         Node = node; _status = status; Path = path; Siblings = siblings; _isExpanded = expanded; _expansionChanged = expansionChanged;
     }
 
-    /// <summary>Creates the blank placeholder that faces <paramref name="partner"/>, a node present only on the other side.</summary>
-    public static CompareTreeItem Ghost(ObservableCollection<CompareTreeItem> siblings, CompareTreeItem? parent, CompareTreeItem partner) =>
+    /// <summary>Creates a blank placeholder that faces <paramref name="partner"/>, a node present only on the other side (no partner: a filler whose height is set by the caller).</summary>
+    public static CompareTreeItem Ghost(ObservableCollection<CompareTreeItem> siblings, CompareTreeItem? parent, CompareTreeItem? partner) =>
         new(null, CompareStatus.Same, "", siblings, false, null) { Parent = parent, Partner = partner };
 
     /// <summary>The height of one row in device-independent pixels; a placeholder is as tall as the rows it faces.</summary>
@@ -37,7 +37,7 @@ public sealed partial class CompareTreeItem : ObservableObject
     public double RowHeight => IsSpacer ? RowPitch * GhostRows : RowPitch;
 
     /// <summary>Gets the item this one is a child of; null for a root. Used to draw the connector lines.</summary>
-    public CompareTreeItem? Parent { get; init; }
+    public CompareTreeItem? Parent { get; internal set; }
 
     /// <summary>Gets the node behind the row; null for a spacer.</summary>
     public CompareNode? Node { get; }
@@ -48,10 +48,10 @@ public sealed partial class CompareTreeItem : ObservableObject
     private CompareStatus _status;
 
     /// <summary>Gets the identity of the row inside its tree, used to keep expansion across refreshes.</summary>
-    public string Path { get; }
+    public string Path { get; internal set; }
 
     /// <summary>Gets the collection this item is a member of (its parent's children, or the tree's roots).</summary>
-    public ObservableCollection<CompareTreeItem> Siblings { get; }
+    public ObservableCollection<CompareTreeItem> Siblings { get; internal set; }
 
     /// <summary>Gets the child rows.</summary>
     public ObservableCollection<CompareTreeItem> Children { get; } = new();

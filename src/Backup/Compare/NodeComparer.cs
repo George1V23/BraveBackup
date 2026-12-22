@@ -27,7 +27,7 @@ public static class NodeComparer
 
     /// <summary>
     /// Pairs two nodes and, recursively, their children. A hand pairing of two nodes whose parents do not face each other puts the pair where the shallower node
-    /// (the left one when both are as deep) is, and the other node is shown there too instead of under its own parent; a pairing that cannot be placed is ignored.
+    /// (the left one when both are as deep) is, and the other node is listed there too instead of under its own parent (the view puts it back under its real parent and levels the rows with filler rows); a pairing that cannot be placed is ignored.
     /// </summary>
     public static PairedNode Pair(CompareNode? left, CompareNode? right, IReadOnlyList<(CompareNode Left, CompareNode Right)>? overrides = null, bool manual = false)
     {

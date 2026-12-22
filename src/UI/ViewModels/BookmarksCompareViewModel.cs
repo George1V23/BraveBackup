@@ -46,7 +46,9 @@ public sealed partial class BookmarksCompareViewModel : ApplyingCompareViewModel
     public BookmarksCompareViewModel(CompareNode left, CompareNode right, string leftTitle, string rightTitle, string? safetyFolder = null) : base(safetyFolder)
     {
         _left = left; _right = right; LeftTitle = leftTitle; RightTitle = rightTitle;
+        var (oldLeft, oldRight) = (_leftTree, _rightTree);
         (_leftTree, _rightTree) = Fresh();
+        KeepPairings(oldLeft, oldRight);
         Rebuild();
         CollapseAllNow(); // starts as the main folders side by side
     }
@@ -317,7 +319,9 @@ public sealed partial class BookmarksCompareViewModel : ApplyingCompareViewModel
         Record();
         _carry = null; CarryChanged();
         _pending.Add(On(fromLeft, [new BookmarkStep.Remove(removals)]));
+        var before = (_leftTree, _rightTree);
         SetTree(fromLeft, Without(tree, nodes));
+        KeepPairings(before.Item1, before.Item2);
         Rebuild(statusKept: true);
         Status = "Removed " + Named(nodes) + " (pending until Apply).";
         Message = string.Empty;
@@ -445,6 +449,7 @@ public sealed partial class BookmarksCompareViewModel : ApplyingCompareViewModel
                 .Select(r => home + "/" + (IsMain(n) ? n.Name : n.Key) + r.Path[row.Path.Length..]) : []).ToList();
         var arriving = nodes.Select(n => IsMain(n) ? n with { Key = n.Name } : n).ToList(); // a main folder lands as an ordinary folder of that name
 
+        var (oldLeft, oldRight) = (_leftTree, _rightTree);
         if (fromLeft == toLeft)
         {
             var steps = nodes.Select(n => (BookmarkStep)new BookmarkStep.Move(RemovalsOf(sourceTree, n).ToArray(), where.Root,
@@ -473,6 +478,7 @@ public sealed partial class BookmarksCompareViewModel : ApplyingCompareViewModel
             if (move) SetTree(fromLeft, Without(sourceTree, nodes));
         }
         CollapsePaths(closed);
+        KeepPairings(oldLeft, oldRight);
         Rebuild(statusKept: true);
         Status = (move ? "Moved " : "Copied ") + Named(nodes) + " into " + (created ?? folder.Name) + " (pending until Apply)." + ditto;
         Changed();
@@ -481,6 +487,21 @@ public sealed partial class BookmarksCompareViewModel : ApplyingCompareViewModel
     private static IEnumerable<CompareTreeItem> Rows(CompareTreeItem row) => row.Children.SelectMany(Rows).Prepend(row);
 
     private static string Named(List<CompareNode> nodes) => nodes.Count == 1 ? nodes[0].Name : nodes.Count + " items";
+
+    // The trees are immutable: a change makes new nodes for everything above it, so the manual pairings (which hold nodes) are carried over to the node at the
+    // same place in the new trees. A pairing whose node was moved or removed is dropped.
+    private void KeepPairings(CompareNode oldLeft, CompareNode oldRight) =>
+        SetPairings(Pairings().Select(p => (L: Equivalent(oldLeft, _leftTree, p.Left), R: Equivalent(oldRight, _rightTree, p.Right)))
+            .Where(p => p.L is not null && p.R is not null).Select(p => (p.L!, p.R!)));
+
+    private static CompareNode? Equivalent(CompareNode from, CompareNode to, CompareNode node)
+    {
+        if (ReferenceEquals(from, node)) return to;
+        if (ReferenceEquals(from, to)) return node; // nothing below here changed
+        var below = from.Children.FirstOrDefault(c => Contains(c, node));
+        var same = below is null ? null : to.Children.FirstOrDefault(c => c.Kind == below.Kind && c.Key == below.Key);
+        return same is null ? null : Equivalent(below!, same, node);
+    }
 
     private void SetTree(bool left, CompareNode tree) { if (left) _leftTree = Recount(tree); else _rightTree = Recount(tree); }
 

@@ -490,10 +490,90 @@ public sealed class BookmarksCompareViewModelTests : IDisposable
 
         Assert.Null(vm.LeftSelected); Assert.Null(vm.RightSelected);                                    // aligning clears the selection
         Assert.Contains(vm.RowPairs, p => p.Left.Name == "Work" && p.Right.Name == "Projects");
-        Assert.Equal("Bookmarks bar", Row(vm.RightRoots, "Projects").Parent!.Name);                      // the deeper folder is shown beside the other one
-        Assert.DoesNotContain(Row(vm.RightRoots, "Stuff").Children, c => c.Name == "Projects");
+        Assert.Equal("Stuff", Row(vm.RightRoots, "Projects").Parent!.Name);                              // neither folder leaves its own parent
+        Assert.Contains(Row(vm.RightRoots, "Stuff").Children, c => c.Name == "Projects");
         Assert.False(Row(vm.RightRoots, "Projects").IsExpanded);
+        foreach (var name in new[] { "Bookmarks bar", "Other bookmarks", "Stuff" })
+            foreach (var roots in new[] { vm.LeftRoots, vm.RightRoots })
+                if (All(roots).FirstOrDefault(r => r.Name == name) is { } row) row.IsExpanded = true;
+        Assert.Equal(LineOf(vm.LeftRoots, "Work"), LineOf(vm.RightRoots, "Projects"));                    // filler rows put the two on one line
 
+        Row(vm.RightRoots, "Projects").IsExpanded = true;                                                 // opening them (together) keeps the rows after them level too
+        Assert.True(Row(vm.LeftRoots, "Work").IsExpanded);
+        Assert.Equal(LineOf(vm.LeftRoots, "Work"), LineOf(vm.RightRoots, "Projects"));
+        Assert.NotEqual(LineOf(vm.LeftRoots, "Other bookmarks"), LineOf(vm.RightRoots, "Other bookmarks"));   // crossing the hand pairing: paired by name, but not on one line
+    }
+
+    // The line (in rows) a row starts on: the rows, fillers included, above it in the visible tree.
+    private static double LineOf(System.Collections.ObjectModel.ObservableCollection<CompareTreeItem> roots, string name)
+    {
+        double line = 0;
+        bool Walk(System.Collections.Generic.IEnumerable<CompareTreeItem> items)
+        {
+            foreach (var item in items)
+            {
+                if (item.Name == name && !item.IsSpacer) return true;
+                line += item.RowHeight / CompareTreeItem.RowPitch;
+                if (item.IsExpanded && Walk(item.Children)) return true;
+            }
+            return false;
+        }
+        Assert.True(Walk(roots));
+        return line;
+
+    }
+
+    [Fact]
+    public async Task ExpandingAlignedFoldersOfDifferentLevelsDoesNotOpenTheirFormerPartners()
+    {
+        string Folder(string name, params string[] urls) => "{\"type\":\"folder\",\"name\":\"" + name + "\",\"children\":[" + string.Join(",", urls.Select(u => "{\"type\":\"url\",\"name\":\"" + u + "\",\"url\":\"https://" + u + ".test/\"}")) + "]}";
+        string With(string json, string add) { var at = json.IndexOf("\"children\":[", StringComparison.Ordinal) + "\"children\":[".Length; return json[..at] + add + "," + json[at..]; }
+        var left = With(CompareFixture.Marks(("Home", "https://a.test/")), Folder("Alpha", "a1") + "," + Folder("Elite", "l1", "l2"));
+        var right = With(CompareFixture.Marks(("Home", "https://a.test/")), Folder("Elite", "r1", "r2", "r3"));
+        var vm = await Open(left: left, beta: right);
+        foreach (var roots in new[] { vm.LeftRoots, vm.RightRoots }) foreach (var r in All(roots).Where(r => r.Name is "Bookmarks bar" or "Elite")) r.IsExpanded = r.Name == "Bookmarks bar";
+        vm.LeftSelected = Row(vm.LeftRoots, "Elite"); vm.RightSelected = Row(vm.RightRoots, "Bookmarks bar");
+        vm.AlignCommand.Execute(null);
+        Assert.Single(vm.RowPairs, p => p.Manual);                                           // the folders they used to face are not paired with each other
+
+        Row(vm.LeftRoots, "Elite").IsExpanded = true;                                       // opens its partner, the right "Bookmarks bar" ...
+        Assert.True(Row(vm.RightRoots, "Bookmarks bar").IsExpanded);
+        Assert.False(Row(vm.RightRoots, "Elite").IsExpanded);                               // ... but not the right "Elite" it used to face: that one was closed
+        Assert.Equal(LineOf(vm.LeftRoots, "Elite"), LineOf(vm.RightRoots, "Bookmarks bar"));
+    }
+
+    private static string BarFolder(string name, params string[] urls) => "{\"type\":\"folder\",\"name\":\"" + name + "\",\"children\":[" + string.Join(",", urls.Select(u => "{\"type\":\"url\",\"name\":\"" + u + "\",\"url\":\"https://" + u + ".test/\"}")) + "]}";
+    private static string WithFolders(string json, params string[] folders) { var at = json.IndexOf("\"children\":[", StringComparison.Ordinal) + "\"children\":[".Length; return json[..at] + string.Join(",", folders) + "," + json[at..]; }
+
+    [Fact]
+    public async Task MovingSomethingAcrossKeepsTheHandPairings()
+    {
+        var left = WithFolders(CompareFixture.Marks(("Home", "https://a.test/")), BarFolder("Elite", "l1"), BarFolder("Earn", "e1"));
+        var right = WithFolders(CompareFixture.Marks(("Home", "https://a.test/")), BarFolder("Elite", "r1"));
+        var vm = await Open(left: left, beta: right);
+        vm.LeftSelected = Row(vm.LeftRoots, "Elite"); vm.RightSelected = Row(vm.RightRoots, "Bookmarks bar");
+        vm.AlignCommand.Execute(null);
+        Assert.Single(vm.RowPairs, p => p.Manual);
+        vm.Drop(true, true, Row(vm.RightRoots, "Bookmarks bar"), Row(vm.LeftRoots, "Earn"));
+        Assert.Contains(All(vm.RightRoots), r => r.Name == "Earn");
+        Assert.Single(vm.RowPairs, p => p.Manual && p.Left.Name == "Elite" && p.Right.Name == "Bookmarks bar");
+    }
+
+    [Fact]
+    public async Task AligningAgainAfterACrossLevelPairingComparesTheNewPairOnly()
+    {
+        var left = WithFolders(CompareFixture.Marks(("Choicely", "https://c.test/"), ("Crafting", "https://crafting.test/")), BarFolder("Elite", "l1"), BarFolder("Higgs", "h1", "h2"));
+        var right = WithFolders(CompareFixture.Marks(("Choicely", "https://c.test/"), ("NeetCode", "https://neet.test/")), BarFolder("Elite", "r1"), BarFolder("Higgs", "x1"));
+        var vm = await Open(left: left, beta: right);
+        vm.LeftSelected = Row(vm.LeftRoots, "Elite"); vm.RightSelected = Row(vm.RightRoots, "Bookmarks bar");
+        vm.AlignCommand.Execute(null);
+        vm.LeftSelected = Row(vm.LeftRoots, "Other bookmarks"); vm.RightSelected = Row(vm.RightRoots, "Higgs");
+        vm.AlignCommand.Execute(null);
+        // the left bar has no partner now, so everything in it is only on the left; the right bar likewise
+        Assert.Equal(CompareStatus.OnlyLeft, Row(vm.LeftRoots, "Choicely").Status);
+        Assert.Equal(CompareStatus.OnlyRight, Row(vm.RightRoots, "Choicely").Status);
+        Assert.Equal(CompareStatus.OnlyLeft, Row(vm.LeftRoots, "Crafting").Status);
+        Assert.Equal(CompareStatus.OnlyRight, Row(vm.RightRoots, "NeetCode").Status);
     }
 
     [Fact]

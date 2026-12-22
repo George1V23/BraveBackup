@@ -27,6 +27,8 @@ public abstract partial class AlignedTreesViewModel : ViewModelBase
     private bool _mirroring;
     private List<(CompareNode Left, CompareNode Right)> _overrides = new();
     private List<CompareTreeItem> _ghosts = new();
+    private List<CompareTreeItem> _fillers = new();
+    private bool _crossLevel;
     private Dictionary<CompareNode, PairedNode> _pairs = new(ReferenceEqualityComparer.Instance);
     private Dictionary<CompareNode, CompareTreeItem> _leftItems = new(ReferenceEqualityComparer.Instance);
     private Dictionary<CompareNode, CompareTreeItem> _rightItems = new(ReferenceEqualityComparer.Instance);
@@ -263,12 +265,13 @@ public abstract partial class AlignedTreesViewModel : ViewModelBase
         AlignmentChanging();
         var (left, right) = (LeftSelected!, RightSelected!);
         var (ln, rn) = (left.Node!, right.Node!);
-        // Whoever faced these two before is left without a partner; when both leftovers are alike they are paired with each other instead of facing blank rows.
+        // Whoever faced these two before is left without a partner; when both leftovers are alike (and this is not a pairing across levels) they are paired with each other instead of facing blank rows.
+        var acrossLevels = !ParentsFace(); // then the old partners are not paired with each other: they would end up across levels without the user asking
         var oldRight = _pairs.TryGetValue(ln, out var lp) && ReferenceEquals(lp.Left, ln) ? lp.Right : null;
         var oldLeft = _pairs.TryGetValue(rn, out var rp) && ReferenceEquals(rp.Right, rn) ? rp.Left : null;
         _overrides.RemoveAll(o => ReferenceEquals(o.Left, ln) || ReferenceEquals(o.Right, rn));
         _overrides.Add((ln, rn));
-        if (oldLeft is not null && oldRight is not null && !ReferenceEquals(oldLeft, ln) && !ReferenceEquals(oldRight, rn) && oldLeft.Kind == oldRight.Kind && oldLeft.Category == oldRight.Category)
+        if (!acrossLevels && oldLeft is not null && oldRight is not null && !ReferenceEquals(oldLeft, ln) && !ReferenceEquals(oldRight, rn) && oldLeft.Kind == oldRight.Kind && oldLeft.Category == oldRight.Category)
         {
             _overrides.RemoveAll(o => ReferenceEquals(o.Left, oldLeft) || ReferenceEquals(o.Right, oldRight));
             _overrides.Add((oldLeft, oldRight));
@@ -341,7 +344,7 @@ public abstract partial class AlignedTreesViewModel : ViewModelBase
     /// <summary>Pairs the two trees and rebuilds both item trees; expansion is kept, the selection is cleared.</summary>
     protected void Rebuild(bool statusKept = false)
     {
-        _ghosts = new();
+        _ghosts = new(); _fillers = new(); _crossLevel = false;
         _leftItems = new(ReferenceEqualityComparer.Instance); _rightItems = new(ReferenceEqualityComparer.Instance);
         LeftSelected = null; RightSelected = null; MarkedLeft = []; MarkedRight = []; OnPropertyChanged(nameof(LeftPickedText)); OnPropertyChanged(nameof(RightPickedText));
         LeftRoots.Clear(); RightRoots.Clear();
@@ -359,6 +362,8 @@ public abstract partial class AlignedTreesViewModel : ViewModelBase
             else BuildPair(pair, "", LeftRoots, RightRoots, null, null, rowPairs);
         }
         RowPairs = rowPairs;
+        _crossLevel = KeepFoldersInTheirParents();
+        if (_crossLevel) UseOwnPaths();
         RefreshGhosts();
         AlignCommand.NotifyCanExecuteChanged(); UnpairCommand.NotifyCanExecuteChanged(); ClearAlignmentCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(AlignText)); OnPropertyChanged(nameof(RowPairs));
@@ -430,9 +435,108 @@ public abstract partial class AlignedTreesViewModel : ViewModelBase
     /// <summary>Number of rows a row takes while its subtree is shown.</summary>
     private static int Size(CompareTreeItem item) => 1 + (item.IsExpanded ? item.Children.Sum(Size) : 0);
 
+    /// <summary>
+    /// Pairs by hand across levels put the deeper node in the shallower node's container; this puts every such node back under its real parent (in the
+    /// folder order) and swaps the one-sided placeholders for the fillers of <see cref="Relayout"/>. Returns whether anything was moved back.
+    /// </summary>
+    private bool KeepFoldersInTheirParents()
+    {
+        var moves = new List<(CompareTreeItem Item, CompareTreeItem To)>();
+        foreach (var (root, items) in new[] { (LeftRootNode, _leftItems), (RightRootNode, _rightItems) })
+        {
+            if (root is null) continue;
+            var parentOf = new Dictionary<CompareNode, CompareNode>(ReferenceEqualityComparer.Instance);
+            void Walk(CompareNode n) { foreach (var c in n.Children) { parentOf[c] = n; Walk(c); } }
+            Walk(root);
+            foreach (var (node, item) in items)
+                if (parentOf.TryGetValue(node, out var p) && items.TryGetValue(p, out var to) && !ReferenceEquals(item.Parent, to)) moves.Add((item, to));
+        }
+        if (moves.Count == 0) return false;
+        foreach (var ghost in _ghosts) ghost.Siblings.Remove(ghost);
+        _ghosts.Clear();
+        foreach (var (item, to) in moves)
+        {
+            item.Siblings.Remove(item);
+            item.Siblings = to.Children; item.Parent = to;
+            var order = NodeComparer.Order(to.Children.Where(c => !c.IsSpacer).Select(c => c.Node!).Append(item.Node!));
+            var before = order.SkipWhile(n => !ReferenceEquals(n, item.Node)).Skip(1).FirstOrDefault();
+            to.Children.Insert(before is null ? to.Children.Count : to.Children.IndexOf(to.Children.First(c => ReferenceEquals(c.Node, before))), item);
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Rows of a hand pairing across levels are built under one shared path (the pair's), so their open/closed state would not follow the folders that were
+    /// open or closed before pairing them. Here every row takes the path of its own place in its own tree again, rows facing each other are opened or closed
+    /// together (closed when either was), and every row opens as its path says.
+    /// </summary>
+    private void UseOwnPaths()
+    {
+        void Name(IEnumerable<CompareTreeItem> items, string parent) { foreach (var item in items.Where(i => !i.IsSpacer)) { item.Path = parent + "/" + item.Node!.Key; Name(item.Children, item.Path); } }
+        Name(LeftRoots, ""); Name(RightRoots, "");
+        foreach (var pair in RowPairs)
+            if (_collapsedLeft.Contains(pair.Left.Path) || _collapsedRight.Contains(pair.Right.Path)) { _collapsedLeft.Add(pair.Left.Path); _collapsedRight.Add(pair.Right.Path); }
+        _mirroring = true;
+        try
+        {
+            foreach (var (roots, collapsed) in new[] { (LeftRoots, _collapsedLeft), (RightRoots, _collapsedRight) })
+                foreach (var item in roots.SelectMany(Flatten).Where(i => !i.IsSpacer)) item.IsExpanded = !collapsed.Contains(item.Path);
+        }
+        finally { _mirroring = false; }
+    }
+
+    private static void VisibleRows(IEnumerable<CompareTreeItem> items, List<CompareTreeItem> into)
+    {
+        foreach (var item in items.Where(i => !i.IsSpacer)) { into.Add(item); if (item.IsExpanded) VisibleRows(item.Children, into); }
+    }
+
+    /// <summary>
+    /// Levels the paired rows when folders were paired across levels: neither folder leaves its parent, so blank filler rows are put before rows until the
+    /// two rows of each pair share a line (rows only one side has stack: the left ones first, then the right ones). Pairs whose order is reversed on the
+    /// two sides cannot all share a line: the hand pairings are kept first, then the name pairings that still fit.
+    /// </summary>
+    private void Relayout()
+    {
+        List<CompareTreeItem> left = new(), right = new();
+        VisibleRows(LeftRoots, left); VisibleRows(RightRoots, right);
+        var (leftAt, rightAt) = (new Dictionary<CompareTreeItem, int>(), new Dictionary<CompareTreeItem, int>());
+        for (var i = 0; i < left.Count; i++) leftAt[left[i]] = i;
+        for (var i = 0; i < right.Count; i++) rightAt[right[i]] = i;
+        var anchors = RowPairs.Where(p => leftAt.ContainsKey(p.Left) && rightAt.ContainsKey(p.Right)).Select(p => (L: leftAt[p.Left], R: rightAt[p.Right], p.Manual)).OrderBy(a => a.L).ToList();
+        var chain = new List<(int L, int R)>();
+        foreach (var manual in new[] { true, false })
+            foreach (var a in anchors.Where(a => a.Manual == manual))
+            {
+                var i = chain.FindIndex(c => c.L > a.L);
+                if (i < 0) i = chain.Count;
+                if ((i > 0 && chain[i - 1].R > a.R) || (i < chain.Count && chain[i].R < a.R)) continue;
+                chain.Insert(i, (a.L, a.R));
+            }
+        var want = new Dictionary<CompareTreeItem, int>();
+        void Gap(List<CompareTreeItem> rows, int at, int count) { if (count > 0 && at < rows.Count) want[rows[at]] = count; }
+        int pl = -1, pr = -1;
+        foreach (var (l, r) in chain) { Gap(right, pr + 1, l - pl - 1); Gap(left, l, r - pr - 1); (pl, pr) = (l, r); }
+        Gap(right, pr + 1, left.Count - pl - 1);
+        foreach (var filler in _fillers.ToList()) // keep a filler that is still where it is wanted, drop the others
+        {
+            var at = filler.Siblings.IndexOf(filler);
+            if (at >= 0 && at + 1 < filler.Siblings.Count && want.Remove(filler.Siblings[at + 1], out var rows)) { filler.GhostRows = rows; continue; }
+            if (at >= 0) filler.Siblings.RemoveAt(at);
+            _fillers.Remove(filler);
+        }
+        foreach (var (next, rows) in want)
+        {
+            var filler = CompareTreeItem.Ghost(next.Siblings, next.Parent, null);
+            filler.GhostRows = rows;
+            next.Siblings.Insert(next.Siblings.IndexOf(next), filler);
+            _fillers.Add(filler);
+        }
+    }
+
     /// <summary>Makes every blank placeholder as tall as the rows it faces (they change when the partner is expanded or collapsed).</summary>
     private void RefreshGhosts()
     {
+        if (_crossLevel) { Relayout(); return; }
         foreach (var ghost in _ghosts) ghost.GhostRows = ghost.Partner is null ? 1 : Size(ghost.Partner);
     }
 
