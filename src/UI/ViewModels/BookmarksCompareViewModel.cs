@@ -522,7 +522,7 @@ public sealed partial class BookmarksCompareViewModel : ApplyingCompareViewModel
         foreach (var row in LeftRoots.Concat(RightRoots).SelectMany(Rows)) row.IsDitto = false;
         if ((left ? LeftItemOf(folder) : RightItemOf(folder)) is not { } item) return;
         item.IsExpanded = true;
-        foreach (var row in item.Children.Where(r => r.Node is { } n && nodes.Any(o => o.Kind == n.Kind && o.Key == n.Key))) row.IsDitto = true;
+        foreach (var row in item.Children.Where(r => r.Node is { Kind: CompareNodeKind.Folder } n && nodes.Any(o => o.Kind == n.Kind && o.Key == n.Key))) row.IsDitto = true;
     }
 
     private static string NewFolderName(string title, List<CompareNode> nodes)

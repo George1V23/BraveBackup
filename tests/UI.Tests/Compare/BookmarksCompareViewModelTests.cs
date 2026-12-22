@@ -286,7 +286,8 @@ public sealed class BookmarksCompareViewModelTests : IDisposable
         Assert.True(vm.AlreadyAt(true, bar, home));
         vm.Drop(true, move, bar, home);
         Assert.Equal(0, vm.PendingCount); Assert.False(vm.UndoCommand.CanExecute(null));
-        Assert.True(Row(vm.RightRoots, "Home").IsDitto); Assert.Contains("〃", vm.Status);
+        Assert.False(Row(vm.RightRoots, "Home").IsDitto);                                   // no mark after a URL: the message says it
+        Assert.Contains("〃", vm.Status); Assert.False(vm.HasMessage);                       // and the same text is not shown twice
         Assert.Contains(All(vm.LeftRoots), r => r.Name == "Home");
     }
 

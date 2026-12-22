@@ -148,6 +148,11 @@ public abstract partial class AlignedTreesViewModel : ViewModelBase
     /// <summary>Gets the status bar text.</summary>
     [ObservableProperty] private string _status = "";
 
+    partial void OnStatusChanged(string value) => StatusChanged();
+
+    /// <summary>Called after <see cref="Status"/> changed.</summary>
+    protected virtual void StatusChanged() { }
+
     /// <summary>Gets the explanation of the Align button: what is selected and whether the two can be paired.</summary>
     public string AlignText => LeftSelected is null || RightSelected is null ? "Select a node on each side to pair them."
         : AlreadyAligned() ? "Already aligned."

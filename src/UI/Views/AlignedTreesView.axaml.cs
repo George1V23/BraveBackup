@@ -60,8 +60,8 @@ public partial class AlignedTreesView : UserControl
     // The row under the pointer, placeholders included.
     private static CompareTreeItem? RowAt(object? source) => (source as Visual)?.FindAncestorOfType<TreeViewItem>(includeSelf: true)?.DataContext as CompareTreeItem;
 
-    // Ctrl+click picks (or unpicks) a row, the only way to outline rows; right-click opens the Copy / Cut / Paste / Remove menu for the picked rows, or for
-    // the row under the pointer alone when that one is not picked (bookmarks window only).
+    // Ctrl+click picks (or unpicks) a row, the only way to outline rows; right-click opens the Copy / Cut / Paste / Remove menu for the picked rows; a URL that is not picked
+    // is picked alone first (the other picks of that side are dropped); a folder is only picked when Copy or Cut is chosen, in addition to the other picks (bookmarks window only).
     private void Wire(TreeView tree, bool left)
     {
         CompareTreeItem? pointed = null;
@@ -78,6 +78,7 @@ public partial class AlignedTreesView : UserControl
                 pointed = item;
                 if (bookmarks is not null) bookmarks.HoldPlacing = true; // selecting the row for the menu must not paste into it
                 model.ClearSelection(!left); // the menu acts on this side; the other side's highlight would only confuse
+                if (bookmarks is not null && item is { IsSpacer: false, IsMarked: false, Node.Kind: not CompareNodeKind.Folder }) model.SetMarked(left, [item]); // a URL outside the picks becomes the only pick, so the menu acts on what is tinted; folders work as before
             }
         }, RoutingStrategies.Tunnel);
         tree.AddHandler(PointerPressedEvent, (_, _) => { if (DataContext is BookmarksCompareViewModel model) model.HoldPlacing = false; }, RoutingStrategies.Bubble, handledEventsToo: true);
@@ -93,8 +94,14 @@ public partial class AlignedTreesView : UserControl
             if (pointed is null || DataContext is not AlignedTreesViewModel model) return;
             if (AlignedTreesViewModel.IsContentPicked(pointed)) model.ClearContent(left, pointed); else model.SelectContent(left, pointed);
         };
-        copy.Click += (_, _) => (DataContext as BookmarksCompareViewModel)?.Begin(left, false, pointed);
-        cut.Click += (_, _) => (DataContext as BookmarksCompareViewModel)?.Begin(left, true, pointed);
+        void Carry(bool move) // Copy / Cut on a row that is not picked adds it to the picks, so what is carried stays tinted
+        {
+            if (DataContext is not BookmarksCompareViewModel model) return;
+            if (pointed is { IsSpacer: false, IsMarked: false } row && model.CanBegin(left, move, row)) model.TogglePick(left, row);
+            model.Begin(left, move, pointed);
+        }
+        copy.Click += (_, _) => Carry(false);
+        cut.Click += (_, _) => Carry(true);
         paste.Click += (_, _) => { if (pointed is not null) (DataContext as BookmarksCompareViewModel)?.Paste(left, pointed); };
         remove.Click += (_, _) => (DataContext as BookmarksCompareViewModel)?.Delete(left, pointed);
         var menu = new ContextMenu { ItemsSource = new[] { content, copy, cut, paste, remove } };

@@ -59,8 +59,11 @@ public abstract partial class ApplyingCompareViewModel : AlignedTreesViewModel, 
     /// <summary>Gets the sentence explaining what Apply does to the receiving side (an installed profile, a backup or an export folder).</summary>
     public virtual string ApplyNote => string.Empty;
 
-    /// <summary>Gets whether there is a message to show.</summary>
-    public bool HasMessage => Message.Length != 0;
+    /// <summary>Gets whether there is a message to show (not when the status line already says the same).</summary>
+    public bool HasMessage => Message.Length != 0 && Message != Status;
+
+    /// <inheritdoc />
+    protected override void StatusChanged() => OnPropertyChanged(nameof(HasMessage));
 
     /// <summary>Gets whether a write is running or its result is still shown.</summary>
     public bool IsOperationOpen => Phase >= RestorePhase.Preparing;
