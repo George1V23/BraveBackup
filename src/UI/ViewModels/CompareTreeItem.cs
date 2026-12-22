@@ -88,6 +88,10 @@ public sealed partial class CompareTreeItem : ObservableObject
     /// <summary>Gets or sets whether the row was cut and waits to be pasted (shown greyed out).</summary>
     [ObservableProperty] private bool _isCut;
 
+    /// <summary>Gets what is picked inside this folder, e.g. "1 folder · 2 URLs picked", or "picked" when all of it is; empty when nothing is.</summary>
+    [ObservableProperty] private string _pickText = "";
+
+
     /// <summary>Gets or sets whether what was just dropped is this row, so nothing changed (shown with a ditto mark).</summary>
     [ObservableProperty] private bool _isDitto;
 

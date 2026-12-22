@@ -63,7 +63,7 @@ A component that cannot be read shows a short reason in its row and `?`; nothing
 
 Click a row to highlight it; **Ctrl+click** picks rows (the outline), several at a time, and picking a folder picks everything inside it; picking its rows one by one never picks the folder itself.
 **Select content** (right-click a folder) picks what is inside and opens the folder; on a folder that is already picked the item reads **Clear selection**
-and unpicks it. Above each tree a count shows what is picked there: folders (with everything inside) and URLs outside the picked folders. Clicking outside the table (also its scroll bars) clears the highlight,
+and unpicks it. Above each tree a count shows what is picked there: folders (with everything inside) and URLs outside the picked folders. Each folder row that holds picks says so at its right end (the same text, or just "picked" when all of it is), and so do its parent folders. Clicking outside the table (also its scroll bars) clears the highlight,
 Ctrl+click outside it clears the picks. An action means the picked rows; a row that is right-clicked or dragged without being picked is acted on alone. Then:
 
 - **Copy** (right-click, Ctrl+C) goes to the **other side**: click the destination folder, an empty row or a bookmark there, or press

@@ -37,6 +37,7 @@
                         <TextBlock Text="{Binding Summary}" Opacity="0.6" VerticalAlignment="Center" />
                         <TextBlock Classes="ditto" Text="〃" IsVisible="{Binding IsDitto}" FontWeight="Bold" VerticalAlignment="Center" ToolTip.Tip="Already here: nothing was added" />
                     </StackPanel>
+                    <TextBlock Text="{Binding PickText}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,2,0" FontSize="11" Foreground="{DynamicResource SystemAccentColor}" />
                 </Panel>
             </Border>
         </TreeDataTemplate>

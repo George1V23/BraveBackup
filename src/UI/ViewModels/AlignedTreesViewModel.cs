@@ -102,7 +102,15 @@ public abstract partial class AlignedTreesViewModel : ViewModelBase
         var picked = (left ? LeftRoots : RightRoots).SelectMany(Flatten).Where(r => r.IsMarked && !r.IsSpacer).ToList();
         if (left) MarkedLeft = picked; else MarkedRight = picked;
         OnPropertyChanged(left ? nameof(LeftPickedText) : nameof(RightPickedText));
+        foreach (var row in (left ? LeftRoots : RightRoots).SelectMany(Flatten).Where(r => !r.IsSpacer && r.Node?.Kind == CompareNodeKind.Folder))
+            row.PickText = picked.Count == 0 ? "" : IsContentPicked(row) ? "picked" : PickedText(picked.Where(p => IsBelow(row, p)).ToList());
         OnSelectionChanged();
+    }
+
+    private static bool IsBelow(CompareTreeItem folder, CompareTreeItem row)
+    {
+        for (var p = row.Parent; p is not null; p = p.Parent) if (ReferenceEquals(p, folder)) return true;
+        return false;
     }
 
     /// <summary>Gets what is picked in the left tree, e.g. "2 folders · 3 URLs picked"; empty when nothing is.</summary>

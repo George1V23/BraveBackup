@@ -455,6 +455,26 @@ public sealed class BookmarksCompareViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task FoldersShowWhatIsPickedInsideThemAndTheirParentsToo()
+    {
+        var vm = await OpenWithFolders();
+        var (bar, work) = (Row(vm.LeftRoots, "bookmark_bar"), Row(vm.LeftRoots, "Work"));
+        Assert.Equal("", bar.PickText); Assert.Equal("", work.PickText);
+        vm.TogglePick(true, Row(vm.LeftRoots, "W"));
+        Assert.Equal("picked", work.PickText);                              // its only content is picked
+        Assert.Equal("1 URL picked", bar.PickText);                         // the parent counts it
+        vm.TogglePick(true, Row(vm.LeftRoots, "Home"));
+        Assert.Equal("2 URLs picked", bar.PickText);
+        vm.TogglePick(true, work);
+        Assert.Equal("picked", work.PickText); Assert.Equal("1 folder · 1 URL picked", bar.PickText);
+        vm.TogglePick(true, bar);
+        Assert.Equal("picked", bar.PickText); Assert.Equal("picked", work.PickText);
+        vm.SetMarked(true, []);
+        Assert.Equal("", bar.PickText); Assert.Equal("", work.PickText);
+        Assert.Equal("", Row(vm.RightRoots, "bookmark_bar").PickText);      // the other side shows nothing
+    }
+
+    [Fact]
     public async Task FoldersOnDifferentLevelsCanBeAlignedAndTheSelectionClears()
     {
         var other = "\"other\":{\"type\":\"folder\",\"name\":\"Other bookmarks\",\"children\":[";
