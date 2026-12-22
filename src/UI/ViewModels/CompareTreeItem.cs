@@ -88,7 +88,7 @@ public sealed partial class CompareTreeItem : ObservableObject
     /// <summary>Gets or sets whether the row was cut and waits to be pasted (shown greyed out).</summary>
     [ObservableProperty] private bool _isCut;
 
-    /// <summary>Gets what is picked inside this folder, e.g. "1 folder · 2 URLs picked", or "picked" when all of it is; empty when nothing is.</summary>
+    /// <summary>Gets what is picked inside this folder, e.g. "1 folder · 2 URLs picked", "picked" when the folder itself is picked, "content picked" when all of what is inside it is; empty when nothing is.</summary>
     [ObservableProperty] private string _pickText = "";
 
 

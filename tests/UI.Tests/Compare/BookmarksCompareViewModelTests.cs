@@ -461,7 +461,7 @@ public sealed class BookmarksCompareViewModelTests : IDisposable
         var (bar, work) = (Row(vm.LeftRoots, "bookmark_bar"), Row(vm.LeftRoots, "Work"));
         Assert.Equal("", bar.PickText); Assert.Equal("", work.PickText);
         vm.TogglePick(true, Row(vm.LeftRoots, "W"));
-        Assert.Equal("picked", work.PickText);                              // its only content is picked
+        Assert.Equal("content picked", work.PickText);                      // its only content is picked, the folder itself is not
         Assert.Equal("1 URL picked", bar.PickText);                         // the parent counts it
         vm.TogglePick(true, Row(vm.LeftRoots, "Home"));
         Assert.Equal("2 URLs picked", bar.PickText);

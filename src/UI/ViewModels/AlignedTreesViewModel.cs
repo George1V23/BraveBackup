@@ -103,7 +103,7 @@ public abstract partial class AlignedTreesViewModel : ViewModelBase
         if (left) MarkedLeft = picked; else MarkedRight = picked;
         OnPropertyChanged(left ? nameof(LeftPickedText) : nameof(RightPickedText));
         foreach (var row in (left ? LeftRoots : RightRoots).SelectMany(Flatten).Where(r => !r.IsSpacer && r.Node?.Kind == CompareNodeKind.Folder))
-            row.PickText = picked.Count == 0 ? "" : IsContentPicked(row) ? "picked" : PickedText(picked.Where(p => IsBelow(row, p)).ToList());
+            row.PickText = picked.Count == 0 ? "" : row.IsMarked ? "picked" : IsContentPicked(row) ? "content picked" : PickedText(picked.Where(p => IsBelow(row, p)).ToList());
         OnSelectionChanged();
     }
 

@@ -24,6 +24,8 @@ public partial class AlignedTreesView : UserControl
         var marks = this.FindControl<AlignmentMarks>("Marks")!;
         marks.LeftTree = this.FindControl<TreeView>("LeftTree");
         marks.RightTree = this.FindControl<TreeView>("RightTree");
+        this.FindControl<PickLabels>("LeftPicks")!.Tree = marks.LeftTree;
+        this.FindControl<PickLabels>("RightPicks")!.Tree = marks.RightTree;
         foreach (var (tree, left) in new[] { (marks.LeftTree!, true), (marks.RightTree!, false) })
         {
             Wire(tree, left);

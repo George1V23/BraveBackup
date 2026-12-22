@@ -210,7 +210,16 @@ async Task RunAsync()
         leafWindow.Show(); await Task.Delay(600);
         Save(leafWindow, Path.Combine(repo, "docs", "screenshots", "bookmarks-compare-collapsed.png"));
         shown.ExpandAllCommand.Execute(null); await Task.Delay(500);
+        // Picks: the counts show in the title bar and on the folder rows, pinned to the right edge of the tree.
+        var pickFolder = Rows(shown.LeftRoots).First(r => !r.IsSpacer && r.Parent is not null && r.Node?.Kind == BraveBackup.Backup.Compare.CompareNodeKind.Folder && r.Children.Any(c => !c.IsSpacer));
+        shown.SelectContent(true, pickFolder);
+        shown.TogglePick(true, Rows(shown.LeftRoots).First(r => !r.IsSpacer && r.Node?.Kind == BraveBackup.Backup.Compare.CompareNodeKind.Bookmark && !r.IsMarked)); await Task.Delay(400);
+        Check(pickFolder.PickText == "content picked" && shown.LeftPickedText.Length > 0 && shown.LeftRoots.Any(r => r.PickText.Length > 0 && r.PickText != "picked" && r.PickText != "content picked"), "folders and their parents say what is picked inside them");
         Save(leafWindow, Path.Combine(repo, "docs", "screenshots", "bookmarks-compare-window.png"));
+        leafWindow.Width = 520; await Task.Delay(500);
+        Save(leafWindow, "/tmp/pick-narrow.png");
+        leafWindow.Width = 1000; await Task.Delay(300);
+        shown.SetMarked(true, []); shown.SetMarked(false, []);
         // Facing rows must sit at the same height after folders are opened and closed.
         double TopOf(CompareTreeItem item)
         {

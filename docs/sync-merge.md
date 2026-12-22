@@ -63,7 +63,7 @@ A component that cannot be read shows a short reason in its row and `?`; nothing
 
 Click a row to highlight it; **Ctrl+click** picks rows (the outline), several at a time, and picking a folder picks everything inside it; picking its rows one by one never picks the folder itself.
 **Select content** (right-click a folder) picks what is inside and opens the folder; on a folder that is already picked the item reads **Clear selection**
-and unpicks it. Above each tree a count shows what is picked there: folders (with everything inside) and URLs outside the picked folders. Each folder row that holds picks says so at its right end (the same text, or just "picked" when all of it is), and so do its parent folders. Clicking outside the table (also its scroll bars) clears the highlight,
+and unpicks it. Above each tree a count shows what is picked there: folders (with everything inside) and URLs outside the picked folders. Each folder row that holds picks says so at the right edge of the visible tree (it does not scroll sideways, so the counts stand under the total) (the same text; "picked" when the folder itself is picked, "content picked" when all of what is inside it is), and so do its parent folders. Clicking outside the table (also its scroll bars) clears the highlight,
 Ctrl+click outside it clears the picks. An action means the picked rows; a row that is right-clicked or dragged without being picked is acted on alone. Then:
 
 - **Copy** (right-click, Ctrl+C) goes to the **other side**: click the destination folder, an empty row or a bookmark there, or press
@@ -143,7 +143,7 @@ version do not change; everything else in the archive is copied byte for byte. W
 | Backup (`Compare/`) | `ICompareSource`, `InstalledBraveSource`, `ArchiveSource`, `ExportFolderSource`, `CompareNode`, `NodeComparer`, `ComponentLeaves`, `LiveComponents`, `ArchiveReader`, `ArchiveComponents`, `BookmarksCopyPlan`, `SettingsCopyPlan`, `ArchiveWriteBack`, `ExportWriteBack`, `WriteBackTarget`, `SampleData` |
 | Backup (`Restore/`) | `BraveFileWriteSession` (guarded live write), `BraveBookmarksMergeSession` |
 | Platform | `CompareWorkspace` |
-| UI | `CompareWindowViewModel`, `AlignedTreesViewModel`, `BookmarksCompareViewModel`, `LeafCompareViewModel`, `ApplyingCompareViewModel`, windows, `OperationPanel`, `LevelMargin` (tree indentation), `DropCursors` (drag cursors) |
+| UI | `CompareWindowViewModel`, `AlignedTreesViewModel`, `BookmarksCompareViewModel`, `LeafCompareViewModel`, `ApplyingCompareViewModel`, windows, `OperationPanel`, `LevelMargin` (tree indentation), `PickLabels` (pick counts on the folder rows), `DropCursors` (drag cursors) |
 | Executable | `src/SyncMerge` (the stand-alone window) |
 
 ## Tests

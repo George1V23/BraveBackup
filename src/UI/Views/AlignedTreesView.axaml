@@ -37,7 +37,6 @@
                         <TextBlock Text="{Binding Summary}" Opacity="0.6" VerticalAlignment="Center" />
                         <TextBlock Classes="ditto" Text="〃" IsVisible="{Binding IsDitto}" FontWeight="Bold" VerticalAlignment="Center" ToolTip.Tip="Already here: nothing was added" />
                     </StackPanel>
-                    <TextBlock Text="{Binding PickText}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,2,0" FontSize="11" Foreground="{DynamicResource SystemAccentColor}" />
                 </Panel>
             </Border>
         </TreeDataTemplate>
@@ -83,11 +82,17 @@
         <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <Grid ColumnDefinitions="*,40,*">
                 <Border BorderBrush="#40808080" BorderThickness="1">
-                    <TreeView x:Name="LeftTree" ItemsSource="{Binding LeftRoots}" SelectedItem="{Binding LeftSelected}" ItemTemplate="{StaticResource NodeTemplate}" Padding="0" ScrollViewer.VerticalScrollBarVisibility="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Hidden" />
+                    <Panel>
+                        <TreeView x:Name="LeftTree" ItemsSource="{Binding LeftRoots}" SelectedItem="{Binding LeftSelected}" ItemTemplate="{StaticResource NodeTemplate}" Padding="0" ScrollViewer.VerticalScrollBarVisibility="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Hidden" />
+                        <views:PickLabels x:Name="LeftPicks" />
+                    </Panel>
                 </Border>
                 <views:AlignmentMarks x:Name="Marks" Grid.Column="1" />
                 <Border Grid.Column="2" BorderBrush="#40808080" BorderThickness="1">
-                    <TreeView x:Name="RightTree" ItemsSource="{Binding RightRoots}" SelectedItem="{Binding RightSelected}" ItemTemplate="{StaticResource NodeTemplate}" Padding="0" ScrollViewer.VerticalScrollBarVisibility="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Hidden" />
+                    <Panel>
+                        <TreeView x:Name="RightTree" ItemsSource="{Binding RightRoots}" SelectedItem="{Binding RightSelected}" ItemTemplate="{StaticResource NodeTemplate}" Padding="0" ScrollViewer.VerticalScrollBarVisibility="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Hidden" />
+                        <views:PickLabels x:Name="RightPicks" />
+                    </Panel>
                 </Border>
             </Grid>
         </ScrollViewer>
