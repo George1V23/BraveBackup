@@ -96,7 +96,7 @@ public abstract partial class ApplyingCompareViewModel : AlignedTreesViewModel, 
     public bool IsAskingBrowser => BrowserQuestion.Length != 0;
 
     private TaskCompletionSource<bool>? _answer;
-    private readonly List<string> _closedBrowsers = [];
+    private readonly List<BrowserInstallation> _closedBrowsers = [], _touchedBrowsers = [];
 
     partial void OnBrowserQuestionChanged(string value) { OnPropertyChanged(nameof(IsAskingBrowser)); Changed(); }
 
@@ -111,9 +111,9 @@ public abstract partial class ApplyingCompareViewModel : AlignedTreesViewModel, 
     /// way a user closes it, never killed; it is opened again by <see cref="ReopenBrowsers"/>. A refusal or a Brave that stays open writes nothing.
     /// </summary>
     /// <returns>True when the write may go on.</returns>
-    protected async Task<bool> EnsureBrowserClosedAsync(string programPath)
+    protected async Task<bool> EnsureBrowserClosedAsync(BrowserInstallation installation)
     {
-        if (Browsers is not { } browsers || await Task.Run(() => browsers.Observe(programPath)) != ProcessPresence.Running) return true; // unknown: the engine refuses
+        if (Browsers is not { } browsers || await Task.Run(() => browsers.Observe(installation)) != ProcessPresence.Running) return true; // unknown: the engine refuses
         _answer = new TaskCompletionSource<bool>();
         BrowserQuestion = "Brave is open on the profile that receives the changes. It must be closed to apply them; its windows are restored when it is opened again. Close Brave, apply the changes and open it again?";
         var agreed = await _answer.Task;
@@ -122,19 +122,19 @@ public abstract partial class ApplyingCompareViewModel : AlignedTreesViewModel, 
         IsBusy = true;
         try
         {
-            if (!await browsers.CloseAsync(programPath, TimeSpan.FromSeconds(30))) { Message = "Brave did not close in time. Close it yourself and press Apply again; nothing was written."; return false; }
+            if (!await browsers.CloseAsync(installation, TimeSpan.FromSeconds(30))) { Message = "Brave did not close in time. Close it yourself and press Apply again; nothing was written."; return false; }
         }
         finally { IsBusy = false; }
-        _closedBrowsers.Add(programPath);
+        _closedBrowsers.Add(installation); if (!_touchedBrowsers.Contains(installation)) _touchedBrowsers.Add(installation);
         return true;
     }
 
-    /// <summary>Opens again every Brave this window closed (after the write is dismissed, so a rollback can still run while it is closed).</summary>
+    /// <summary>Opens again every Brave this window closed, as soon as its write is over (a rollback closes it again, after asking).</summary>
     protected void ReopenBrowsers()
     {
         var paths = _closedBrowsers.ToList(); _closedBrowsers.Clear();
-        foreach (var path in paths)
-            try { Browsers?.Launch(path); }
+        foreach (var installation in paths)
+            try { Browsers?.Launch(installation); }
             catch (Exception error) when (error is IOException or InvalidOperationException or System.ComponentModel.Win32Exception) { Message = "Brave could not be opened again; open it yourself."; }
     }
 
@@ -223,7 +223,14 @@ public abstract partial class ApplyingCompareViewModel : AlignedTreesViewModel, 
     [RelayCommand] private void NotNow() => Operation?.DeclineRollback();
 
     /// <summary>Undoes the write from the verified safety backup.</summary>
-    [RelayCommand] private Task RollBackAsync() => Operation?.RollBackAsync() ?? Task.CompletedTask;
+    [RelayCommand]
+    private async Task RollBackAsync()
+    {
+        if (Operation is null) return;
+        foreach (var installation in _touchedBrowsers) if (!await EnsureBrowserClosedAsync(installation)) return; // Brave was opened again after the write
+        await Operation.RollBackAsync();
+        ReopenBrowsers();
+    }
 
     /// <summary>Dismisses the result, keeps the safety backup and closes.</summary>
     [RelayCommand] private void Done() { Operation?.Done(); Finish(); }

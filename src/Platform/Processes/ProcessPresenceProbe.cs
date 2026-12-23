@@ -60,12 +60,42 @@ public static class ProcessPresenceProbe
     }
 
     /// <summary>
-    /// Scans for Brave processes that run from the directory of <paramref name="programPath"/> only, so another installation (Beta, Nightly, Origin) that is open
-    /// does not count. A Brave-named process whose executable cannot be read makes the result <see cref="ProcessPresence.Unknown"/> (fails closed).
+    /// Tells whether a browser uses the user-data directory, the way Chromium itself does: on Linux the <c>SingletonLock</c> symlink (<c>host-pid</c>) names the
+    /// running browser process (a stale lock whose process is gone or is not a Brave counts as stopped); on Windows the <c>lockfile</c> is held open while it runs.
+    /// Other Brave installations, which have their own directory, do not count. Anything unreadable is <see cref="ProcessPresence.Unknown"/> (fails closed).
     /// </summary>
-    public static ProcessPresence ObserveInstallation(string programPath, CancellationToken token = default) => Scan(programPath, null, token);
+    public static ProcessPresence ObserveUserData(string userDataDirectory)
+    {
+        try
+        {
+            if (!OperatingSystem.IsLinux())
+            {
+                var lockFile = Path.Combine(userDataDirectory, "lockfile");
+                if (!File.Exists(lockFile)) return ProcessPresence.Stopped;
+                try { using var _ = new FileStream(lockFile, FileMode.Open, FileAccess.Read, FileShare.None); return ProcessPresence.Stopped; }
+                catch (IOException) { return ProcessPresence.Running; }
+            }
+            var link = new FileInfo(Path.Combine(userDataDirectory, "SingletonLock"));
+            if (link.LinkTarget is not { } target) return link.Exists ? ProcessPresence.Unknown : ProcessPresence.Stopped;
+            if (!int.TryParse(target[(target.LastIndexOf('-') + 1)..], out var pid)) return ProcessPresence.Unknown;
+            var comm = "/proc/" + pid + "/comm";
+            return File.Exists(comm) && File.ReadAllText(comm).Trim().StartsWith("brave", StringComparison.OrdinalIgnoreCase) ? ProcessPresence.Running : ProcessPresence.Stopped;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return ProcessPresence.Unknown; }
+    }
 
-    /// <summary>Scans like <see cref="ObserveInstallation"/> and adds the running processes of that installation to <paramref name="found"/> (the caller disposes them).</summary>
+    /// <summary>On Linux, the process id of the browser that holds the user-data directory (its <c>SingletonLock</c>), or null.</summary>
+    public static int? MainProcessId(string userDataDirectory)
+    {
+        try
+        {
+            if (new FileInfo(Path.Combine(userDataDirectory, "SingletonLock")).LinkTarget is not { } target) return null;
+            return int.TryParse(target[(target.LastIndexOf('-') + 1)..], out var pid) ? pid : null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>Scans for Brave processes that run from the folder of <paramref name="programPath"/> (Windows, where that is the real executable) and adds them to <paramref name="found"/> (the caller disposes them).</summary>
     internal static ProcessPresence Scan(string programPath, List<Process>? found, CancellationToken token)
     {
         string? directory;

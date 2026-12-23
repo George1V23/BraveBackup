@@ -166,11 +166,9 @@ public sealed partial class BookmarksCompareViewModel : ApplyingCompareViewModel
         var sides = new List<bool> { _writingLeft }; if (_writtenLeft is { } first) sides.Add(first);
         foreach (var left in sides.Distinct().Where(l => Live(Node(l)) && Node(l).Staged is not null))
         {
-            var node = Node(left); byte[] bytes;
-            try { bytes = File.ReadAllBytes(node.LivePath!); File.WriteAllBytes(node.Staged!.Path, bytes); }
+            CompareNode updated;
+            try { updated = BookmarksCopyPlan.Reread(Node(left)); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return; }
-            var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant();
-            var updated = node with { Staged = new StagedFile(node.Staged.Path, hash, bytes.Length), Digest = hash };
             if (left) _left = updated; else _right = updated;
         }
         var (oldLeft, oldRight) = (_leftTree, _rightTree);
@@ -743,7 +741,7 @@ public sealed partial class BookmarksCompareViewModel : ApplyingCompareViewModel
         var left = _writingLeft = NextLeft;
         _completed = false; _carry = null; CarryChanged();
         var target = Node(left);
-        if (Live(target) && !await EnsureBrowserClosedAsync(target.App!.ProgramPath)) return;
+        if (Live(target) && !await EnsureBrowserClosedAsync(new BraveBackup.Platform.Processes.BrowserInstallation(target.App!.UserDataDirectory, target.App.ProgramPath))) return;
         var plan = BookmarksCopyPlan.ForTarget(target);
         var steps = _pending.SelectMany(p => Steps(p, left)).ToList();
         var removing = steps.All(s => s is BookmarkStep.Remove);
@@ -770,6 +768,7 @@ public sealed partial class BookmarksCompareViewModel : ApplyingCompareViewModel
             return plan.CreateSession(merged, folder, safetyPassword, ObserveBrowserState, token);
         }, removing ? "Removing from" : "Copying into",
             removing ? $"{target.Profile.ProfileName} (items removed)" : $"{target.Profile.ProfileName} (from {(left ? RightTitle : LeftTitle)})", item);
+        ReopenBrowsers(); // Brave starts again with the written bookmarks, whatever the outcome
     }
 
     // One side is written and the other one waits for its own Apply; what is on disk can no longer be undone here.

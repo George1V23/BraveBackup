@@ -98,7 +98,7 @@ public sealed class BraveRestoreContext : IRestoreSourceVerifier
     private ProcessPresence Observe(CancellationToken token)
     {
         if (_observe is not null) return _observe();
-        var states = _targets.Select(t => t.Installation.ProgramPath).Distinct().Select(path => ProcessPresenceProbe.ObserveInstallation(path, token)).ToList();
+        var states = _targets.Select(t => t.Installation.UserDataDirectory).Distinct().Select(ProcessPresenceProbe.ObserveUserData).ToList();
         return states.Contains(ProcessPresence.Running) ? ProcessPresence.Running : states.Contains(ProcessPresence.Unknown) ? ProcessPresence.Unknown : ProcessPresence.Stopped;
     }
 

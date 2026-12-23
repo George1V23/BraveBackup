@@ -182,8 +182,14 @@ public sealed partial class CompareWindowViewModel : AlignedTreesViewModel, IDis
     [RelayCommand(CanExecute = nameof(CanCompare))]
     private void Compare()
     {
-        var open = LeftSelected!.Node!.Category == "bookmarks" ? OpenBookmarks : OpenComponent;
-        open?.Invoke(LeftSelected.Node, RightSelected!.Node!, PathOf(LeftSelected), PathOf(RightSelected));
+        var (left, right) = (LeftSelected!.Node!, RightSelected!.Node!);
+        if (left.Category == "bookmarks") // an installed profile's bookmarks are read again, so changes made since the sources were opened show
+        {
+            try { (left, right) = (BookmarksCopyPlan.Reread(left), BookmarksCopyPlan.Reread(right)); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        }
+        var open = left.Category == "bookmarks" ? OpenBookmarks : OpenComponent;
+        open?.Invoke(left, right, PathOf(LeftSelected), PathOf(RightSelected));
     }
 
     private bool CanCompare() =>

@@ -30,7 +30,7 @@ Each side is one root:
 ![Main window](screenshots/sync-merge-window.png)
 
 - **Main window.** Installations, profiles and components side by side with a sign per row (`=` same, `≠` differs, `?` not compared). Filters (All, ≠ Diffs,
-  = Same), Expand/Collapse, Swap, Refresh, Align/Unpair/Clear alignment. **Compare…** (or a double left-click on the sign between two facing rows) works on the same component selected on both sides, once their
+  = Same), Expand/Collapse, Swap, Refresh, Align/Unpair/Clear alignment. **Compare…** (or a double left-click on the sign between two facing rows; it reads the installed profiles' bookmarks again) works on the same component selected on both sides, once their
   profiles face each other (matched by name, or aligned by hand): Bookmarks open the Bookmarks window, the others (Settings, Extensions, Sessions, Tab Manager Plus, Passwords) the Component window.
 - **Bookmarks window.** The main folders (Bookmarks bar, Other bookmarks, Mobile bookmarks) side by side, folders first and then bookmarks, each by name.
   Folders pair by name and bookmarks by address; a bookmark with another title differs. See [Copying bookmarks](#copying-bookmarks).
@@ -119,11 +119,12 @@ verification); use **Backup** and **Restore** for them.
   it. The merged Bookmarks file is the target's own JSON edited in place (unknown fields such as `sync_metadata` stay, new nodes get unused ids, fresh
   GUIDs and the merge time) with the stale `checksum` field dropped, which Brave recomputes. Linux uses the guarded restore session; Windows compiles
   the same code but was not run natively.
-  Only the installation that receives the write has to be stopped; another Brave (Beta, Nightly, Origin) that is open does not block it (the process check
-  compares each Brave process's executable with the target's program folder). In the bookmarks window, if the target's Brave is open, **Apply** asks first.
-  After **Close Brave, apply and reopen** it asks Brave to close the way a user does (SIGTERM on Linux, `CloseMainWindow` on Windows; it is never killed, and
-  after 30 s without closing nothing is written), writes, and starts the program again with `--restore-last-session` when the result is dismissed
-  (**Done**, **Delete safety backup and finish** or closing the window), so a rollback can still run while it is closed. **Cancel** leaves Brave open and writes nothing.
+  Only the installation that receives the write has to be stopped; another Brave (Beta, Nightly, Origin) that is open does not block it. A Brave counts as
+  running the way Chromium itself decides it: its user-data directory is locked (`SingletonLock` on Linux, `lockfile` on Windows). In the bookmarks window,
+  if the target's Brave is open, **Apply** asks first. After **Close Brave, apply and reopen** it asks Brave to close the way a user does (SIGTERM on Linux,
+  `CloseMainWindow` on Windows; it is never killed, and after 30 s without closing nothing is written), writes, and starts Brave again at once
+  (`--restore-last-session`). **Undo this copy…** closes it again first (after asking) and reopens it afterwards. **Cancel** leaves Brave open and writes nothing.
+  Writing into a Brave that stays open is never done: Brave would overwrite the file with its own copy when it closes.
   When a write finishes (or is rolled back) the bookmarks window re-reads the written profile's file: the trees show what it holds now and the pending changes are cleared.
 - **Backup or export folder.** See below. The window then shows the result and can only be closed.
 

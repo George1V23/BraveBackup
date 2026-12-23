@@ -137,20 +137,20 @@ public sealed class BookmarksCompareViewModelTests : IDisposable
         Assert.Equal(before, File.ReadAllBytes(LiveBookmarks("Beta")));
     }
 
-    private sealed class FakeBrowsers(Action stopped) : IBrowserProcessControl
+    private sealed class FakeBrowsers(Action stopped, Action running) : IBrowserProcessControl
     {
         public ProcessPresence State = ProcessPresence.Running; public int Closed, Launched;
-        public ProcessPresence Observe(string programPath) => State;
-        public Task<bool> CloseAsync(string programPath, TimeSpan timeout, CancellationToken token = default) { Closed++; State = ProcessPresence.Stopped; stopped(); return Task.FromResult(true); }
-        public void Launch(string programPath) => Launched++;
+        public ProcessPresence Observe(BrowserInstallation installation) => State;
+        public Task<bool> CloseAsync(BrowserInstallation installation, TimeSpan timeout, CancellationToken token = default) { Closed++; State = ProcessPresence.Stopped; stopped(); return Task.FromResult(true); }
+        public void Launch(BrowserInstallation installation) { Launched++; State = ProcessPresence.Running; running(); }
     }
 
     [Fact]
-    public async Task ApplyIntoAnOpenBraveAsksThenClosesAppliesAndOpensItWhenTheResultIsDismissed()
+    public async Task ApplyIntoAnOpenBraveAsksThenClosesAppliesAndOpensItAtOnce()
     {
         if (!OperatingSystem.IsLinux()) return;
         var vm = await Open(); _presence = ProcessPresence.Running;
-        var browsers = vm.Browsers = new FakeBrowsers(() => _presence = ProcessPresence.Stopped);
+        var browsers = vm.Browsers = new FakeBrowsers(() => _presence = ProcessPresence.Stopped, () => _presence = ProcessPresence.Running);
         DropOnlyA(vm);
         var apply = vm.ApplyCommand.ExecuteAsync(null);
         await WaitUntil(() => vm.IsAskingBrowser);
@@ -158,9 +158,23 @@ public sealed class BookmarksCompareViewModelTests : IDisposable
         vm.CloseBrowserAndApplyCommand.Execute(null); await apply;
         Assert.False(vm.IsAskingBrowser); Assert.Equal(RestorePhase.Completed, vm.Phase);
         Assert.Contains(OnlyA, Urls(File.ReadAllBytes(LiveBookmarks("Beta"))));
-        Assert.Equal(1, ((FakeBrowsers)browsers).Closed); Assert.Equal(0, ((FakeBrowsers)browsers).Launched);   // still closed: a rollback needs that
-        vm.DoneCommand.Execute(null);
-        Assert.Equal(1, ((FakeBrowsers)browsers).Launched);
+        var fake = (FakeBrowsers)browsers;
+        Assert.Equal(1, fake.Closed); Assert.Equal(1, fake.Launched);                                   // Brave is opened again at once, with the new file
+        vm.OfferRollbackCommand.Execute(null);
+        var rollback = vm.RollBackCommand.ExecuteAsync(null);                                           // it is open again, so the rollback asks to close it
+        await WaitUntil(() => vm.IsAskingBrowser);
+        vm.CloseBrowserAndApplyCommand.Execute(null); await rollback;
+        Assert.Equal(RestorePhase.RolledBack, vm.Phase); Assert.Equal(2, fake.Closed); Assert.Equal(2, fake.Launched);
+    }
+
+    [Fact]
+    public async Task OpeningTheComparisonAgainReadsTheLiveBookmarksAgain()
+    {
+        await Open();
+        File.WriteAllBytes(LiveBookmarks("Beta"), File.ReadAllBytes(LiveBookmarks("Stable")));          // the browser's file changed after Sync & Merge was opened
+        var (_, right, _, _) = OpenComponent(_window!, "bookmarks");
+        Assert.Equal(File.ReadAllBytes(LiveBookmarks("Beta")), File.ReadAllBytes(right.Staged!.Path));
+        Assert.Equal(right.Staged.Sha256, right.Digest);
     }
 
     [Fact]
@@ -168,7 +182,7 @@ public sealed class BookmarksCompareViewModelTests : IDisposable
     {
         if (!OperatingSystem.IsLinux()) return;
         var vm = await Open(); _presence = ProcessPresence.Running;
-        var browsers = new FakeBrowsers(() => _presence = ProcessPresence.Stopped); vm.Browsers = browsers;
+        var browsers = new FakeBrowsers(() => _presence = ProcessPresence.Stopped, () => _presence = ProcessPresence.Running); vm.Browsers = browsers;
         var before = File.ReadAllBytes(LiveBookmarks("Beta"));
         DropOnlyA(vm);
         var apply = vm.ApplyCommand.ExecuteAsync(null);

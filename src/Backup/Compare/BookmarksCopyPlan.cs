@@ -35,6 +35,20 @@ public sealed class BookmarksCopyPlan
     /// <summary>Gets whether Apply may write into the target: an installed profile, a backup or an export folder.</summary>
     public bool CanWrite => IsLive || To.WriteBack is not null;
 
+    /// <summary>
+    /// For an installed profile, reads the live Bookmarks file again into the node's working copy (so the comparison shows what the browser's file holds now)
+    /// and returns the node with the new digest; any other node is returned as it is.
+    /// </summary>
+    /// <exception cref="IOException">The live file or the working copy cannot be read or written.</exception>
+    public static CompareNode Reread(CompareNode node)
+    {
+        if (node.Staged is not { } staged || node.App is null || node.Profile is null || node.LivePath is null) return node;
+        var bytes = File.ReadAllBytes(node.LivePath);
+        File.WriteAllBytes(staged.Path, bytes);
+        var hash = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+        return node with { Staged = new Platform.Files.StagedFile(staged.Path, hash, bytes.Length), Digest = hash };
+    }
+
     /// <summary>Parses the working copy of a Bookmarks component. Reads only.</summary>
     /// <exception cref="InvalidOperationException">The node has no working copy of its bookmarks.</exception>
     public static BraveBookmarksFile Read(CompareNode node) => Parse(File.ReadAllBytes(Copy(node).Path));
