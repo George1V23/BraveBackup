@@ -327,7 +327,7 @@ async Task RunAsync()
         dd.ExpandAllCommand.Execute(null); await Task.Delay(200);
         dd.SetMarked(true, [Mark(dd.LeftRoots, "Example")]);
         dd.Drop(true, false, Mark(dd.RightRoots, "Bookmarks bar")); await Task.Delay(200);
-        Check(dd.PendingCount == 0 && Rows(dd.RightRoots).Any(r => r.IsDitto), "dropping what the folder already has changes nothing and marks it with a ditto");
+        Check(dd.PendingCount == 0 && dd.Status.Contains("〃") && !dd.HasMessage, "dropping what the folder already has changes nothing and says so once, with a ditto");
         dd.SetMarked(true, [Mark(dd.LeftRoots, "Example")]);
         dd.Drop(true, false, Mark(dd.RightRoots, "Research & notes")); await Task.Delay(200);
         Check(dd.PendingCount == 1, "dropping a picked row on a folder of the other side makes a pending copy");

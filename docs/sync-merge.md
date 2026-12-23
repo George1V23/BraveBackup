@@ -30,7 +30,7 @@ Each side is one root:
 ![Main window](screenshots/sync-merge-window.png)
 
 - **Main window.** Installations, profiles and components side by side with a sign per row (`=` same, `≠` differs, `?` not compared). Filters (All, ≠ Diffs,
-  = Same), Expand/Collapse, Swap, Refresh, Align/Unpair/Clear alignment. **Compare…** works on the same component selected on both sides, once their
+  = Same), Expand/Collapse, Swap, Refresh, Align/Unpair/Clear alignment. **Compare…** (or a double left-click on the sign between two facing rows) works on the same component selected on both sides, once their
   profiles face each other (matched by name, or aligned by hand): Bookmarks open the Bookmarks window, the others (Settings, Extensions, Sessions, Tab Manager Plus, Passwords) the Component window.
 - **Bookmarks window.** The main folders (Bookmarks bar, Other bookmarks, Mobile bookmarks) side by side, folders first and then bookmarks, each by name.
   Folders pair by name and bookmarks by address; a bookmark with another title differs. See [Copying bookmarks](#copying-bookmarks).
@@ -124,6 +124,7 @@ verification); use **Backup** and **Restore** for them.
   After **Close Brave, apply and reopen** it asks Brave to close the way a user does (SIGTERM on Linux, `CloseMainWindow` on Windows; it is never killed, and
   after 30 s without closing nothing is written), writes, and starts the program again with `--restore-last-session` when the result is dismissed
   (**Done**, **Delete safety backup and finish** or closing the window), so a rollback can still run while it is closed. **Cancel** leaves Brave open and writes nothing.
+  When a write finishes (or is rolled back) the bookmarks window re-reads the written profile's file: the trees show what it holds now and the pending changes are cleared.
 - **Backup or export folder.** See below. The window then shows the result and can only be closed.
 
 ### Write-back into a backup or an export folder

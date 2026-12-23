@@ -27,7 +27,8 @@ namespace BraveBackup.UI.ViewModels;
 /// </summary>
 public sealed partial class BookmarksCompareViewModel : ApplyingCompareViewModel
 {
-    private readonly CompareNode _left, _right;
+    private CompareNode _left, _right;
+    private RestorePhase _seenPhase;
     private CompareNode _leftTree, _rightTree;
     private readonly List<Change> _pending = new();
     private readonly Stack<State> _undo = new(), _redo = new();
@@ -157,6 +158,28 @@ public sealed partial class BookmarksCompareViewModel : ApplyingCompareViewModel
 
     public bool HasHint => ApplyHint.Length != 0;
 
+    // After a write (or its rollback) the trees show what the written profiles' files hold now: their working copies are read again from disk and the
+    // pending changes are done. While the other side still waits for its own Apply nothing changes, as its pending changes are shown in the trees.
+    private void ShowDisk()
+    {
+        if (Has(!_writingLeft)) return;
+        var sides = new List<bool> { _writingLeft }; if (_writtenLeft is { } first) sides.Add(first);
+        foreach (var left in sides.Distinct().Where(l => Live(Node(l)) && Node(l).Staged is not null))
+        {
+            var node = Node(left); byte[] bytes;
+            try { bytes = File.ReadAllBytes(node.LivePath!); File.WriteAllBytes(node.Staged!.Path, bytes); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return; }
+            var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant();
+            var updated = node with { Staged = new StagedFile(node.Staged.Path, hash, bytes.Length), Digest = hash };
+            if (left) _left = updated; else _right = updated;
+        }
+        var (oldLeft, oldRight) = (_leftTree, _rightTree);
+        _pending.Clear(); ForgetHistory(); _order = null;
+        (_leftTree, _rightTree) = Fresh();
+        KeepPairings(oldLeft, oldRight);
+        Rebuild();
+    }
+
     /// <inheritdoc />
     protected override void Changed()
     {
@@ -164,6 +187,7 @@ public sealed partial class BookmarksCompareViewModel : ApplyingCompareViewModel
         base.Changed();
         _order = null;
         if (Phase == RestorePhase.Completed) _completed = true; else if (Phase == RestorePhase.RolledBack) _completed = false;
+        if (Phase != _seenPhase) { _seenPhase = Phase; if (Phase is RestorePhase.Completed or RestorePhase.RolledBack) ShowDisk(); }
         foreach (var n in new[] { nameof(PendingCount), nameof(PendingText), nameof(ApplyHint), nameof(HasHint) }) OnPropertyChanged(n);
         ApplyCommand.NotifyCanExecuteChanged(); ClearPendingCommand.NotifyCanExecuteChanged();
         UndoCommand.NotifyCanExecuteChanged(); RedoCommand.NotifyCanExecuteChanged();

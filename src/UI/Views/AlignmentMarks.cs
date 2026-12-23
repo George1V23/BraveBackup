@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.VisualTree;
 using BraveBackup.Backup.Compare;
@@ -40,11 +41,28 @@ public sealed class AlignmentMarks : Control
         base.OnDetachedFromVisualTree(e);
     }
 
+    /// <summary>A double left-click on a pair's sign selects both rows and opens their comparison (the same as Compare…, which says why it cannot when it cannot).</summary>
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+        if (e.ClickCount != 2 || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed
+            || DataContext is not CompareWindowViewModel model || LeftTree is null || RightTree is null) return;
+        var (left, right, y) = (RowCentres(LeftTree), RowCentres(RightTree), e.GetPosition(this).Y);
+        var hit = model.RowPairs.Where(p => left.ContainsKey(p.Left) && right.ContainsKey(p.Right))
+            .Select(p => (Pair: p, Distance: System.Math.Abs((left[p.Left] + right[p.Right]) / 2 - y)))
+            .Where(c => c.Distance <= 11).OrderBy(c => c.Distance).Select(c => c.Pair).FirstOrDefault();
+        if (hit is null) return;
+        model.LeftSelected = hit.Left; model.RightSelected = hit.Right;
+        if (model.CompareCommand.CanExecute(null)) model.CompareCommand.Execute(null);
+        e.Handled = true;
+    }
+
     private void Redraw(object? sender, System.EventArgs e) => InvalidateVisual();
 
     /// <inheritdoc />
     public override void Render(DrawingContext context)
     {
+        context.DrawRectangle(Brushes.Transparent, null, new Rect(Bounds.Size)); // so the strip receives clicks
         if (DataContext is not CompareWindowViewModel model || LeftTree is null || RightTree is null || model.RowPairs.Count == 0) return;
         var left = RowCentres(LeftTree);
         var right = RowCentres(RightTree);

@@ -95,10 +95,14 @@ public sealed class BookmarksCompareViewModelTests : IDisposable
         Assert.Equal(RestorePhase.Completed, vm.Phase);
         Assert.Contains(OnlyA, Urls(File.ReadAllBytes(LiveBookmarks("Beta")))); Assert.Contains("https://a.test/", Urls(File.ReadAllBytes(LiveBookmarks("Beta"))));
         Assert.Equal(sourceBefore, File.ReadAllBytes(LiveBookmarks("Stable")));                          // the copy's source is never written
+        Assert.Equal(0, vm.PendingCount); Assert.True(RightShows(vm, OnlyA));                            // the trees show what the file holds now
 
         vm.OfferRollbackCommand.Execute(null); await vm.RollBackCommand.ExecuteAsync(null);
         Assert.Equal(RestorePhase.RolledBack, vm.Phase); Assert.Equal(before, File.ReadAllBytes(LiveBookmarks("Beta")));
+        Assert.False(RightShows(vm, OnlyA));                                                             // and the restored file after a rollback
     }
+
+    private static bool RightShows(BookmarksCompareViewModel vm, string url) => All(vm.RightRoots).Any(r => r.Node?.Entry?.Url == url);
 
     [Fact]
     public async Task AMoveWritesTheCopyFirstAndRemovesTheOriginalInASecondApply()
@@ -149,6 +153,7 @@ public sealed class BookmarksCompareViewModelTests : IDisposable
         var browsers = vm.Browsers = new FakeBrowsers(() => _presence = ProcessPresence.Stopped);
         DropOnlyA(vm);
         var apply = vm.ApplyCommand.ExecuteAsync(null);
+        await WaitUntil(() => vm.IsAskingBrowser);
         Assert.True(vm.IsAskingBrowser); Assert.False(vm.ApplyCommand.CanExecute(null)); Assert.Equal(0, ((FakeBrowsers)browsers).Closed);
         vm.CloseBrowserAndApplyCommand.Execute(null); await apply;
         Assert.False(vm.IsAskingBrowser); Assert.Equal(RestorePhase.Completed, vm.Phase);
@@ -167,6 +172,7 @@ public sealed class BookmarksCompareViewModelTests : IDisposable
         var before = File.ReadAllBytes(LiveBookmarks("Beta"));
         DropOnlyA(vm);
         var apply = vm.ApplyCommand.ExecuteAsync(null);
+        await WaitUntil(() => vm.IsAskingBrowser);
         vm.KeepBrowserOpenCommand.Execute(null); await apply;
         Assert.Equal(0, browsers.Closed); Assert.Equal(0, browsers.Launched); Assert.Equal(before, File.ReadAllBytes(LiveBookmarks("Beta")));
         Assert.True(vm.ApplyCommand.CanExecute(null)); Assert.NotEmpty(vm.Message);
