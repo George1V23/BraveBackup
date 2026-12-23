@@ -19,6 +19,7 @@ internal sealed class Program
     public static void Main(string[] args)
     {
         BraveBackup.Platform.Files.CompareWorkspace.CleanStale();
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => BraveBackup.Platform.Files.CompareWorkspace.CleanOwn();
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
 

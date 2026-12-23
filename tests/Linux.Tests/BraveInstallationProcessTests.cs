@@ -46,4 +46,26 @@ public sealed class BraveInstallationProcessTests : IDisposable
         Assert.True(await control.CloseAsync(installation, TimeSpan.FromSeconds(10)));
         Assert.Equal(ProcessPresence.Stopped, control.Observe(installation));
     }
+
+    [Fact]
+    public async Task LaunchStartsTheBrowserOutsideThisProcessAndItsSession()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        Directory.CreateDirectory(_root);
+        var pidFile = Path.Combine(_root, "pid"); var program = Path.Combine(_root, "fake-brave");
+        File.WriteAllText(program, "#!/bin/sh\necho $$ > '" + pidFile + "'\nexec sleep 30\n");
+        File.SetUnixFileMode(program, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        new BraveProcessControl().Launch(new BrowserInstallation(_root, program));
+        for (var i = 0; i < 100 && !File.Exists(pidFile); i++) await Task.Delay(50);
+        await Task.Delay(100);
+        var pid = int.Parse(File.ReadAllText(pidFile).Trim());
+        try
+        {
+            string[] Fields(int id) { var stat = File.ReadAllText("/proc/" + id + "/stat"); return stat[(stat.LastIndexOf(')') + 2)..].Split(' '); }
+            var (child, self) = (Fields(pid), Fields(Environment.ProcessId));
+            Assert.NotEqual(Environment.ProcessId.ToString(), child[1]);   // not our child (field 1 after the name is the parent id)
+            Assert.NotEqual(self[3], child[3]);                            // not in our session (field 3 is the session id)
+        }
+        finally { using var process = Process.GetProcessById(pid); process.Kill(); }
+    }
 }

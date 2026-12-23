@@ -20,6 +20,7 @@ internal static class Program
     public static void Main(string[] args)
     {
         CompareWorkspace.CleanStale();
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => CompareWorkspace.CleanOwn();
         SampleData.OnlySamples = args.Contains("--sample");
         AppBuilder.Configure<SyncMergeApplication>().UsePlatformDetect().WithInterFont()
             .StartWithClassicDesktopLifetime(args);

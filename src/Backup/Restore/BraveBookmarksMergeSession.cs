@@ -39,8 +39,7 @@ public static class BraveFileWriteSession
     public static BraveProfileRestoreSession Create(BraveAppInfo installation, BraveProfileInfo profile, string category, string fileName, byte[] sourceBytes,
         Func<string, RestoreFileImage> buildImage, string recoveryDirectory, string? safetyPassword, Func<ProcessPresence>? observe = null, CancellationToken token = default)
     {
-        var folder = Path.Combine(Path.GetTempPath(), "BraveBackup-merge-" + Guid.NewGuid().ToString("N"));
-        BackupFileOperations.CreatePrivateDirectory(folder);
+        var folder = CompareWorkspace.CreateMergeFolder();
         var source = Path.Combine(folder, "source." + category + ".bin");
         void Cleanup() { try { if (Directory.Exists(folder)) Directory.Delete(folder, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
         RestoreFileImage? image = null; RestoreTransactionStore? store = null; IRestoreArtifacts? artifacts = null;

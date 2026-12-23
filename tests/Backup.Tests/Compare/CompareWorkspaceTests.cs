@@ -47,13 +47,23 @@ public sealed class CompareWorkspaceTests
         {
             var leftover = Directory.CreateDirectory(Path.Combine(folder, "BraveBackup-compare-" + Guid.NewGuid().ToString("N")));
             File.WriteAllText(Path.Combine(leftover.FullName, "1-Bookmarks"), "x");
+            var mergeLeftover = Directory.CreateDirectory(Path.Combine(folder, "BraveBackup-merge-" + Guid.NewGuid().ToString("N")));
             var unrelated = Directory.CreateDirectory(Path.Combine(folder, "something-else"));
             CompareWorkspace.CleanStale(folder);                                           // cutoff = this process's start: an area created now is a running one
             Assert.True(leftover.Exists);
             CompareWorkspace.CleanStale(folder, DateTime.Now.AddMinutes(1));               // as if the area belonged to an earlier run
             leftover.Refresh(); unrelated.Refresh();
-            Assert.False(leftover.Exists); Assert.True(unrelated.Exists);
+            mergeLeftover.Refresh(); Assert.False(leftover.Exists); Assert.False(mergeLeftover.Exists); Assert.True(unrelated.Exists);
         }
         finally { Directory.Delete(folder, true); }
+    }
+
+    [Fact]
+    public void AWriteFolderThatWasNotCleanedUpIsRemovedAtExit()
+    {
+        var folder = CompareWorkspace.CreateMergeFolder();
+        File.WriteAllText(Path.Combine(folder, "source.bookmarks.bin"), "x");
+        CompareWorkspace.CleanOwn();
+        Assert.False(Directory.Exists(folder));
     }
 }

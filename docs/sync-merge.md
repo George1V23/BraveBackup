@@ -123,9 +123,11 @@ verification); use **Backup** and **Restore** for them.
   running the way Chromium itself decides it: its user-data directory is locked (`SingletonLock` on Linux, `lockfile` on Windows). In the bookmarks window,
   if the target's Brave is open, **Apply** asks first. After **Close Brave, apply and reopen** it asks Brave to close the way a user does (SIGTERM on Linux,
   `CloseMainWindow` on Windows; it is never killed, and after 30 s without closing nothing is written), writes, and starts Brave again at once
-  (`--restore-last-session`). **Undo this copy…** closes it again first (after asking) and reopens it afterwards. **Cancel** leaves Brave open and writes nothing.
+  (`--restore-last-session`) as an independent process (its own session on Linux), so closing BraveBackup never closes it. It waits until the Brave process itself
+  has ended, not only its lock, because Brave saves its bookmarks one last time while exiting and that save would overwrite the write. **Undo this copy…** closes it again first (after asking) and reopens it afterwards. **Cancel** leaves Brave open and writes nothing.
   Writing into a Brave that stays open is never done: Brave would overwrite the file with its own copy when it closes.
   When a write finishes (or is rolled back) the bookmarks window re-reads the written profile's file: the trees show what it holds now and the pending changes are cleared.
+  Temporary folders (`BraveBackup-compare-*` working copies, `BraveBackup-merge-*` frozen write sources) are deleted when their window or write ends, any left are deleted when the application exits, and those of a killed run at the next start. The safety backups are not temporary and are kept.
 - **Backup or export folder.** See below. The window then shows the result and can only be closed.
 
 ### Write-back into a backup or an export folder
