@@ -119,6 +119,11 @@ verification); use **Backup** and **Restore** for them.
   it. The merged Bookmarks file is the target's own JSON edited in place (unknown fields such as `sync_metadata` stay, new nodes get unused ids, fresh
   GUIDs and the merge time) with the stale `checksum` field dropped, which Brave recomputes. Linux uses the guarded restore session; Windows compiles
   the same code but was not run natively.
+  Only the installation that receives the write has to be stopped; another Brave (Beta, Nightly, Origin) that is open does not block it (the process check
+  compares each Brave process's executable with the target's program folder). In the bookmarks window, if the target's Brave is open, **Apply** asks first.
+  After **Close Brave, apply and reopen** it asks Brave to close the way a user does (SIGTERM on Linux, `CloseMainWindow` on Windows; it is never killed, and
+  after 30 s without closing nothing is written), writes, and starts the program again with `--restore-last-session` when the result is dismissed
+  (**Done**, **Delete safety backup and finish** or closing the window), so a rollback can still run while it is closed. **Cancel** leaves Brave open and writes nothing.
 - **Backup or export folder.** See below. The window then shows the result and can only be closed.
 
 ### Write-back into a backup or an export folder

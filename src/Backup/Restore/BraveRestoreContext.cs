@@ -94,8 +94,13 @@ public sealed class BraveRestoreContext : IRestoreSourceVerifier
     }
 
     /// <summary>Uses the current verification token for native process observation.</summary>
-    private ProcessPresence Observe(CancellationToken token) =>
-        _observe?.Invoke() ?? ProcessPresenceProbe.Observe(["brave"], token);
+    // Only the installations that are written into count: another Brave (Beta, Nightly, Origin) that is open does not hold up the write.
+    private ProcessPresence Observe(CancellationToken token)
+    {
+        if (_observe is not null) return _observe();
+        var states = _targets.Select(t => t.Installation.ProgramPath).Distinct().Select(path => ProcessPresenceProbe.ObserveInstallation(path, token)).ToList();
+        return states.Contains(ProcessPresence.Running) ? ProcessPresence.Running : states.Contains(ProcessPresence.Unknown) ? ProcessPresence.Unknown : ProcessPresence.Stopped;
+    }
 
     private static string Fingerprint(string source, CancellationToken token)
     {

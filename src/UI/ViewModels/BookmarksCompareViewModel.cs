@@ -719,14 +719,15 @@ public sealed partial class BookmarksCompareViewModel : ApplyingCompareViewModel
         var left = _writingLeft = NextLeft;
         _completed = false; _carry = null; CarryChanged();
         var target = Node(left);
+        if (Live(target) && !await EnsureBrowserClosedAsync(target.App!.ProgramPath)) return;
         var plan = BookmarksCopyPlan.ForTarget(target);
         var steps = _pending.SelectMany(p => Steps(p, left)).ToList();
         var removing = steps.All(s => s is BookmarkStep.Remove);
         Message = string.Empty; IsBusy = true; byte[] merged;
         try { merged = await Task.Run(() => plan.Apply(steps, DateTimeOffset.Now)); }
-        catch (InvalidOperationException) { Message = "The target's bookmarks changed since the comparison. Close this window and compare again; nothing was written."; return; }
-        catch (InvalidDataException error) when (error.Message == "nothing") { Message = removing ? "The items to remove are no longer there; nothing to write." : "Everything pending is already in the target; nothing to write."; return; }
-        catch (Exception error) when (error is IOException or JsonException or InvalidDataException or UnauthorizedAccessException) { Message = "The target's Bookmarks file could not be read."; return; }
+        catch (InvalidOperationException) { Message = "The target's bookmarks changed since the comparison. Close this window and compare again; nothing was written."; ReopenBrowsers(); return; }
+        catch (InvalidDataException error) when (error.Message == "nothing") { Message = removing ? "The items to remove are no longer there; nothing to write." : "Everything pending is already in the target; nothing to write."; ReopenBrowsers(); return; }
+        catch (Exception error) when (error is IOException or JsonException or InvalidDataException or UnauthorizedAccessException) { Message = "The target's Bookmarks file could not be read."; ReopenBrowsers(); return; }
         finally { IsBusy = false; }
 
         if (!Live(target)) // a backup or an export folder: no Brave files are touched, the old file is kept as .previous

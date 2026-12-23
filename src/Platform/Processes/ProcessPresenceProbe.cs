@@ -59,6 +59,52 @@ public static class ProcessPresenceProbe
         }
     }
 
+    /// <summary>
+    /// Scans for Brave processes that run from the directory of <paramref name="programPath"/> only, so another installation (Beta, Nightly, Origin) that is open
+    /// does not count. A Brave-named process whose executable cannot be read makes the result <see cref="ProcessPresence.Unknown"/> (fails closed).
+    /// </summary>
+    public static ProcessPresence ObserveInstallation(string programPath, CancellationToken token = default) => Scan(programPath, null, token);
+
+    /// <summary>Scans like <see cref="ObserveInstallation"/> and adds the running processes of that installation to <paramref name="found"/> (the caller disposes them).</summary>
+    internal static ProcessPresence Scan(string programPath, List<Process>? found, CancellationToken token)
+    {
+        string? directory;
+        try { directory = Path.GetDirectoryName(Path.GetFullPath(programPath)); } catch (Exception) { return ProcessPresence.Unknown; }
+        if (string.IsNullOrEmpty(directory)) return ProcessPresence.Unknown;
+        Process[] processes;
+        try { processes = Process.GetProcesses(); } catch { return ProcessPresence.Unknown; }
+        bool running = false, unknown = false;
+        foreach (var process in processes)
+        {
+            var keep = false;
+            try
+            {
+                token.ThrowIfCancellationRequested();
+                if (process.Id == Environment.ProcessId || !Matches(process.ProcessName, ["brave"])) continue;
+                var path = ExecutablePath(process);
+                if (path is null) { if (!Exited(process)) unknown = true; }
+                else if (path.StartsWith(directory + Path.DirectorySeparatorChar, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                { running = true; if (found is not null) { found.Add(process); keep = true; } }
+            }
+            catch (OperationCanceledException) { throw; }
+            catch { unknown = true; }
+            finally { if (!keep) process.Dispose(); }
+        }
+        return running ? ProcessPresence.Running : unknown ? ProcessPresence.Unknown : ProcessPresence.Stopped;
+    }
+
+    private static bool Exited(Process process) { try { return process.HasExited; } catch { return false; } }
+
+    private static string? ExecutablePath(Process process)
+    {
+        try
+        {
+            if (OperatingSystem.IsLinux()) return File.ResolveLinkTarget("/proc/" + process.Id + "/exe", false)?.FullName.Replace(" (deleted)", "");
+            return process.MainModule?.FileName;
+        }
+        catch { return null; }
+    }
+
     /// <summary>Applies matching and indeterminate-name policy to a controlled process snapshot.</summary>
     public static ProcessPresence Assess(IEnumerable<string?> names, IReadOnlyList<string> prefixes)
     {

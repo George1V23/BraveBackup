@@ -8,7 +8,7 @@
         WindowStartupLocation="CenterOwner">
     <Window.Styles>
         <!-- Flat toolbar buttons like the compare tools: no frame until hovered, a tint for the active filter. -->
-        <Style Selector="Button.tb"><Setter Property="Padding" Value="10,4" /><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="1" /><Setter Property="BorderBrush" Value="Transparent" /><Setter Property="CornerRadius" Value="3" /></Style>
+        <Style Selector="Button.tb"><Setter Property="Padding" Value="8,2" /><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="1" /><Setter Property="BorderBrush" Value="Transparent" /><Setter Property="CornerRadius" Value="3" /></Style>
         <Style Selector="Button.tb:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#26808080" /></Style>
         <Style Selector="Button.tb.on /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#40808080" /></Style>
         <Style Selector="Rectangle.sep"><Setter Property="Width" Value="1" /><Setter Property="Margin" Value="6,4" /><Setter Property="Fill" Value="#40808080" /></Style>
@@ -21,6 +21,15 @@
             <TextBlock Text="{Binding ApplyHint}" IsVisible="{Binding HasHint}" Opacity="0.8" TextWrapping="Wrap" />
             <TextBlock Text="{Binding ApplyNote}" Opacity="0.7" FontSize="11" TextWrapping="Wrap" />
             <TextBox Text="{Binding TargetPassword}" PasswordChar="●" Watermark="Backup password (needed to write into this encrypted backup)" IsVisible="{Binding NeedsTargetPassword}" MaxWidth="420" HorizontalAlignment="Left" />
+            <Border IsVisible="{Binding IsAskingBrowser}" Padding="8" BorderThickness="1" BorderBrush="{DynamicResource SystemAccentColor}">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="{Binding BrowserQuestion}" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <Button Content="Close Brave, apply and reopen" Command="{Binding CloseBrowserAndApplyCommand}" Classes="accent" />
+                        <Button Content="Cancel" Command="{Binding KeepBrowserOpenCommand}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
             <StackPanel Orientation="Horizontal" Spacing="10">
                 <Button Content="Apply" Command="{Binding ApplyCommand}" Classes="accent" />
                 <Button Content="Abort" Command="{Binding AbortCommand}" />
@@ -35,17 +44,21 @@
             <TextBlock Text="{Binding PendingText}" FontSize="12" TextWrapping="Wrap" />
         </Border>
         <Border DockPanel.Dock="Top" BorderThickness="0,0,0,1" BorderBrush="#40808080" Padding="0,0,0,4" Margin="0,0,0,6">
-            <StackPanel Orientation="Horizontal">
-                <Button Classes="tb" Classes.on="{Binding IsFilterAll}" Content="All" Command="{Binding ShowAllCommand}" ToolTip.Tip="Show every folder and bookmark" />
-                <Button Classes="tb" Classes.on="{Binding IsFilterDiffs}" Content="≠ Differences" Command="{Binding ShowDiffsCommand}" ToolTip.Tip="Show only what differs" />
-                <Button Classes="tb" Classes.on="{Binding IsFilterSame}" Content="= Same" Command="{Binding ShowSameCommand}" ToolTip.Tip="Show only what is identical" />
-                <Rectangle Classes="sep" />
-                <Button Classes="tb" Content="Expand all" Command="{Binding ExpandAllCommand}" />
-                <Button Classes="tb" Content="Collapse all" Command="{Binding CollapseAllCommand}" />
-                <Rectangle Classes="sep" />
-                <Button Classes="tb" Content="⇄ Align" Command="{Binding AlignCommand}" ToolTip.Tip="Pair the folder selected on each side" />
-                <Button Classes="tb" Content="Unpair" Command="{Binding UnpairCommand}" />
-            </StackPanel>
+            <Grid ColumnDefinitions="*,Auto,*">
+                <StackPanel Orientation="Horizontal">
+                    <Button Classes="tb" Classes.on="{Binding IsFilterAll}" Content="All" Command="{Binding ShowAllCommand}" ToolTip.Tip="Show every folder and bookmark" />
+                    <Button Classes="tb" Classes.on="{Binding IsFilterDiffs}" Content="≠ Diffs" Command="{Binding ShowDiffsCommand}" ToolTip.Tip="Show only what differs" />
+                    <Button Classes="tb" Classes.on="{Binding IsFilterSame}" Content="= Same" Command="{Binding ShowSameCommand}" ToolTip.Tip="Show only what is identical" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                    <Button Classes="tb" Content="⇄ Align" Command="{Binding AlignCommand}" ToolTip.Tip="Pair the folder selected on each side" />
+                    <Button Classes="tb" Content="Unpair" Command="{Binding UnpairCommand}" ToolTip.Tip="Remove the hand pairing of the selected folder" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Classes="tb" Content="Expand" Command="{Binding ExpandAllCommand}" ToolTip.Tip="Expand all" />
+                    <Button Classes="tb" Content="Collapse" Command="{Binding CollapseAllCommand}" ToolTip.Tip="Collapse all" />
+                </StackPanel>
+            </Grid>
         </Border>
         <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,8">
             <Border IsVisible="{Binding IsCarrying}" Padding="8" BorderThickness="1" BorderBrush="{DynamicResource SystemAccentColor}">

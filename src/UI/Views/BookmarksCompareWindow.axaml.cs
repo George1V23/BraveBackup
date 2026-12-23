@@ -18,6 +18,7 @@ public partial class BookmarksCompareWindow : Window
     {
         DataContext = model;
         model.Close = Close;
+        model.Browsers = new BraveBackup.Platform.Processes.BraveProcessControl();
         KeyDown += (_, e) => // on the window, not the trees: a change rebuilds the rows and can leave nothing focused
         {
             if (e.Key == Key.Escape && model.IsCarrying) model.CancelCarryCommand.Execute(null);

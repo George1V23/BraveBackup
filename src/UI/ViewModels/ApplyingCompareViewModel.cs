@@ -1,9 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Text.Json;
+using System.Linq;
 using System.Threading.Tasks;
 using BraveBackup.Application.Restore;
+using BraveBackup.Platform.Processes;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -36,6 +39,9 @@ public abstract partial class ApplyingCompareViewModel : AlignedTreesViewModel, 
 
     /// <summary>Test/host process observation for the write; null uses the actual host.</summary>
     public Func<BraveBackup.Platform.Processes.ProcessPresence>? ObserveBrowserState { get; set; }
+
+    /// <summary>Closes Brave for a write and opens it again afterwards; null (tests) leaves an open Brave to block the write.</summary>
+    public IBrowserProcessControl? Browsers { get; set; }
 
     /// <summary>Closes the window; set by the window.</summary>
     public Action? Close { get; set; }
@@ -81,7 +87,56 @@ public abstract partial class ApplyingCompareViewModel : AlignedTreesViewModel, 
     public bool IsCloseBlocked => Operation?.IsCloseBlocked == true;
 
     /// <summary>Gets whether the user may change what is pending (not while a write is busy or its result is shown).</summary>
-    public bool CanChange => !IsBusy && !IsOperationOpen && !IsWrittenBack;
+    public bool CanChange => !IsBusy && !IsOperationOpen && !IsWrittenBack && !IsAskingBrowser;
+
+    /// <summary>Gets the question shown while the user decides whether an open Brave may be closed for the write; empty otherwise.</summary>
+    [ObservableProperty] private string _browserQuestion = string.Empty;
+
+    /// <summary>Gets whether the open-Brave question is shown.</summary>
+    public bool IsAskingBrowser => BrowserQuestion.Length != 0;
+
+    private TaskCompletionSource<bool>? _answer;
+    private readonly List<string> _closedBrowsers = [];
+
+    partial void OnBrowserQuestionChanged(string value) { OnPropertyChanged(nameof(IsAskingBrowser)); Changed(); }
+
+    /// <summary>Answers the open-Brave question: close it, apply, open it again.</summary>
+    [RelayCommand] private void CloseBrowserAndApply() => _answer?.TrySetResult(true);
+
+    /// <summary>Answers the open-Brave question: leave it open, write nothing.</summary>
+    [RelayCommand] private void KeepBrowserOpen() => _answer?.TrySetResult(false);
+
+    /// <summary>
+    /// Makes sure the installation is not running. An open one is closed only after the user agrees (asked through <see cref="BrowserQuestion"/>) and only the
+    /// way a user closes it, never killed; it is opened again by <see cref="ReopenBrowsers"/>. A refusal or a Brave that stays open writes nothing.
+    /// </summary>
+    /// <returns>True when the write may go on.</returns>
+    protected async Task<bool> EnsureBrowserClosedAsync(string programPath)
+    {
+        if (Browsers is not { } browsers || await Task.Run(() => browsers.Observe(programPath)) != ProcessPresence.Running) return true; // unknown: the engine refuses
+        _answer = new TaskCompletionSource<bool>();
+        BrowserQuestion = "Brave is open on the profile that receives the changes. It must be closed to apply them; its windows are restored when it is opened again. Close Brave, apply the changes and open it again?";
+        var agreed = await _answer.Task;
+        _answer = null; BrowserQuestion = string.Empty;
+        if (!agreed) { Message = "Brave was left open; nothing was written."; return false; }
+        IsBusy = true;
+        try
+        {
+            if (!await browsers.CloseAsync(programPath, TimeSpan.FromSeconds(30))) { Message = "Brave did not close in time. Close it yourself and press Apply again; nothing was written."; return false; }
+        }
+        finally { IsBusy = false; }
+        _closedBrowsers.Add(programPath);
+        return true;
+    }
+
+    /// <summary>Opens again every Brave this window closed (after the write is dismissed, so a rollback can still run while it is closed).</summary>
+    protected void ReopenBrowsers()
+    {
+        var paths = _closedBrowsers.ToList(); _closedBrowsers.Clear();
+        foreach (var path in paths)
+            try { Browsers?.Launch(path); }
+            catch (Exception error) when (error is IOException or InvalidOperationException or System.ComponentModel.Win32Exception) { Message = "Brave could not be opened again; open it yourself."; }
+    }
 
     /// <summary>Gets the heading of the running write.</summary>
     public string Title => Phase switch
@@ -159,7 +214,7 @@ public abstract partial class ApplyingCompareViewModel : AlignedTreesViewModel, 
     }
 
     /// <summary>Called after the user dismissed a finished write; closes the window unless the derived window has more to do.</summary>
-    protected virtual void Finish() => Close?.Invoke();
+    protected virtual void Finish() { ReopenBrowsers(); Close?.Invoke(); }
 
     /// <summary>Offers to undo the finished write from its safety backup.</summary>
     [RelayCommand] private void OfferRollback() => Operation?.OfferRollback();
@@ -186,6 +241,6 @@ public abstract partial class ApplyingCompareViewModel : AlignedTreesViewModel, 
     public virtual void Dispose()
     {
         if (_disposed) return;
-        _disposed = true; Operation?.Dispose(); Operation = null; Safety.Dispose();
+        _disposed = true; ReopenBrowsers(); Operation?.Dispose(); Operation = null; Safety.Dispose();
     }
 }

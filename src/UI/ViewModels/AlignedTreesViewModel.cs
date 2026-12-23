@@ -115,7 +115,7 @@ public abstract partial class AlignedTreesViewModel : ViewModelBase
         return false;
     }
 
-    /// <summary>Gets what is picked in the left tree, e.g. "2 folders · 3 URLs picked"; empty when nothing is.</summary>
+    /// <summary>Gets what is picked in the left tree, e.g. "2 folders + 3 URLs picked"; empty when nothing is.</summary>
     public string LeftPickedText => PickedText(MarkedLeft);
 
     /// <summary>Gets what is picked in the right tree; empty when nothing is.</summary>
@@ -128,7 +128,7 @@ public abstract partial class AlignedTreesViewModel : ViewModelBase
         var folders = top.Count(p => p.Node?.Kind == CompareNodeKind.Folder);
         var urls = top.Count - folders;
         if (top.Count == 0) return "";
-        return string.Join(" · ", new[] { folders > 0 ? folders + (folders == 1 ? " folder" : " folders") : null, urls > 0 ? urls + (urls == 1 ? " URL" : " URLs") : null }.OfType<string>()) + " picked";
+        return string.Join(" + ", new[] { folders > 0 ? folders + (folders == 1 ? " folder" : " folders") : null, urls > 0 ? urls + (urls == 1 ? " URL" : " URLs") : null }.OfType<string>()) + " picked";
     }
 
     /// <summary>Gets whether the folder is picked or everything inside it is (the menu then offers to clear instead of select).</summary>

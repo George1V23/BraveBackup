@@ -133,6 +133,45 @@ public sealed class BookmarksCompareViewModelTests : IDisposable
         Assert.Equal(before, File.ReadAllBytes(LiveBookmarks("Beta")));
     }
 
+    private sealed class FakeBrowsers(Action stopped) : IBrowserProcessControl
+    {
+        public ProcessPresence State = ProcessPresence.Running; public int Closed, Launched;
+        public ProcessPresence Observe(string programPath) => State;
+        public Task<bool> CloseAsync(string programPath, TimeSpan timeout, CancellationToken token = default) { Closed++; State = ProcessPresence.Stopped; stopped(); return Task.FromResult(true); }
+        public void Launch(string programPath) => Launched++;
+    }
+
+    [Fact]
+    public async Task ApplyIntoAnOpenBraveAsksThenClosesAppliesAndOpensItWhenTheResultIsDismissed()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var vm = await Open(); _presence = ProcessPresence.Running;
+        var browsers = vm.Browsers = new FakeBrowsers(() => _presence = ProcessPresence.Stopped);
+        DropOnlyA(vm);
+        var apply = vm.ApplyCommand.ExecuteAsync(null);
+        Assert.True(vm.IsAskingBrowser); Assert.False(vm.ApplyCommand.CanExecute(null)); Assert.Equal(0, ((FakeBrowsers)browsers).Closed);
+        vm.CloseBrowserAndApplyCommand.Execute(null); await apply;
+        Assert.False(vm.IsAskingBrowser); Assert.Equal(RestorePhase.Completed, vm.Phase);
+        Assert.Contains(OnlyA, Urls(File.ReadAllBytes(LiveBookmarks("Beta"))));
+        Assert.Equal(1, ((FakeBrowsers)browsers).Closed); Assert.Equal(0, ((FakeBrowsers)browsers).Launched);   // still closed: a rollback needs that
+        vm.DoneCommand.Execute(null);
+        Assert.Equal(1, ((FakeBrowsers)browsers).Launched);
+    }
+
+    [Fact]
+    public async Task ApplyIntoAnOpenBraveWritesNothingWhenTheUserKeepsItOpen()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var vm = await Open(); _presence = ProcessPresence.Running;
+        var browsers = new FakeBrowsers(() => _presence = ProcessPresence.Stopped); vm.Browsers = browsers;
+        var before = File.ReadAllBytes(LiveBookmarks("Beta"));
+        DropOnlyA(vm);
+        var apply = vm.ApplyCommand.ExecuteAsync(null);
+        vm.KeepBrowserOpenCommand.Execute(null); await apply;
+        Assert.Equal(0, browsers.Closed); Assert.Equal(0, browsers.Launched); Assert.Equal(before, File.ReadAllBytes(LiveBookmarks("Beta")));
+        Assert.True(vm.ApplyCommand.CanExecute(null)); Assert.NotEmpty(vm.Message);
+    }
+
     [Fact]
     public async Task ApplyRefusesWhenTheTargetChangedAfterTheComparison()
     {
@@ -446,9 +485,9 @@ public sealed class BookmarksCompareViewModelTests : IDisposable
         vm.SelectContent(true, work);
         Assert.True(BookmarksCompareViewModel.IsContentPicked(work)); Assert.Equal("1 URL picked", vm.LeftPickedText);
         vm.TogglePick(true, Row(vm.LeftRoots, "Home")); vm.TogglePick(true, Row(vm.LeftRoots, "Spare"));
-        Assert.Equal("1 folder · 2 URLs picked", vm.LeftPickedText);   // Spare is a folder; Work's own URL and Home are counted once
+        Assert.Equal("1 folder + 2 URLs picked", vm.LeftPickedText);   // Spare is a folder; Work's own URL and Home are counted once
         vm.ClearContent(true, work);
-        Assert.False(BookmarksCompareViewModel.IsContentPicked(work)); Assert.Equal("1 folder · 1 URL picked", vm.LeftPickedText);
+        Assert.False(BookmarksCompareViewModel.IsContentPicked(work)); Assert.Equal("1 folder + 1 URL picked", vm.LeftPickedText);
         vm.TogglePick(true, bar);                                          // a picked main folder counts alone, whatever is inside it
         Assert.Equal("1 folder picked", vm.LeftPickedText);
         vm.ClearContent(true, bar);
@@ -467,7 +506,7 @@ public sealed class BookmarksCompareViewModelTests : IDisposable
         vm.TogglePick(true, Row(vm.LeftRoots, "Home"));
         Assert.Equal("2 URLs picked", bar.PickText);
         vm.TogglePick(true, work);
-        Assert.Equal("picked", work.PickText); Assert.Equal("1 folder · 1 URL picked", bar.PickText);
+        Assert.Equal("picked", work.PickText); Assert.Equal("1 folder + 1 URL picked", bar.PickText);
         vm.TogglePick(true, bar);
         Assert.Equal("picked", bar.PickText); Assert.Equal("picked", work.PickText);
         vm.SetMarked(true, []);
