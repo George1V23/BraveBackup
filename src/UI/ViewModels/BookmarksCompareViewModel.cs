@@ -739,8 +739,8 @@ public sealed partial class BookmarksCompareViewModel : ApplyingCompareViewModel
     {
         _carry = null; CarryChanged(); Message = string.Empty;
         var sides = Sides(); _writes.Clear(); _sidesWritten.Clear();
-        foreach (var left in sides)
-            if (Live(Node(left)) && !await EnsureBrowserClosedAsync(new BraveBackup.Platform.Processes.BrowserInstallation(Node(left).App!.UserDataDirectory, Node(left).App!.ProgramPath))) { ReopenBrowsers(); return; }
+        var live = sides.Where(l => Live(Node(l))).Select(l => new BraveBackup.Platform.Processes.BrowserInstallation(Node(l).App!.UserDataDirectory, Node(l).App!.ProgramPath)).ToList();
+        if (!await EnsureBrowsersClosedAsync(live)) { ReopenBrowsers(); return; }
         var fileText = new List<string>();
         foreach (var left in sides)
         {

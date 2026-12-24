@@ -129,13 +129,13 @@ public sealed class BookmarksCompareViewModelTests : IDisposable
         var (stable, beta) = (File.ReadAllBytes(LiveBookmarks("Stable")), File.ReadAllBytes(LiveBookmarks("Beta")));
         DropOnlyA(vm, move: true);
         var apply = vm.ApplyCommand.ExecuteAsync(null);
-        for (var i = 0; i < 2; i++) { await WaitUntil(() => fake.Closed == i && vm.IsAskingBrowser); vm.CloseBrowserAndApplyCommand.Execute(null); }   // both are asked and closed before anything is written
+        await WaitUntil(() => vm.IsAskingBrowser); vm.CloseBrowserAndApplyCommand.Execute(null);   // one question covers both, and both are closed before anything is written
         await apply;
         Assert.Equal(2, fake.Closed); Assert.Equal(2, fake.Launched);
         Assert.Contains(OnlyA, Urls(File.ReadAllBytes(LiveBookmarks("Beta")))); Assert.DoesNotContain(OnlyA, Urls(File.ReadAllBytes(LiveBookmarks("Stable"))));
 
         var undo = vm.UndoWriteCommand.ExecuteAsync(null);                                              // one undo puts both profiles back
-        for (var i = 2; i < 4; i++) { await WaitUntil(() => fake.Closed == i && vm.IsAskingBrowser); vm.CloseBrowserAndApplyCommand.Execute(null); }
+        await WaitUntil(() => vm.IsAskingBrowser); vm.CloseBrowserAndApplyCommand.Execute(null);
         await undo;
         Assert.Equal(stable, File.ReadAllBytes(LiveBookmarks("Stable"))); Assert.Equal(beta, File.ReadAllBytes(LiveBookmarks("Beta")));
     }

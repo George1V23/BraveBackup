@@ -111,21 +111,33 @@ public abstract partial class ApplyingCompareViewModel : AlignedTreesViewModel, 
     /// way a user closes it, never killed; it is opened again by <see cref="ReopenBrowsers"/>. A refusal or a Brave that stays open writes nothing.
     /// </summary>
     /// <returns>True when the write may go on.</returns>
-    protected async Task<bool> EnsureBrowserClosedAsync(BrowserInstallation installation)
+    protected Task<bool> EnsureBrowserClosedAsync(BrowserInstallation installation) => EnsureBrowsersClosedAsync([installation]);
+
+    /// <summary>Like <see cref="EnsureBrowserClosedAsync"/> for several installations: one question covers all the open ones, which are then closed together.</summary>
+    protected async Task<bool> EnsureBrowsersClosedAsync(IReadOnlyList<BrowserInstallation> installations)
     {
-        if (Browsers is not { } browsers || await Task.Run(() => browsers.Observe(installation)) != ProcessPresence.Running) return true; // unknown: the engine refuses
+        if (Browsers is not { } browsers) return true;
+        var running = new List<BrowserInstallation>();
+        foreach (var installation in installations.Distinct())
+            if (await Task.Run(() => browsers.Observe(installation)) == ProcessPresence.Running) running.Add(installation); // unknown: the engine refuses
+        if (running.Count == 0) return true;
         _answer = new TaskCompletionSource<bool>();
-        BrowserQuestion = "Brave is open on the profile that receives the changes. It must be closed to apply them; its windows are restored when it is opened again. Close Brave, apply the changes and open it again?";
+        BrowserQuestion = running.Count == 1
+            ? "Brave is open on the profile that receives the changes. It must be closed to apply them; its windows are restored when it is opened again. Close Brave, apply the changes and open it again?"
+            : "Brave is open on the profiles that receive the changes. It must be closed to apply them; its windows are restored when it is opened again. Close both, apply the changes and open them again?";
         var agreed = await _answer.Task;
         _answer = null; BrowserQuestion = string.Empty;
         if (!agreed) { Message = "Brave was left open; nothing was written."; return false; }
         IsBusy = true;
         try
         {
-            if (!await browsers.CloseAsync(installation, TimeSpan.FromSeconds(30))) { Message = "Brave did not close in time. Close it yourself and press Apply again; nothing was written."; return false; }
+            foreach (var installation in running)
+            {
+                if (!await browsers.CloseAsync(installation, TimeSpan.FromSeconds(30))) { Message = "Brave did not close in time. Close it yourself and press Apply again; nothing was written."; return false; }
+                _closedBrowsers.Add(installation); if (!_touchedBrowsers.Contains(installation)) _touchedBrowsers.Add(installation);
+            }
         }
         finally { IsBusy = false; }
-        _closedBrowsers.Add(installation); if (!_touchedBrowsers.Contains(installation)) _touchedBrowsers.Add(installation);
         return true;
     }
 
@@ -227,7 +239,7 @@ public abstract partial class ApplyingCompareViewModel : AlignedTreesViewModel, 
     private async Task RollBackAsync()
     {
         if (Operation is null) return;
-        foreach (var installation in _touchedBrowsers) if (!await EnsureBrowserClosedAsync(installation)) return; // Brave was opened again after the write
+        if (!await EnsureBrowsersClosedAsync(_touchedBrowsers.ToList())) return; // Brave was opened again after the write
         await Operation.RollBackAsync();
         ReopenBrowsers();
         if (Operation.Phase != RestorePhase.RolledBack) return;
@@ -242,7 +254,7 @@ public abstract partial class ApplyingCompareViewModel : AlignedTreesViewModel, 
     [RelayCommand(CanExecute = nameof(CanUndoWrite))]
     private async Task UndoWriteAsync()
     {
-        foreach (var installation in _touchedBrowsers) if (!await EnsureBrowserClosedAsync(installation)) return;
+        if (!await EnsureBrowsersClosedAsync(_touchedBrowsers.ToList())) return;
         await UndoWritesAsync();
         ReopenBrowsers();
     }
