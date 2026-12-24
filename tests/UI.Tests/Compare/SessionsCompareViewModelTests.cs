@@ -55,6 +55,17 @@ public sealed class SessionsCompareViewModelTests
     }
 
     [Fact]
+    public void ACopySentToTheOtherSideLandsOnTheSameLine()
+    {
+        var left = Component(new SessionWindowData(1, 1, null, [Tab(1, 0, "https://x.test/", "X"), Tab(2, 1, "https://y.test/", "Y"), Tab(3, 2, "https://z.test/", "Z"), Tab(4, 3, "https://w.test/", "W")], []));
+        var right = Component(new SessionWindowData(1, 1, null, [Tab(1, 0, "https://x.test/", "X"), Tab(2, 1, "https://z.test/", "Z")], []));
+        var vm = new SessionsCompareViewModel(left, right, "Left", "Right");
+        vm.SendToOtherSide([Find(vm.Left, "Y"), Find(vm.Left, "W")], move: false);
+        Assert.Equal(["X", "Y", "Z", "W"], vm.Right.Children[0].Children.Select(c => c.Title));
+        Assert.All(SessionAlignment.Align(vm).Where(r => r.Left is { Kind: SessionItemKind.Tab }), r => Assert.Equal("=", r.Sign));  // every row now faces its copy
+    }
+
+    [Fact]
     public void PasteOnATabPutsTheCopyAfterItAndAPickOnTheSourceSideMeansTheFacingItem()
     {
         var vm = Open();

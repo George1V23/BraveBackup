@@ -261,7 +261,14 @@ public sealed class SessionsCompareViewModel
         Snapshot();
         var other = ReferenceEquals(items[0].Root, Left) ? Right : Left;
         var targets = items.Select(n => Counterpart(n) ?? other).ToList();
-        for (var i = 0; i < items.Count; i++) Place(items[i].Clone(false), targets[i]);
+        var facing = new Dictionary<SessionItem, SessionItem>(ReferenceEqualityComparer.Instance);
+        foreach (var r in SessionAlignment.Align(this)) if (r.Left is not null && r.Right is not null) { facing[r.Left] = r.Right; facing[r.Right] = r.Left; }
+        for (var i = 0; i < items.Count; i++)
+        {
+            var piece = items[i].Clone(false);
+            Place(piece, targets[i], SameLineIndex(items[i], targets[i], facing));
+            facing[items[i]] = piece; // the next sibling sent follows this one
+        }
         Finish(items.Count == 1 ? targets[0] : other);
     }
 
@@ -284,7 +291,23 @@ public sealed class SessionsCompareViewModel
         Finish(target);
     }
 
-    private void Place(SessionItem piece, SessionItem target)
+    /// <summary>
+    /// Where in the target container the copy of <paramref name="item"/> must go to face it: a window keeps its position, anything else goes after the partner of
+    /// its nearest earlier sibling that has one on the other side (first place when it is the first sibling, last when none has a partner). Null: no preference.
+    /// </summary>
+    private static int? SameLineIndex(SessionItem item, SessionItem target, Dictionary<SessionItem, SessionItem> facing)
+    {
+        var container = item.Kind switch { SessionItemKind.Window => target.Root, SessionItemKind.Group => target.Up(SessionItemKind.Window), _ => target };
+        if (container is null || target.Kind == SessionItemKind.Session && item.Kind != SessionItemKind.Window) return null;
+        var siblings = item.Parent!.Children;
+        var at = siblings.IndexOf(item);
+        if (item.Kind == SessionItemKind.Window) return Math.Min(at, container.Children.Count);
+        for (var i = at - 1; i >= 0; i--)
+            if (facing.TryGetValue(siblings[i], out var partner) && ReferenceEquals(partner.Parent, container)) return container.Children.IndexOf(partner) + 1;
+        return at == 0 ? 0 : null;
+    }
+
+    private void Place(SessionItem piece, SessionItem target, int? at = null)
     {
         var session = target.Root; var onSession = target.Kind == SessionItemKind.Session;
         SessionItem container; var index = int.MaxValue;
@@ -298,6 +321,8 @@ public sealed class SessionsCompareViewModel
                 else container = target;
                 break;
         }
+        if (at is { } preferred && !onSession) index = Math.Min(preferred, container.Children.Count);
+        else if (at is { } w && piece.Kind == SessionItemKind.Window) index = w;
         container.Insert(index == int.MaxValue ? container.Children.Count : index, piece);
     }
 
