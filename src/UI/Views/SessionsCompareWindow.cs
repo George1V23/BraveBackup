@@ -81,6 +81,17 @@ public sealed class SessionsCompareWindow : Window
         return menu;
     }
 
+    /// <summary>A small drawn icon: unlike an emoji it looks the same at every redraw, whatever font is found for it.</summary>
+    private static Control Icon(string path, string colour, bool filled)
+    {
+        var brush = new SolidColorBrush(Color.Parse(colour));
+        return new Avalonia.Controls.Shapes.Path
+        {
+            Data = Geometry.Parse(path), Stroke = brush, StrokeThickness = 1.3, Fill = filled ? new SolidColorBrush(Color.Parse(colour), 0.35) : null,
+            Width = 14, Height = 14, Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Center
+        };
+    }
+
     private Control CellContent(SessionItem n)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Opacity = _model.IsCut(n) ? 0.4 : 1 };
@@ -92,14 +103,14 @@ public sealed class SessionsCompareWindow : Window
         }
         switch (n.Kind)
         {
-            case SessionItemKind.Session: row.Children.Add(T("🗂")); row.Children.Add(T(n.Title + "  (" + n.Tabs().Count() + " tabs)")); break;
-            case SessionItemKind.Window: row.Children.Add(T("🪟")); row.Children.Add(T(n.Title + "  — " + n.Tabs().Count() + " tabs")); break;
+            case SessionItemKind.Session: row.Children.Add(Icon("M1,4 L6,4 L7.5,5.5 L15,5.5 L15,13 L1,13 Z", "#E0A030", true)); row.Children.Add(T(n.Title + "  (" + n.Tabs().Count() + " tabs)")); break;
+            case SessionItemKind.Window: row.Children.Add(Icon("M1.5,2.5 L14.5,2.5 L14.5,13.5 L1.5,13.5 Z M1.5,5.5 L14.5,5.5", "#5B8DEF", false)); row.Children.Add(T(n.Title + "  — " + n.Tabs().Count() + " tabs")); break;
             case SessionItemKind.Group:
                 var colour = new SolidColorBrush(Color.Parse(Palette[n.Color % Palette.Length]));
                 row.Children.Add(new Border { Width = 12, Height = 12, CornerRadius = new(6), Background = colour, VerticalAlignment = VerticalAlignment.Center });
                 row.Children.Add(T(n.Title, brush: colour)); break;
             default:
-                row.Children.Add(T(n.Pinned ? "📌" : "·")); row.Children.Add(T(n.Title.Length == 0 ? "(no title)" : n.Title, n.Title.Length == 0 ? 0.5 : 1)); row.Children.Add(T(n.Url, 0.5, size: 11)); break;
+                row.Children.Add(n.Pinned ? Icon("M8,1 L11,4 L9.5,5.5 L10,9 L6,9 L6.5,5.5 L5,4 Z M8,9 L8,15", "#EF4444", true) : T("·")); row.Children.Add(T(n.Title.Length == 0 ? "(no title)" : n.Title, n.Title.Length == 0 ? 0.5 : 1)); row.Children.Add(T(n.Url, 0.5, size: 11)); break;
         }
         return row;
     }
