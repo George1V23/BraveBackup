@@ -74,4 +74,21 @@ public sealed class SessionsCompareViewModelTests
         vm.Undo(); Assert.NotEmpty(vm.Right.Children); vm.Undo(); Assert.Contains(Enumerate(vm.Left), n => n.Title == "Work");
         Assert.True(vm.CanRedo); vm.Redo(); Assert.DoesNotContain(Enumerate(vm.Left), n => n.Title == "Work");
     }
+
+    [Fact]
+    public void FacingRowsAreTheSameThingWithABlankWhereTheOtherSideLacksIt()
+    {
+        var vm = Open();
+        var rows = SessionAlignment.Align(vm);
+        string Name(SessionItem? n) => n?.Title ?? "-";
+        var map = rows.Select(r => $"{Name(r.Left)}|{r.Sign}|{Name(r.Right)}").ToList();
+        Assert.Contains("A|≠|-", map); Assert.Contains("-|≠|A other", map);   // same address, but grouped on one side and loose on the other
+        Assert.Contains("B|◀|-", map); Assert.Contains("-|▶|E", map);       // only on one side: the other side shows a blank row
+        Assert.Contains("Window 1|≠|Window 1", map); Assert.Contains("Window 2|◀|-", map);
+        Assert.All(rows, r => Assert.True(r.Left is not null || r.Right is not null));
+        Assert.All(rows.Where(r => r.Left is not null && r.Right is not null), r => Assert.Equal(r.Left!.Kind, r.Right!.Kind));
+        // the left order is kept and a collapsed window hides its rows
+        vm.Left.Children[0].IsExpanded = false;
+        Assert.DoesNotContain(SessionAlignment.Align(vm), r => r.Left?.Title == "Pin");
+    }
 }

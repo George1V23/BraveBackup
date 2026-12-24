@@ -1,13 +1,9 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using Avalonia.Controls;
-using Avalonia.Controls.Templates;
-using Avalonia.Data;
 using Avalonia.Layout;
 using Avalonia.Media;
-using Avalonia.Styling;
 using BraveBackup.UI.ViewModels;
 
 namespace BraveBackup.UI.Views;
@@ -20,11 +16,12 @@ public sealed class SessionsCompareWindow : Window
 {
     private static readonly string[] Palette = ["#8E8E93", "#3B82F6", "#EF4444", "#F59E0B", "#10B981", "#EC4899", "#8B5CF6", "#06B6D4", "#F97316"];
     private readonly SessionsCompareViewModel _model;
-    private readonly TreeView _leftTree = NewTree(), _rightTree = NewTree();
+    private readonly StackPanel _rows = new();
+    private readonly List<(Border Cell, SessionItem? Item, bool Left)> _cells = [];
+    private readonly HashSet<SessionItem> _picked = [];
+    private SessionItem? _anchor;
     private readonly TextBlock _status = new() { Opacity = 0.8, Margin = new(6, 4), TextWrapping = TextWrapping.Wrap };
     private readonly ListBox _log = new() { Height = 90 };
-    private bool _leftActive = true;
-
     /// <summary>Creates the window for the model.</summary>
     public SessionsCompareWindow(SessionsCompareViewModel model)
     {
@@ -43,39 +40,24 @@ public sealed class SessionsCompareWindow : Window
         Add("Clear", () => model.Clear(Picked()), "Removes the selected tabs, groups or windows, or empties a selected session");
         Add("Undo", model.Undo, "Takes back the last change"); Add("Redo", model.Redo, "Repeats the change that was taken back");
 
-        foreach (var (tree, left) in new[] { (_leftTree, true), (_rightTree, false) })
-        {
-            tree.ContextMenu = Menu(left);
-            tree.SelectionChanged += (_, _) => { if (tree.SelectedItems?.Count > 0) { _leftActive = left; (left ? _rightTree : _leftTree).SelectedItems?.Clear(); } };
-        }
-        var grid = new Grid { ColumnDefinitions = new("*,*") };
-        grid.Children.Add(Pane(_leftTree)); var right = Pane(_rightTree); Grid.SetColumn(right, 1); grid.Children.Add(right);
+        var body = new Border { BorderThickness = new(1), BorderBrush = new SolidColorBrush(Color.Parse("#40808080")), Margin = new(4), Child = new ScrollViewer { Content = _rows } };
         var note = new TextBlock
         {
-            Text = "= same tab   ≠ same address, other title, pin or group   ◀ only on the left   ▶ only on the right.   Ctrl/Shift+click selects several; right-click for the menu.\n"
+            Text = "The middle column compares the facing rows: = same   ≠ differs   ◀ only on the left   ▶ only on the right; a blank row faces what the other side lacks.   Ctrl/Shift+click selects several; right-click for the menu.\n"
                  + "Reordering, pinning and grouping are done in the browser. These changes stay in this window: writing a session into Brave is not supported yet, closing the window discards them.",
             Opacity = 0.65, FontSize = 11, Margin = new(6, 0), TextWrapping = TextWrapping.Wrap
         };
         var dock = new DockPanel();
         DockPanel.SetDock(bar, Dock.Top); DockPanel.SetDock(_log, Dock.Bottom); DockPanel.SetDock(_status, Dock.Bottom); DockPanel.SetDock(note, Dock.Bottom);
-        dock.Children.Add(bar); dock.Children.Add(_log); dock.Children.Add(_status); dock.Children.Add(note); dock.Children.Add(grid);
+        dock.Children.Add(bar); dock.Children.Add(_log); dock.Children.Add(_status); dock.Children.Add(note); dock.Children.Add(body);
         Content = dock;
         model.Changed += Refresh; Closed += (_, _) => model.Changed -= Refresh;
         Refresh();
     }
 
-    private static Control Pane(TreeView tree) => new Border { BorderThickness = new(1), BorderBrush = new SolidColorBrush(Color.Parse("#40808080")), Margin = new(4), Child = tree };
+    private List<SessionItem> Picked() => _picked.ToList();
 
-    private static TreeView NewTree()
-    {
-        var tree = new TreeView { SelectionMode = SelectionMode.Multiple };
-        tree.Styles.Add(new Style(x => x.OfType<TreeViewItem>()) { Setters = { new Setter(TreeViewItem.IsExpandedProperty, new Binding("IsExpanded") { Mode = BindingMode.TwoWay }) } });
-        return tree;
-    }
-
-    private TreeView Active => _leftActive ? _leftTree : _rightTree;
-
-    private List<SessionItem> Picked() => (Active.SelectedItems ?? new ArrayList()).Cast<SessionItem>().ToList();
+    private bool _leftActive = true;
 
     private void Paste() { if (Picked().FirstOrDefault() is { } target) _model.Paste(target); else _status.Text = "Select the place on the other side first."; }
 
@@ -91,7 +73,7 @@ public sealed class SessionsCompareWindow : Window
         } };
     }
 
-    private Control Row(SessionItem n)
+    private Control CellContent(SessionItem n)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Opacity = _model.IsCut(n) ? 0.4 : 1 };
         TextBlock T(string text, double opacity = 1, IBrush? brush = null, double size = 13)
@@ -109,20 +91,72 @@ public sealed class SessionsCompareWindow : Window
                 row.Children.Add(new Border { Width = 12, Height = 12, CornerRadius = new(6), Background = colour, VerticalAlignment = VerticalAlignment.Center });
                 row.Children.Add(T(n.Title, brush: colour)); break;
             default:
-                var mark = _model.MarkOf(n);
-                row.Children.Add(T(mark, brush: new SolidColorBrush(Color.Parse(mark switch { "=" => "#909090", "≠" => "#E5534B", _ => "#3FB950" })), size: 14));
-                row.Children.Add(T(n.Pinned ? "📌" : "·")); row.Children.Add(T(n.Title)); row.Children.Add(T(n.Url, 0.5, size: 11)); break;
+                row.Children.Add(T(n.Pinned ? "📌" : "·")); row.Children.Add(T(n.Title.Length == 0 ? "(no title)" : n.Title, n.Title.Length == 0 ? 0.5 : 1)); row.Children.Add(T(n.Url, 0.5, size: 11)); break;
         }
         return row;
     }
 
+    private Border Cell(SessionRow r, bool left)
+    {
+        var item = left ? r.Left : r.Right;
+        var tint = item is null ? "#14808080" : r.Sign == "≠" ? "#33D9534F" : r.Sign is "◀" or "▶" ? "#335B8DEF" : "#00000000";
+        var line = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(r.Depth * 18, 0, 0, 0), Spacing = 4 };
+        if (item is { Children.Count: > 0 })
+        {
+            var arrow = new TextBlock { Text = item.IsExpanded ? "▾" : "▸", Width = 14, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.7 };
+            arrow.PointerPressed += (_, e) => { foreach (var side in new[] { r.Left, r.Right }) if (side is not null) side.IsExpanded = !item.IsExpanded; e.Handled = true; Refresh(); };
+            line.Children.Add(arrow);
+        }
+        else line.Children.Add(new Border { Width = 14 });
+        if (item is not null) line.Children.Add(CellContent(item));
+        var cell = new Border { Background = new SolidColorBrush(Color.Parse(tint)), Height = 24, BorderThickness = new(1), BorderBrush = Brushes.Transparent, Child = line, ContextMenu = Menu(left) };
+        cell.PointerPressed += (_, e) => Pressed(r, left, e);
+        _cells.Add((cell, item, left));
+        return cell;
+    }
+
+    private void Pressed(SessionRow r, bool left, Avalonia.Input.PointerPressedEventArgs e)
+    {
+        var item = (left ? r.Left : r.Right) ?? (left ? r.Right : r.Left); // a blank row stands for the item that faces it
+        if (item is null) return;
+        var onLeft = (left ? r.Left : r.Right) is not null ? left : !left;
+        var right = e.GetCurrentPoint(this).Properties.IsRightButtonPressed;
+        var modifiers = e.KeyModifiers;
+        if (_leftActive != onLeft) _picked.Clear();
+        _leftActive = onLeft;
+        if (right && _picked.Contains(item)) { }
+        else if (modifiers.HasFlag(Avalonia.Input.KeyModifiers.Control)) { if (!_picked.Remove(item)) _picked.Add(item); _anchor = item; }
+        else if (modifiers.HasFlag(Avalonia.Input.KeyModifiers.Shift) && _anchor is not null)
+        {
+            var side = _cells.Where(c => c.Left == onLeft && c.Item is not null).Select(c => c.Item!).ToList();
+            var a = side.IndexOf(_anchor); var b = side.IndexOf(item);
+            if (a >= 0 && b >= 0) { _picked.Clear(); foreach (var x in side.Skip(Math.Min(a, b)).Take(Math.Abs(a - b) + 1)) _picked.Add(x); }
+        }
+        else { _picked.Clear(); _picked.Add(item); _anchor = item; }
+        ShowPicked();
+    }
+
+    private void ShowPicked()
+    {
+        var accent = new SolidColorBrush(Color.Parse("#3B82F6"));
+        foreach (var (cell, item, _) in _cells) cell.BorderBrush = item is not null && _picked.Contains(item) ? accent : Brushes.Transparent;
+    }
+
     private void Refresh()
     {
-        foreach (var (tree, root) in new[] { (_leftTree, _model.Left), (_rightTree, _model.Right) })
+        _rows.Children.Clear(); _cells.Clear(); _picked.Clear(); _anchor = null;
+        foreach (var r in SessionAlignment.Align(_model))
         {
-            tree.DataTemplates.Clear();
-            tree.DataTemplates.Add(new FuncTreeDataTemplate<SessionItem>((n, _) => Row(n), n => n.Children));
-            tree.ItemsSource = new[] { root };
+            var grid = new Grid { ColumnDefinitions = new("*,40,*") };
+            var sign = new TextBlock
+            {
+                Text = r.Sign, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FontSize = 14,
+                Foreground = new SolidColorBrush(Color.Parse(r.Sign switch { "=" => "#909090", "≠" => "#E5534B", _ => "#3FB950" }))
+            };
+            Grid.SetColumn(sign, 1);
+            var rightCell = Cell(r, false); Grid.SetColumn(rightCell, 2);
+            grid.Children.Add(Cell(r, true)); grid.Children.Add(sign); grid.Children.Add(rightCell);
+            _rows.Children.Add(grid);
         }
         _log.ItemsSource = _model.Log.ToList();
         _status.Text = _model.Status;
