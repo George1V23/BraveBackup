@@ -1,0 +1,242 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Linq;
+using BraveBackup.Backup.Compare;
+
+namespace BraveBackup.UI.ViewModels;
+
+/// <summary>What a node of the Compare Sessions tree stands for.</summary>
+public enum SessionItemKind
+{
+    /// <summary>A whole session: the windows of one profile or backup.</summary>
+    Session,
+    /// <summary>A browser window.</summary>
+    Window,
+    /// <summary>A tab group of a window.</summary>
+    Group,
+    /// <summary>A tab.</summary>
+    Tab
+}
+
+/// <summary>One node of an editable session: the session, a window, a tab group or a tab.</summary>
+public sealed class SessionItem(SessionItemKind kind, string title, string url = "", bool pinned = false, int color = 0)
+{
+    /// <summary>Gets what the node stands for.</summary>
+    public SessionItemKind Kind { get; } = kind;
+    /// <summary>Gets or sets the title (a window is renumbered by the model).</summary>
+    public string Title { get; set; } = title;
+    /// <summary>Gets the address of a tab.</summary>
+    public string Url { get; } = url;
+    /// <summary>Gets whether a tab is pinned.</summary>
+    public bool Pinned { get; } = pinned;
+    /// <summary>Gets the colour index of a group.</summary>
+    public int Color { get; } = color;
+    /// <summary>Gets or sets whether the node is shown open.</summary>
+    public bool IsExpanded { get; set; } = true;
+    /// <summary>Gets the parent node; null for a session.</summary>
+    public SessionItem? Parent { get; private set; }
+    /// <summary>Gets the child nodes in display order.</summary>
+    public ObservableCollection<SessionItem> Children { get; } = [];
+
+    internal void Add(SessionItem child) => Insert(Children.Count, child);
+    internal void Insert(int index, SessionItem child) { child.Parent = this; Children.Insert(Math.Clamp(index, 0, Children.Count), child); }
+
+    /// <summary>Gets the session this node belongs to.</summary>
+    public SessionItem Root => Parent is null ? this : Parent.Root;
+
+    /// <summary>Gets the closest node of the given kind at or above this one.</summary>
+    public SessionItem? Up(SessionItemKind kind) { for (var n = this; n is not null; n = n.Parent) if (n.Kind == kind) return n; return null; }
+
+    /// <summary>Whether this node is <paramref name="other"/> or inside it.</summary>
+    public bool Within(SessionItem other) { for (var n = this; n is not null; n = n.Parent) if (ReferenceEquals(n, other)) return true; return false; }
+
+    /// <summary>Gets every tab at or below this node.</summary>
+    public IEnumerable<SessionItem> Tabs() => Kind == SessionItemKind.Tab ? [this] : Children.SelectMany(c => c.Tabs());
+
+    internal SessionItem Clone()
+    {
+        var copy = new SessionItem(Kind, Title, Url, Pinned, Color) { IsExpanded = IsExpanded };
+        foreach (var c in Children) copy.Add(c.Clone());
+        return copy;
+    }
+}
+
+/// <summary>
+/// The Compare Sessions window: two sessions side by side as window, tab group and tab trees. Only what a browser cannot do is offered here: copy or move
+/// windows, tab groups and tabs from one session to the other, and clear them from a session. Reordering, pinning and grouping are left to the browser.
+/// The edits are made on a working copy in memory; undo and redo step through them. Nothing is written to a profile or a backup from this model.
+/// </summary>
+public sealed class SessionsCompareViewModel
+{
+    private static readonly int Colours = 9;
+    private readonly Stack<(SessionItem L, SessionItem R)> _undo = new(), _redo = new();
+    private List<SessionItem> _clip = [], _cutSources = [];
+    private SessionItem? _clipFrom;
+
+    /// <summary>Creates the model from two Sessions components (their items as read by Sync &amp; Merge).</summary>
+    public SessionsCompareViewModel(CompareNode left, CompareNode right, string leftTitle, string rightTitle)
+    {
+        Left = FromLeaves(left, leftTitle); Right = FromLeaves(right, rightTitle);
+        Normalize(Left); Normalize(Right);
+    }
+
+    /// <summary>Gets the left session.</summary>
+    public SessionItem Left { get; private set; }
+
+    /// <summary>Gets the right session.</summary>
+    public SessionItem Right { get; private set; }
+
+    /// <summary>Gets what was done, newest first.</summary>
+    public ObservableCollection<string> Log { get; } = [];
+
+    /// <summary>Gets the text for the status line.</summary>
+    public string Status { get; private set; } = "";
+
+    /// <summary>Gets whether the waiting Copy or Cut holds something to paste.</summary>
+    public bool HasClipboard => _clip.Count > 0;
+
+    /// <summary>Raised after every change of the sessions or the status text.</summary>
+    public event Action? Changed;
+
+    /// <summary>Gets whether an undo is possible.</summary>
+    public bool CanUndo => _undo.Count > 0;
+
+    /// <summary>Gets whether a redo is possible.</summary>
+    public bool CanRedo => _redo.Count > 0;
+
+    private static SessionItem FromLeaves(CompareNode node, string title)
+    {
+        var session = new SessionItem(SessionItemKind.Session, title);
+        foreach (var window in node.Leaves?.Children ?? []) { var w = new SessionItem(SessionItemKind.Window, window.Name); foreach (var child in window.Children) AddNode(w, child); session.Add(w); }
+        return session;
+
+        static void AddNode(SessionItem parent, CompareNode n)
+        {
+            if (n.Kind == CompareNodeKind.Folder)
+            {
+                var color = n.Summary.StartsWith("color ", StringComparison.Ordinal) && int.TryParse(n.Summary.AsSpan(6), out var c) ? c : 0;
+                var g = new SessionItem(SessionItemKind.Group, n.Name, color: color);
+                foreach (var tab in n.Children) AddNode(g, tab);
+                parent.Add(g);
+            }
+            else parent.Add(new SessionItem(SessionItemKind.Tab, n.Name, n.Summary, n.Category == ComponentLeaves.PinnedTab));
+        }
+    }
+
+    /// <summary>The comparison mark of a tab: "=" the same tab on the other side, "≠" the same address with another title, pin or group, "◀" or "▶" only on this side.</summary>
+    public string MarkOf(SessionItem tab)
+    {
+        var onLeft = ReferenceEquals(tab.Root, Left);
+        var match = (onLeft ? Right : Left).Tabs().FirstOrDefault(t => t.Url == tab.Url);
+        if (match is null) return onLeft ? "◀" : "▶";
+        static string GroupOf(SessionItem t) => t.Parent?.Kind == SessionItemKind.Group ? t.Parent.Title : "";
+        return match.Title == tab.Title && match.Pinned == tab.Pinned && GroupOf(match) == GroupOf(tab) ? "=" : "≠";
+    }
+
+    /// <summary>Gets whether the node was cut and waits to be pasted (shown dimmed).</summary>
+    public bool IsCut(SessionItem node) => _cutSources.Any(c => ReferenceEquals(c, node));
+
+    // A browser keeps pinned tabs first and has no empty groups or windows.
+    private static void Normalize(SessionItem session)
+    {
+        foreach (var window in session.Children.ToList())
+        {
+            foreach (var group in window.Children.Where(c => c.Kind == SessionItemKind.Group && c.Children.Count == 0).ToList()) window.Children.Remove(group);
+            var pinned = window.Children.Where(c => c.Kind == SessionItemKind.Tab && c.Pinned).ToList();
+            foreach (var tab in pinned) window.Children.Remove(tab);
+            for (var i = 0; i < pinned.Count; i++) window.Children.Insert(i, pinned[i]);
+            if (window.Children.Count == 0) session.Children.Remove(window);
+        }
+        var n = 1; foreach (var window in session.Children) window.Title = "Window " + n++;
+    }
+
+    private void Report(string text, bool changed = true)
+    {
+        if (changed) { Normalize(Left); Normalize(Right); Log.Insert(0, DateTime.Now.ToString("HH:mm:ss") + "  " + text); }
+        Status = text; Changed?.Invoke();
+    }
+
+    private void Snapshot() { _undo.Push((Left.Clone(), Right.Clone())); _redo.Clear(); }
+
+    /// <summary>Takes back the last change.</summary>
+    public void Undo() { if (_undo.Count == 0) return; _redo.Push((Left, Right)); (Left, Right) = _undo.Pop(); Forget(); Report("Undo"); }
+
+    /// <summary>Repeats the change that was taken back.</summary>
+    public void Redo() { if (_redo.Count == 0) return; _undo.Push((Left, Right)); (Left, Right) = _redo.Pop(); Forget(); Report("Redo"); }
+
+    private void Forget() { _clip = []; _cutSources = []; _clipFrom = null; }
+
+    // A session travels as its windows; an item inside a picked item travels with it.
+    private static List<SessionItem> Carried(IEnumerable<SessionItem> picked)
+    {
+        var all = picked.SelectMany(n => n.Kind == SessionItemKind.Session ? n.Children.ToList() : [n]).ToList();
+        return all.Where(n => !all.Any(o => !ReferenceEquals(o, n) && n.Within(o))).ToList();
+    }
+
+    private static string Describe(List<SessionItem> nodes) => nodes.Count == 1 ? nodes[0].Kind.ToString().ToLowerInvariant() + " “" + nodes[0].Title + "”" : nodes.Count + " items";
+
+    /// <summary>Remembers the picked items for Paste on the other side; a cut item is dimmed until it is pasted.</summary>
+    public void Copy(IEnumerable<SessionItem> picked, bool cut)
+    {
+        var items = Carried(picked);
+        if (items.Count == 0) { Report("Select something first.", false); return; }
+        _clip = items.Select(n => n.Clone()).ToList(); _cutSources = cut ? items : []; _clipFrom = items[0].Root;
+        Report((cut ? "Cut " : "Copied ") + Describe(items) + ": paste it on the other side.");
+    }
+
+    /// <summary>Copies or moves the picked items into a new window of the other session.</summary>
+    public void SendToOtherSide(IEnumerable<SessionItem> picked, bool move)
+    {
+        var items = Carried(picked);
+        if (items.Count == 0) { Report("Select something first.", false); return; }
+        Copy(items, move);
+        Paste(ReferenceEquals(items[0].Root, Left) ? Right : Left);
+    }
+
+    /// <summary>
+    /// Puts the waiting items into the other session at <paramref name="target"/>: on a tab after it, on a group or a window at its end, on the session in a new
+    /// window (a window goes after the window it is pasted on). A cut item is removed from its session. Pasting into the session they came from is refused.
+    /// </summary>
+    public void Paste(SessionItem target)
+    {
+        if (_clip.Count == 0) { Report("Nothing to paste: use Copy or Cut first.", false); return; }
+        if (ReferenceEquals(target.Root, _clipFrom)) { Report("Copy and Cut go to the other session. Reordering and regrouping are done in the browser; use Clear to remove.", false); return; }
+        Snapshot();
+        var session = target.Root; var onSession = target.Kind == SessionItemKind.Session;
+        foreach (var piece in _clip.Select(n => n.Clone()))
+        {
+            SessionItem container; var index = int.MaxValue;
+            switch (piece.Kind)
+            {
+                case SessionItemKind.Window: container = session; index = onSession ? int.MaxValue : session.Children.IndexOf(target.Up(SessionItemKind.Window)!) + 1; break;
+                case SessionItemKind.Group or SessionItemKind.Tab when onSession: container = new SessionItem(SessionItemKind.Window, "Window"); session.Add(container); break;
+                case SessionItemKind.Group: container = target.Up(SessionItemKind.Window)!; index = target.Kind == SessionItemKind.Window ? int.MaxValue : container.Children.IndexOf(target.Up(SessionItemKind.Group) ?? target) + 1; break;
+                default:
+                    if (target.Kind == SessionItemKind.Tab) { container = target.Parent!; index = container.Children.IndexOf(target) + 1; }
+                    else container = target;
+                    break;
+            }
+            container.Insert(index == int.MaxValue ? container.Children.Count : index, piece);
+        }
+        foreach (var source in _cutSources) source.Parent?.Children.Remove(source);
+        var text = (_cutSources.Count > 0 ? "Moved " : "Copied ") + Describe(_clip) + " into “" + target.Title + "”";
+        _clip = _cutSources.Count > 0 ? [] : _clip; _cutSources = [];
+        Report(text);
+    }
+
+    /// <summary>Removes the picked tabs, groups or windows; a picked session is emptied.</summary>
+    public void Clear(IEnumerable<SessionItem> picked)
+    {
+        var items = picked.ToList();
+        items = items.Where(n => !items.Any(o => !ReferenceEquals(o, n) && n.Within(o))).ToList();
+        if (items.Count == 0) { Report("Select something first.", false); return; }
+        Snapshot();
+        foreach (var n in items) { if (n.Kind == SessionItemKind.Session) n.Children.Clear(); else n.Parent?.Children.Remove(n); }
+        Forget();
+        Report("Cleared " + Describe(items));
+    }
+
+    /// <summary>The colour index range of a group (nine colours).</summary>
+    public static int ColourCount => Colours;
+}

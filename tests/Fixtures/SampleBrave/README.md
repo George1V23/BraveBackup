@@ -8,6 +8,7 @@ Synthetic data (no real browsing data, no real credentials) that looks like two 
 | `Beta/` | user-data folder: `Default` (Bookmarks and Preferences that differ from Stable's: homepage, home button, startup mode) and `Profile 2` (Bookmarks) |
 | `Backups/Stable.bravebackup` | plain backup of Stable (Bookmarks, Settings) |
 | `Backups/Beta-protected.bravebackup` | encrypted backup of Beta (Bookmarks); password `sample-password` |
+| `Backups/Sessions-A.bravebackup`, `Backups/Sessions-B.bravebackup` | plain backups holding only a synthetic session each, for the Sessions comparison (cases below) |
 | `Exports/Stable-Default/`, `Exports/Beta-Default/` | `Bookmarks.html` and `Bookmarks.json` exports of each `Default` profile |
 
 (Profile folders must be `Default` or `Profile N` for Brave detection to see them.)
@@ -29,3 +30,18 @@ dotnet run --project src/SyncMerge -- --sample      # the window; only the sampl
 dotnet run --project tests/Manual/SyncMergeSmoke    # automated window checks + screenshots (about 1 minute)
 dotnet run --project tests/Manual/SampleDataGenerator   # rebuild Backups/ and Exports/ from Stable/ and Beta/
 ```
+
+## Sessions comparison cases (`Sessions-A` against `Sessions-B`)
+
+Open `Sessions-A` on one side and `Sessions-B` on the other, select **Sessions** on both and press Compare…. Sources: `tests/Fixtures/SampleBraveSessions/{A,B}`,
+written by `tests/Fixtures/Sessions/generate-sample-sessions.py`; `SampleDataGenerator` packs them into the two backups.
+
+| Window | In A | In B | Case |
+|---|---|---|---|
+| 1 (normal) | pinned Mail, Calendar; group Work (blue): Docs, Tracker, Wiki; group Reading (collapsed): News, Blog; loose Search, Shop "basket", Only in A | pinned Mail, Chat; Work: Docs, Tracker, Reports; Reading (other colour, expanded): News, Blog; loose Search, Shop "deals", Only in B | same tab, pinned tab on one side only, tab only on one side inside a group, group differing in colour/collapsed, same address with another title, loose tab on one side only |
+| 2 (normal) | Videos, Music; group Travel: Flights, Hotels | Videos, Music; group Trip: Flights; loose Hotels | identical tabs, renamed group, tab grouped on one side and loose on the other |
+| 3 (popup) | Chat popup | Chat popup | identical popup window |
+| 4 | app window: Notes app | app popup window: App popup only in B | window of another type at the same position |
+| 5 (normal) | group without stored title/colour (untitled tab) + Lonely | - | window only in A, group without metadata, tab with an empty title |
+
+Regenerate with `python3 tests/Fixtures/Sessions/generate-sample-sessions.py` then `dotnet run --project tests/Manual/SampleDataGenerator` (this rewrites all backups and exports; put back the ones you did not mean to change with `git checkout -- <file>`).

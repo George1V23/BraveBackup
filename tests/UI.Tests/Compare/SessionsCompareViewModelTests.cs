@@ -1,0 +1,77 @@
+using BraveBackup.Backup.Compare;
+using BraveBackup.Core.Portable;
+using BraveBackup.UI.ViewModels;
+using Xunit;
+
+namespace BraveBackup.UI.Tests.Compare;
+
+/// <summary>Compare Sessions: copy, move and clear between two sessions, and what is refused.</summary>
+public sealed class SessionsCompareViewModelTests
+{
+    private static SessionTabData Tab(int id, int index, string url, string title, bool pinned = false, string? group = null) => new(id, index, url, title, pinned, group);
+
+    private static CompareNode Component(params SessionWindowData[] windows)
+    {
+        var session = new PortableSession(1, "last-persisted", DateTimeOffset.UtcNow, new SessionSource("Sessions/Session_1", 1, 100, new string('a', 64)), false, null, windows);
+        return new(CompareNodeKind.Component, "sessions", "Sessions", "", null, "sessions", []) { Leaves = ComponentLeaves.Sessions(session) };
+    }
+
+    private static SessionsCompareViewModel Open()
+    {
+        var left = Component(new SessionWindowData(1, 1, null,
+            [Tab(1, 0, "https://pin.test/", "Pin", true), Tab(2, 1, "https://a.test/", "A", group: "g"), Tab(3, 2, "https://b.test/", "B", group: "g"), Tab(4, 3, "https://c.test/", "C")],
+            [new SessionGroupData("g", "Work", 1, false)]),
+            new SessionWindowData(2, 1, null, [Tab(5, 0, "https://d.test/", "D")], []));
+        var right = Component(new SessionWindowData(1, 1, null, [Tab(1, 0, "https://a.test/", "A other"), Tab(2, 1, "https://e.test/", "E")], []));
+        return new(left, right, "Left", "Right");
+    }
+
+    private static SessionItem Find(SessionItem root, string title) => Enumerate(root).First(n => n.Title == title);
+    private static IEnumerable<SessionItem> Enumerate(SessionItem n) => new[] { n }.Concat(n.Children.SelectMany(Enumerate));
+
+    [Fact]
+    public void GroupsAndPinnedTabsAreReadAndTabsAreMarkedAgainstTheOtherSide()
+    {
+        var vm = Open();
+        var group = Find(vm.Left, "Work");
+        Assert.Equal(["A", "B"], group.Children.Select(c => c.Title)); Assert.Equal(1, group.Color);
+        Assert.True(Find(vm.Left, "Pin").Pinned);
+        Assert.Equal("≠", vm.MarkOf(Find(vm.Left, "A")));               // same address, another title
+        Assert.Equal("◀", vm.MarkOf(Find(vm.Left, "B"))); Assert.Equal("▶", vm.MarkOf(Find(vm.Right, "E")));
+    }
+
+    [Fact]
+    public void CopyAndMoveGoToTheOtherSessionAndAGroupTravelsWithItsTabs()
+    {
+        var vm = Open();
+        vm.SendToOtherSide([Find(vm.Left, "Work")], move: false);
+        Assert.Equal(2, vm.Right.Children.Count); Assert.Equal(["A", "B"], Find(vm.Right, "Work").Children.Select(c => c.Title));   // a new window holds the group
+        Assert.NotNull(Find(vm.Left, "Work"));                                                                                      // copy keeps it
+
+        vm.SendToOtherSide([Find(vm.Left, "C")], move: true);
+        Assert.DoesNotContain(Enumerate(vm.Left), n => n.Title == "C"); Assert.Contains(Enumerate(vm.Right), n => n.Title == "C");
+        vm.SendToOtherSide([vm.Left.Children[^1]], move: true);                                                                     // a window
+        Assert.Equal("Window 1", vm.Left.Children[0].Title); Assert.Contains(Enumerate(vm.Right), n => n.Title == "D");
+    }
+
+    [Fact]
+    public void PasteOnATabPutsTheCopyAfterItAndPastingIntoTheSourceSessionIsRefused()
+    {
+        var vm = Open();
+        vm.Copy([Find(vm.Left, "C")], cut: false);
+        vm.Paste(Find(vm.Left, "A")); Assert.Contains("other session", vm.Status); Assert.Single(Enumerate(vm.Left), n => n.Title == "C");
+        vm.Paste(Find(vm.Right, "A other"));
+        Assert.Equal(["A other", "C", "E"], vm.Right.Children[0].Children.Select(c => c.Title));
+    }
+
+    [Fact]
+    public void ClearRemovesItemsEmptiesASessionAndUndoRedoStepThroughTheChanges()
+    {
+        var vm = Open();
+        vm.Clear([Find(vm.Left, "A"), Find(vm.Left, "B")]);
+        Assert.DoesNotContain(Enumerate(vm.Left), n => n.Title == "Work");                                                          // no empty group stays
+        vm.Clear([vm.Right]); Assert.Empty(vm.Right.Children);
+        vm.Undo(); Assert.NotEmpty(vm.Right.Children); vm.Undo(); Assert.Contains(Enumerate(vm.Left), n => n.Title == "Work");
+        Assert.True(vm.CanRedo); vm.Redo(); Assert.DoesNotContain(Enumerate(vm.Left), n => n.Title == "Work");
+    }
+}

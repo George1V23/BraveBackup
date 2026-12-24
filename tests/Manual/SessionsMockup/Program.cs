@@ -59,7 +59,7 @@ sealed class MockWindow : Window
     private readonly ObservableCollection<string> _log = [];
     private readonly TextBlock _status = new() { Opacity = 0.8, Margin = new(6, 4) };
     private readonly Stack<(Node L, Node R)> _undo = new(), _redo = new();
-    private List<Node> _clip = []; private List<Node> _cutSources = [];
+    private List<Node> _clip = []; private List<Node> _cutSources = []; private Node? _clipFrom;
     private bool _leftActive = true;
 
     public MockWindow()
@@ -67,10 +67,9 @@ sealed class MockWindow : Window
         Title = "Compare sessions - mockup (in memory, nothing is written)"; Width = 1250; Height = 760;
         var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new(6) };
         void Button(string text, Action action, string? tip = null) { var b = new Button { Content = text }; if (tip is not null) ToolTip.SetTip(b, tip); b.Click += (_, _) => action(); bar.Children.Add(b); }
-        Button("Copy", () => Copy(false)); Button("Cut", () => Copy(true)); Button("Paste", Paste);
+        Button("Copy", () => Copy(false)); Button("Cut", () => Copy(true)); Button("Paste on the other side", Paste);
         Button("Copy to other side", () => ToOther(false), "Pastes into a new window of the other session"); Button("Move to other side", () => ToOther(true));
-        Button("Remove", Remove); Button("▲", () => Shift(-1)); Button("▼", () => Shift(1));
-        Button("Pin / Unpin", Pin); Button("Group tabs", GroupTabs, "Puts the selected tabs of one window into a new group"); Button("Ungroup", Ungroup);
+        Button("Clear", Remove, "Removes the selected tabs, groups, windows or the whole session");
         Button("Undo", Undo); Button("Redo", Redo); Button("Reset sample", () => { Snapshot(); (_left, _right) = (Sample(true), Sample(false)); _clip = []; _cutSources = []; Log("Sample data restored"); });
         foreach (var (tree, left) in new[] { (_leftTree, true), (_rightTree, false) })
         {
@@ -178,7 +177,7 @@ sealed class MockWindow : Window
     private TreeView Active => _leftActive ? _leftTree : _rightTree;
     private List<Node> Selected()
     {
-        var all = (Active.SelectedItems ?? new ArrayList()).Cast<Node>().Where(n => n.Kind != Kind.Session).ToList();
+        var all = (Active.SelectedItems ?? new ArrayList()).Cast<Node>().ToList();
         return all.Where(n => !all.Any(o => !ReferenceEquals(o, n) && n.Within(o))).ToList(); // an item inside a selected item travels with it
     }
 
@@ -187,9 +186,8 @@ sealed class MockWindow : Window
         MenuItem Item(string text, Action action) { var i = new MenuItem { Header = text }; i.Click += (_, _) => { _leftActive = left; action(); }; return i; }
         return new ContextMenu { ItemsSource = new object[]
         {
-            Item("Copy", () => Copy(false)), Item("Cut", () => Copy(true)), Item("Paste", Paste), Item("Remove", Remove), new Separator(),
-            Item(left ? "Copy to right session" : "Copy to left session", () => ToOther(false)), Item(left ? "Move to right session" : "Move to left session", () => ToOther(true)), new Separator(),
-            Item("Pin / Unpin", Pin), Item("Group tabs", GroupTabs), Item("Ungroup", Ungroup), Item("Move up", () => Shift(-1)), Item("Move down", () => Shift(1))
+            Item("Copy", () => Copy(false)), Item("Cut", () => Copy(true)), Item("Paste", Paste), Item("Clear", Remove), new Separator(),
+            Item(left ? "Copy to right session" : "Copy to left session", () => ToOther(false)), Item(left ? "Move to right session" : "Move to left session", () => ToOther(true))
         } };
     }
 
@@ -201,9 +199,12 @@ sealed class MockWindow : Window
     private void Copy(bool cut)
     {
         var picked = Selected(); if (picked.Count == 0) { _status.Text = "Select something first."; return; }
-        _clip = picked.Select(n => n.Clone()).ToList(); _cutSources = cut ? picked : [];
+        picked = Carried(picked); _clip = picked.Select(n => n.Clone()).ToList(); _cutSources = cut ? picked : []; _clipFrom = picked[0].Root;
         Log((cut ? "Cut " : "Copied ") + Describe(picked));
     }
+
+    // A session travels as its windows.
+    private static List<Node> Carried(List<Node> picked) => picked.SelectMany(n => n.Kind == Kind.Session ? n.Children.ToList() : [n]).ToList();
 
     private static string Describe(List<Node> nodes) => nodes.Count == 1 ? nodes[0].Kind.ToString().ToLowerInvariant() + " “" + nodes[0].Title + "”" : nodes.Count + " items";
 
@@ -218,12 +219,13 @@ sealed class MockWindow : Window
     private void ToOther(bool cut)
     {
         var picked = Selected(); if (picked.Count == 0) { _status.Text = "Select something first."; return; }
-        _clip = picked.Select(n => n.Clone()).ToList(); _cutSources = cut ? picked : [];
+        picked = Carried(picked); _clip = picked.Select(n => n.Clone()).ToList(); _cutSources = cut ? picked : []; _clipFrom = picked[0].Root;
         PasteAt(_leftActive ? _right : _left);
     }
 
     private void PasteAt(Node target)
     {
+        if (ReferenceEquals(target.Root, _clipFrom)) { _status.Text = "Copy and Cut go to the other session (select where to put it there). Reordering and regrouping are done in the browser; use Clear to remove."; return; }
         if (_cutSources.Any(c => target.Within(c))) { _status.Text = "A cut item cannot be pasted into itself."; return; }
         Snapshot();
         var session = target.Root; var sessionTarget = target.Kind == Kind.Session;
@@ -254,43 +256,7 @@ sealed class MockWindow : Window
     private void Remove()
     {
         var picked = Selected(); if (picked.Count == 0) return;
-        Snapshot(); foreach (var n in picked) n.Parent?.Children.Remove(n); Log("Removed " + Describe(picked));
-    }
-
-    private void Shift(int by)
-    {
-        var picked = Selected(); if (picked.Count != 1) { _status.Text = "Select one item to move it up or down."; return; }
-        var n = picked[0]; var list = n.Parent!.Children; var at = list.IndexOf(n); var to = at + by;
-        if (to < 0 || to >= list.Count) return;
-        Snapshot(); list.Move(at, to); Log("Moved “" + n.Title + "” " + (by < 0 ? "up" : "down"));
-    }
-
-    private void Pin()
-    {
-        var tabs = Selected().SelectMany(n => n.Tabs()).ToList(); if (tabs.Count == 0) return;
-        Snapshot(); var pin = tabs.Any(t => !t.Pinned);
-        foreach (var t in tabs) { t.Pinned = pin; if (pin && t.Parent?.Kind == Kind.Group) { var window = t.Up(Kind.Window)!; t.Parent.Children.Remove(t); window.Add(t); } } // a pinned tab leaves its group
-        Log((pin ? "Pinned " : "Unpinned ") + tabs.Count + " tab(s)");
-    }
-
-    private void GroupTabs()
-    {
-        var tabs = Selected().Where(n => n.Kind == Kind.Tab).ToList();
-        if (tabs.Count == 0 || tabs.Select(t => t.Up(Kind.Window)).Distinct().Count() != 1 || tabs.Any(t => t.Pinned)) { _status.Text = "Select unpinned tabs of one window to group them."; return; }
-        Snapshot(); var window = tabs[0].Up(Kind.Window)!; var first = tabs[0];
-        var at = window.Children.IndexOf(first.Parent!.Kind == Kind.Group ? first.Parent : first);
-        var group = new Node(Kind.Group, "New group", color: new Random().Next(1, Palette.Length));
-        foreach (var t in tabs) { t.Parent!.Children.Remove(t); group.Add(t); }
-        window.Insert(at, group); Log("Grouped " + tabs.Count + " tab(s)");
-    }
-
-    private void Ungroup()
-    {
-        var groups = Selected().Where(n => n.Kind == Kind.Group).ToList(); if (groups.Count == 0) { _status.Text = "Select a group to ungroup."; return; }
-        Snapshot();
-        foreach (var g in groups) { var window = g.Parent!; var at = window.Children.IndexOf(g); window.Children.Remove(g); foreach (var t in g.Children.ToList()) window.Insert(at++, t.Also(x => x.Parent = null)); }
-        Log("Ungrouped " + groups.Count + " group(s)");
+        Snapshot(); foreach (var n in picked) { if (n.Kind == Kind.Session) n.Children.Clear(); else n.Parent?.Children.Remove(n); } Log("Cleared " + Describe(picked));
     }
 }
 
-static class Extensions { public static T Also<T>(this T value, Action<T> action) { action(value); return value; } }

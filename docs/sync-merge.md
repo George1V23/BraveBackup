@@ -32,6 +32,11 @@ Each side is one root:
 - **Main window.** Installations, profiles and components side by side with a sign per row (`=` same, `≠` differs, `?` not compared). Filters (All, ≠ Diffs,
   = Same), Expand/Collapse, Swap, Refresh, Align/Unpair/Clear alignment. **Compare…** (or a double left-click on the sign between two facing rows, or Enter while the pair is highlighted; a single click on the sign highlights both rows; it reads the installed profiles' bookmarks again) works on the same component selected on both sides, once their
   profiles face each other (matched by name, or aligned by hand): Bookmarks open the Bookmarks window, the others (Settings, Extensions, Sessions, Tab Manager Plus, Passwords) the Component window.
+- **Sessions window.** The two sessions (windows, tab groups, tabs; pinned tabs first) as trees with a mark per tab (`=` same, `≠` same address with another
+  title, `◀`/`▶` only on that side). It only moves data between the two sessions and removes it, because everything else (reordering, pinning, grouping) is done in
+  the browser: **Copy/Move to other side**, **Copy/Cut/Paste** on the other session, **Clear** (tab, group, window or the whole session), Undo/Redo. A group
+  travels with its tabs; a window or group pasted on a session becomes a new window. Pasting into the session it came from is refused. Changes are a working copy
+  in memory and are **not written to Brave**: the native session format is undocumented (rules 11-12), so a write path needs a research note and fixture first.
 - **Bookmarks window.** The main folders (Bookmarks bar, Other bookmarks, Mobile bookmarks) side by side, folders first and then bookmarks, each by name.
   Folders pair by name and bookmarks by address; a bookmark with another title differs. See [Copying bookmarks](#copying-bookmarks).
 - **Sources.** A source (installation, backup or export folder) is on one side only: the other list shows it greyed out, and picking the same file or folder with

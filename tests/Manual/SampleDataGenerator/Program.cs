@@ -24,6 +24,14 @@ try
     foreach (var folder in new[] { backups, exports }) { if (Directory.Exists(folder)) Directory.Delete(folder, true); Directory.CreateDirectory(folder); }
 
     await Backup("Stable.bravebackup", BraveAppChannel.Stable, ["bookmarks", "settings"], null);
+    // Session comparison cases: Stable/Default and Beta/Default get the synthetic sessions A and B only inside the temporary copy.
+    foreach (var (channel, set) in new[] { (BraveAppChannel.Stable, "A"), (BraveAppChannel.Beta, "B") })
+    {
+        var sessions = Path.Combine(work, channel.ToString(), "Default", "Sessions");
+        if (Directory.Exists(sessions)) Directory.Delete(sessions, true);
+        CopyDirectory(Path.Combine(repo, "tests", "Fixtures", "SampleBraveSessions", set, "Sessions"), sessions, []);
+        await Backup("Sessions-" + set + ".bravebackup", channel, ["sessions"], null);
+    }
     await Backup("Beta-protected.bravebackup", BraveAppChannel.Beta, ["bookmarks"], Password);
 
     foreach (var (channel, name) in new[] { (BraveAppChannel.Stable, "Default"), (BraveAppChannel.Beta, "Default") })

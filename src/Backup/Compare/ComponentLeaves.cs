@@ -65,11 +65,28 @@ public static class ComponentLeaves
         for (var i = 0; i < session.Windows.Length; i++)
         {
             var window = session.Windows[i];
-            var tabs = window.Tabs.OrderBy(t => t.VisualIndex).Select(t => Item(t.Url, string.IsNullOrWhiteSpace(t.Title) ? t.Url : t.Title, t.Url, t.Title + "\u0001" + t.Pinned)).ToList();
-            windows.Add(Group("window-" + (i + 1), "Window " + (i + 1), tabs));
+            var groups = window.Groups.ToDictionary(g => g.Id);
+            CompareNode Tab(SessionTabData t) =>
+                Item(t.Url, string.IsNullOrWhiteSpace(t.Title) ? t.Url : t.Title, t.Url, t.Title + "\u0001" + t.Pinned) with { Category = t.Pinned ? PinnedTab : null };
+            var children = new List<CompareNode>();
+            foreach (var tab in window.Tabs.OrderBy(t => t.VisualIndex))
+            {
+                if (tab.GroupId is not null && groups.TryGetValue(tab.GroupId, out var group))
+                {
+                    // a tab group: its tabs are kept together at the place of its first tab; the colour is in the summary ("color 3")
+                    var node = children.FirstOrDefault(c => c.Kind == CompareNodeKind.Folder && c.Key == "group:" + group.Id);
+                    if (node is null) children.Add(new(CompareNodeKind.Folder, "group:" + group.Id, string.IsNullOrWhiteSpace(group.Title) ? "Group" : group.Title, "color " + (group.Color ?? 0), null, null, new List<CompareNode>()));
+                    ((List<CompareNode>)(node ?? children[^1]).Children).Add(Tab(tab));
+                }
+                else children.Add(Tab(tab));
+            }
+            windows.Add(Group("window-" + (i + 1), "Window " + (i + 1), children));
         }
         return Root("sessions", windows);
     }
+
+    /// <summary>The <see cref="CompareNode.Category"/> of a pinned tab in a session's items.</summary>
+    public const string PinnedTab = "pinned";
 
     /// <summary>The windows saved by Tab Manager Plus (paired by name) with their tabs (paired by address).</summary>
     public static CompareNode SavedWindows(SavedWindowCollection windows)

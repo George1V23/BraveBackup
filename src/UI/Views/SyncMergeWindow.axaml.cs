@@ -26,7 +26,9 @@ public partial class SyncMergeWindow : Window
         model.OpenBookmarks = (left, right, leftTitle, rightTitle) =>
             _ = new BookmarksCompareWindow(new BookmarksCompareViewModel(left, right, leftTitle, rightTitle)).ShowDialog(this); // modal: the Sync & Merge window waits until it is closed
         model.OpenComponent = (left, right, leftTitle, rightTitle) =>
-            _ = new LeafCompareWindow(new LeafCompareViewModel(left, right, leftTitle, rightTitle)).ShowDialog(this);
+            _ = (left.Category == "sessions"
+                ? (Window)new SessionsCompareWindow(new SessionsCompareViewModel(left, right, leftTitle, rightTitle))
+                : new LeafCompareWindow(new LeafCompareViewModel(left, right, leftTitle, rightTitle))).ShowDialog(this);
         // Enter on the highlighted pair opens its comparison (not while a button, box or list has the key for itself)
         AddHandler(KeyDownEvent, (_, e) =>
         {
