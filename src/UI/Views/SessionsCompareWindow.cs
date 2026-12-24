@@ -21,6 +21,7 @@ public sealed class SessionsCompareWindow : Window
     private readonly List<(Border Cell, SessionItem? Item, bool Left)> _cells = [];
     private readonly HashSet<SessionItem> _pickedLeft = [], _pickedRight = [];
     private SessionItem? _anchor;
+    private readonly Button _undo, _redo, _discard;
     private readonly TextBlock _status = new() { Opacity = 0.8, Margin = new(6, 4), TextWrapping = TextWrapping.Wrap };
     private readonly ListBox _log = new() { Height = 90 };
     /// <summary>Creates the window for the model.</summary>
@@ -29,7 +30,19 @@ public sealed class SessionsCompareWindow : Window
         _model = model;
         Title = "Compare sessions"; Width = 1150; Height = 700; MinWidth = 720; MinHeight = 400; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         _scroll.Content = _rows;
-        Content = new Border { BorderThickness = new(1), BorderBrush = new SolidColorBrush(Color.Parse("#40808080")), Child = _scroll };
+        Button Tool(string text, Action action, string tip) { var b = new Button { Content = text }; ToolTip.SetTip(b, tip); b.Click += (_, _) => action(); return b; }
+        _undo = Tool("Undo", model.Undo, "Takes back the last change (Ctrl+Z)"); _redo = Tool("Redo", model.Redo, "Repeats the change that was taken back (Ctrl+Y)");
+        _discard = Tool("Discard changes", model.Discard, "Drops every change and alignment by hand, and the undo history");
+        var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new(6), Children = { _undo, _redo, _discard } };
+        DockPanel.SetDock(bar, Dock.Top);
+        Content = new DockPanel { Children = { bar, new Border { BorderThickness = new(1), BorderBrush = new SolidColorBrush(Color.Parse("#40808080")), Child = _scroll } } };
+        KeyDown += (_, e) =>
+        {
+            if (e.KeyModifiers == Avalonia.Input.KeyModifiers.Control && e.Key == Avalonia.Input.Key.Z) model.Undo();
+            else if (e.KeyModifiers == Avalonia.Input.KeyModifiers.Control && e.Key == Avalonia.Input.Key.Y) model.Redo();
+            else return;
+            e.Handled = true;
+        };
         model.Changed += Refresh; Closed += (_, _) => model.Changed -= Refresh;
         Refresh();
     }
@@ -51,13 +64,21 @@ public sealed class SessionsCompareWindow : Window
     private ContextMenu Menu(bool left)
     {
         MenuItem Item(string text, Action action) { var i = new MenuItem { Header = text }; i.Click += (_, _) => { _leftActive = left; action(); }; return i; }
-        return new ContextMenu { ItemsSource = new object[]
+        var align = Item("Align with the selected item on the other side", AlignPicked);
+        var menu = new ContextMenu { ItemsSource = new object[]
         {
             Item(left ? "Copy to right session" : "Copy to left session", () => _model.SendToOtherSide(Picked(), false)),
             Item(left ? "Move to right session" : "Move to left session", () => _model.SendToOtherSide(Picked(), true)), new Separator(),
-            Item("Copy", () => _model.Copy(Picked(), false)), Item("Cut", () => _model.Copy(Picked(), true)), Item("Paste here", Paste), new Separator(),
-            Item("Clear", () => _model.Clear(Picked()))
+            align, Item("Unpair", () => { foreach (var n in Picked()) _model.Unpair(n); }), new Separator(),
+            Item("Remove", () => _model.Clear(Picked()))
         } };
+        menu.Opening += (_, _) => // an alignment needs one window or group picked on each side
+        {
+            var ok = _pickedLeft.Count == 1 && _pickedRight.Count == 1 && _model.CanAlign(_pickedLeft.Single(), _pickedRight.Single(), out var why);
+            align.IsEnabled = ok;
+            ToolTip.SetTip(align, ok ? null : _pickedLeft.Count == 1 && _pickedRight.Count == 1 ? (_model.CanAlign(_pickedLeft.Single(), _pickedRight.Single(), out var reason) ? null : reason) : "Pick one window or group on each side first.");
+        };
+        return menu;
     }
 
     private Control CellContent(SessionItem n)
@@ -140,6 +161,7 @@ public sealed class SessionsCompareWindow : Window
 
     private void Refresh()
     {
+        _undo.IsEnabled = _model.CanUndo; _redo.IsEnabled = _model.CanRedo; _discard.IsEnabled = _model.HasChanges;
         var offset = _scroll.Offset; // a rebuild must not jump back to the top
         _rows.Children.Clear(); _cells.Clear(); _pickedLeft.Clear(); _pickedRight.Clear(); _anchor = null;
         foreach (var r in SessionAlignment.Align(_model))

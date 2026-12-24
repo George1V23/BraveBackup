@@ -75,12 +75,14 @@ public sealed class SessionsCompareViewModel
     private readonly Stack<(SessionItem L, SessionItem R)> _undo = new(), _redo = new();
     private List<SessionItem> _clip = [], _cutSources = [];
     private SessionItem? _clipFrom;
+    private readonly (SessionItem L, SessionItem R) _original;
 
     /// <summary>Creates the model from two Sessions components (their items as read by Sync &amp; Merge).</summary>
     public SessionsCompareViewModel(CompareNode left, CompareNode right, string leftTitle, string rightTitle)
     {
         Left = FromLeaves(left, leftTitle); Right = FromLeaves(right, rightTitle);
         Normalize(Left); Normalize(Right);
+        _original = (Left.Clone(), Right.Clone());
     }
 
     /// <summary>Gets the left session.</summary>
@@ -164,6 +166,16 @@ public sealed class SessionsCompareViewModel
 
     private void Snapshot() { _undo.Push((Left.Clone(), Right.Clone())); _redo.Clear(); }
 
+    /// <summary>Gets whether there is anything to discard: a change made, or one taken back.</summary>
+    public bool HasChanges => _undo.Count > 0 || _redo.Count > 0;
+
+    /// <summary>Drops every change, alignment by hand and the undo and redo history: both sessions show what was read.</summary>
+    public void Discard()
+    {
+        (Left, Right) = (_original.L.Clone(), _original.R.Clone());
+        _undo.Clear(); _redo.Clear(); Forget(); Report("Changes discarded");
+    }
+
     /// <summary>Takes back the last change.</summary>
     public void Undo() { if (_undo.Count == 0) return; _redo.Push((Left, Right)); (Left, Right) = _undo.Pop(); Forget(); Report("Undo"); }
 
@@ -190,6 +202,7 @@ public sealed class SessionsCompareViewModel
     {
         if (!CanAlign(a, b, out var why)) { Report(why, false); return; }
         var (l, r) = ReferenceEquals(a.Root, Left) ? (a, b) : (b, a);
+        Snapshot();
         Unpair(l, false); Unpair(r, false);
         var id = Enumerable.Range(0, 1).Concat(All(Left).Concat(All(Right)).Select(n => n.PairId ?? 0)).Max() + 1;
         l.PairId = r.PairId = id;
@@ -197,7 +210,11 @@ public sealed class SessionsCompareViewModel
     }
 
     /// <summary>Ends an alignment made by hand for this item and its partner (they pair automatically again).</summary>
-    public void Unpair(SessionItem item) => Unpair(item, true);
+    public void Unpair(SessionItem item)
+    {
+        if (item.PairId is not null) Snapshot();
+        Unpair(item, true);
+    }
 
     private void Unpair(SessionItem item, bool report)
     {
@@ -207,7 +224,7 @@ public sealed class SessionsCompareViewModel
     }
 
     /// <summary>Removes every alignment made by hand.</summary>
-    public void ClearAlignment() { foreach (var n in All(Left).Concat(All(Right))) n.PairId = null; Report("Alignment by hand cleared", false); }
+    public void ClearAlignment() { if (HasManualAlignment) Snapshot(); foreach (var n in All(Left).Concat(All(Right))) n.PairId = null; Report("Alignment by hand cleared", false); }
 
     /// <summary>Gets whether any alignment by hand exists.</summary>
     public bool HasManualAlignment => All(Left).Concat(All(Right)).Any(n => n.PairId is not null);
@@ -343,7 +360,7 @@ public sealed class SessionsCompareViewModel
         Snapshot();
         foreach (var n in items) { if (n.Kind == SessionItemKind.Session) n.Children.Clear(); else n.Parent?.Children.Remove(n); }
         Forget();
-        Report("Cleared " + Describe(items));
+        Report("Removed " + Describe(items));
     }
 
     /// <summary>The colour index range of a group (nine colours).</summary>

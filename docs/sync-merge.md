@@ -34,10 +34,10 @@ Each side is one root:
   profiles face each other (matched by name, or aligned by hand): Bookmarks open the Bookmarks window, the others (Settings, Extensions, Sessions, Tab Manager Plus, Passwords) the Component window.
 - **Sessions window.** The two sessions (windows, tab groups, tabs; pinned tabs first) lined up like the Bookmarks window: windows pair by position, groups by
   title and tabs by address; what the other side lacks faces a blank row, and the sign sits in the middle column (`=` same, `≠` differs, `◀`/`▶` only on that side). It only moves data between the two sessions and removes it, because everything else (reordering, pinning, grouping) is done in
-  the browser: **Copy/Move to other side**, **Copy/Cut/Paste** on the other session, **Clear** (tab, group, window or the whole session), Undo/Redo. A group
+  the browser: **Copy/Move to other side** (right-click menu; the copy lands on the facing row), **Remove** (tab, group, window or the whole session); the toolbar has Undo, Redo (Ctrl+Z/Y) and Discard changes. A group
   travels with its tabs; a window or group pasted on a session becomes a new window. Pasting into the session it came from is refused. Changes are a working copy
   in memory and are **not written to Brave**: the native session format is undocumented (rules 11-12), so a write path needs a research note and fixture first.
-  **Align** pairs the one window (or group) picked on each side by hand (🔗 in the sign column); a group can be aligned only with a group of the facing window, so align the windows first. **Unpair** frees
+  Right-click **Align with the selected item on the other side** pairs the one window (or group) picked on each side by hand (🔗 in the sign column); a group can be aligned only with a group of the facing window, so align the windows first. **Unpair** frees
   a hand pair, **Clear alignment** all of them; automatic pairs cannot be unpaired. `tests/Manual/SessionsMockup` opens this same window on made-up sessions covering every component and case (`dotnet run --project tests/Manual/SessionsMockup`).
 - **Bookmarks window.** The main folders (Bookmarks bar, Other bookmarks, Mobile bookmarks) side by side, folders first and then bookmarks, each by name.
   Folders pair by name and bookmarks by address; a bookmark with another title differs. See [Copying bookmarks](#copying-bookmarks).

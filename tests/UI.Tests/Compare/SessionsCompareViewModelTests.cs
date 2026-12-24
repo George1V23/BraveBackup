@@ -76,6 +76,20 @@ public sealed class SessionsCompareViewModelTests
     }
 
     [Fact]
+    public void DiscardRestoresWhatWasReadAndAnAlignmentByHandCanBeUndone()
+    {
+        var vm = Open();
+        Assert.False(vm.HasChanges);
+        vm.AlignPair(vm.Left.Children[1], vm.Right.Children[0]);
+        Assert.True(vm.HasManualAlignment); vm.Undo(); Assert.False(vm.HasManualAlignment); vm.Redo(); Assert.True(vm.HasManualAlignment);
+        vm.Clear([Find(vm.Left, "C")]); vm.SendToOtherSide([Find(vm.Left, "A")], move: true);
+        Assert.True(vm.HasChanges);
+        vm.Discard();
+        Assert.False(vm.HasChanges); Assert.False(vm.CanUndo); Assert.False(vm.CanRedo); Assert.False(vm.HasManualAlignment);
+        Assert.NotNull(Find(vm.Left, "C")); Assert.NotNull(Find(vm.Left, "A")); Assert.Equal(["A other", "E"], vm.Right.Children[0].Children.Select(c => c.Title));
+    }
+
+    [Fact]
     public void PasteOnATabPutsTheCopyAfterItAndAPickOnTheSourceSideMeansTheFacingItem()
     {
         var vm = Open();
