@@ -17,21 +17,21 @@
             </DockPanel>
         </Border>
         <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-            <Button Classes="tool" Content="Swap" Command="{Binding SwapCommand}" />
-            <Border Width="10" />
-            <Button Classes="tool" Content="All" Command="{Binding ShowAllCommand}" />
-            <Button Classes="tool" Content="≠ Diffs" Command="{Binding ShowDiffsCommand}" />
-            <Button Classes="tool" Content="= Same" Command="{Binding ShowSameCommand}" />
-            <Border Width="10" />
-            <Button Classes="tool" Content="Expand" Command="{Binding ExpandAllCommand}" />
-            <Button Classes="tool" Content="Collapse" Command="{Binding CollapseAllCommand}" />
-            <Border Width="10" />
-            <Button Classes="tool" Content="Refresh" Command="{Binding RefreshCommand}" />
-            <Border Width="10" />
-            <Button Classes="tool" Content="Align selected  ⇄" Command="{Binding AlignCommand}" />
-            <Button Classes="tool" Content="Unpair" Command="{Binding UnpairCommand}" />
-            <Button Classes="tool" Content="Clear alignment" Command="{Binding ClearAlignmentCommand}" />
-            <Button Classes="tool" Content="Compare…" Command="{Binding CompareCommand}" ToolTip.ShowOnDisabled="True" ToolTip.Tip="Compare the same component selected on both sides. Their profiles must face each other: align the profiles first." />
+            <Button Classes="tool" Command="{Binding SwapCommand}" ToolTip.Tip="Exchange the left and right sides"><StackPanel><TextBlock Text="⇄" FontSize="16" HorizontalAlignment="Center" /><TextBlock Text="Swap sides" FontSize="11" /></StackPanel></Button>
+            <Button Classes="tool" Command="{Binding RefreshCommand}" ToolTip.Tip="Copy both sources again from the real browsers"><StackPanel><TextBlock Text="⟳" FontSize="16" HorizontalAlignment="Center" /><TextBlock Text="Refresh" FontSize="11" /></StackPanel></Button>
+            <Rectangle Width="1" Margin="6,2,10,6" Fill="#40808080" />
+            <Button Classes="tool" Command="{Binding ShowAllCommand}" ToolTip.Tip="Show every row"><StackPanel><TextBlock Text="☰" FontSize="16" HorizontalAlignment="Center" /><TextBlock Text="All" FontSize="11" /></StackPanel></Button>
+            <Button Classes="tool" Command="{Binding ShowDiffsCommand}" ToolTip.Tip="Show only rows that differ or exist on one side"><StackPanel><TextBlock Text="≠" FontSize="16" HorizontalAlignment="Center" /><TextBlock Text="Diffs" FontSize="11" /></StackPanel></Button>
+            <Button Classes="tool" Command="{Binding ShowSameCommand}" ToolTip.Tip="Show only identical rows"><StackPanel><TextBlock Text="=" FontSize="16" HorizontalAlignment="Center" /><TextBlock Text="Same" FontSize="11" /></StackPanel></Button>
+            <Rectangle Width="1" Margin="6,2,10,6" Fill="#40808080" />
+            <Button Classes="tool" Command="{Binding ExpandAllCommand}"><StackPanel><TextBlock Text="⊞" FontSize="16" HorizontalAlignment="Center" /><TextBlock Text="Expand" FontSize="11" /></StackPanel></Button>
+            <Button Classes="tool" Command="{Binding CollapseAllCommand}"><StackPanel><TextBlock Text="⊟" FontSize="16" HorizontalAlignment="Center" /><TextBlock Text="Collapse" FontSize="11" /></StackPanel></Button>
+            <Rectangle Width="1" Margin="6,2,10,6" Fill="#40808080" />
+            <Button Classes="tool" Command="{Binding AlignCommand}" ToolTip.Tip="Pair the selected node on each side"><StackPanel><TextBlock Text="⇋" FontSize="16" HorizontalAlignment="Center" /><TextBlock Text="Align" FontSize="11" /></StackPanel></Button>
+            <Button Classes="tool" Command="{Binding UnpairCommand}"><StackPanel><TextBlock Text="⤫" FontSize="16" HorizontalAlignment="Center" /><TextBlock Text="Unpair" FontSize="11" /></StackPanel></Button>
+            <Button Classes="tool" Command="{Binding ClearAlignmentCommand}"><StackPanel><TextBlock Text="∅" FontSize="16" HorizontalAlignment="Center" /><TextBlock Text="Clear alignment" FontSize="11" /></StackPanel></Button>
+            <Rectangle Width="1" Margin="6,2,10,6" Fill="#40808080" />
+            <Button Classes="tool" Command="{Binding CompareCommand}" ToolTip.ShowOnDisabled="True" ToolTip.Tip="Compare the same component selected on both sides. Their profiles must face each other: align the profiles first."><StackPanel><TextBlock Text="🔍" FontSize="16" HorizontalAlignment="Center" /><TextBlock Text="Compare…" FontSize="11" /></StackPanel></Button>
             <Border Width="10" />
             <TextBox Text="{Binding BackupPassword}" PasswordChar="●" Watermark="Password (only for an encrypted backup, then press Backup…)" Width="330" Margin="0,0,4,4" />
         </WrapPanel>

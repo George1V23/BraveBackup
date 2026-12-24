@@ -166,4 +166,42 @@ public sealed class CopyPlanTests : IDisposable
         Assert.True(File.Exists(path + ".previous"));
         Assert.Throws<InvalidOperationException>(() => SettingsCopyPlan.WriteBack(from, payload, null));   // an installed profile is not written this way
     }
+
+    [Fact]
+    public void SyncCopiesMissingBookmarksBothWaysAndLeavesConflictsAndMergeSettlesThem()
+    {
+        var (a, pa) = _fx.Profile("Stable", "Default", CompareFixture.Marks(("Home", "https://a.test/"), ("OnlyA", "https://only-a.test/"), ("Same url", "https://c.test/")));
+        var (b, pb) = _fx.Profile("Nightly", "Default", CompareFixture.Marks(("Home", "https://a.test/"), ("OnlyB", "https://only-b.test/"), ("Other title", "https://c.test/")));
+        using var left = InstalledBraveSource.ForProfile(a, pa, _fx.Workspace); using var right = InstalledBraveSource.ForProfile(b, pb, _fx.Workspace);
+        static string[] Titles(byte[] bytes) => BraveBookmarksCompare.Flatten(BraveBookmarksParser.Parse(System.Text.Encoding.UTF8.GetString(bytes))).Select(e => e.Url + "=" + e.Title).Order().ToArray();
+
+        var both = BookmarksSyncPlan.Build(Component(left.Root, "bookmarks"), Component(right.Root, "bookmarks"), SyncDirection.Both);
+        Assert.Equal("only-a.test", new Uri(Assert.Single(both.AddToRight).Url).Host); Assert.Equal("only-b.test", new Uri(Assert.Single(both.AddToLeft).Url).Host);
+        Assert.Equal(("Same url", "Other title"), (both.Conflicts[0].Left.Title, both.Conflicts[0].Right.Title));
+        Assert.Contains("https://only-a.test/=OnlyA", Titles(both.MergedRight()!)); Assert.Contains("https://c.test/=Other title", Titles(both.MergedRight()!));   // the conflict stays as it is
+        Assert.Contains("https://only-b.test/=OnlyB", Titles(both.MergedLeft()!)); Assert.Contains("https://c.test/=Same url", Titles(both.MergedLeft()!));
+
+        var oneWay = BookmarksSyncPlan.Build(Component(left.Root, "bookmarks"), Component(right.Root, "bookmarks"), SyncDirection.LeftToRight);
+        Assert.Null(oneWay.MergedLeft()); Assert.Empty(oneWay.AddToLeft); Assert.NotNull(oneWay.MergedRight());
+
+        Assert.Contains("https://c.test/=Same url", Titles(both.MergedRight((_, _) => ConflictChoice.KeepLeft)!));
+        Assert.Contains("https://c.test/=Same url", Titles(both.MergedLeft((_, _) => ConflictChoice.KeepLeft)!));          // KeepLeft keeps the left title on the left side too
+        Assert.Contains("https://c.test/=Other title", Titles(both.MergedLeft((_, _) => ConflictChoice.KeepRight)!));
+        var kept = Titles(both.MergedRight((_, _) => ConflictChoice.KeepBoth)!);
+        Assert.Contains("https://c.test/=Same url", kept); Assert.Contains("https://c.test/=Other title", kept);
+    }
+
+    [Fact]
+    public void SettingsSyncLeavesDifferentValuesAndMergeTakesTheChosenSide()
+    {
+        var (left, right, _) = TwoProfiles(CompareFixture.Prefs("https://left.test/"), CompareFixture.Prefs("https://right.test/"));
+        var sync = SettingsSyncPlan.Build(left, right, SyncDirection.Both);
+        Assert.Equal(["homepage"], sync.Conflicts); Assert.Empty(sync.AddToLeft); Assert.Empty(sync.AddToRight);
+        Assert.Null(sync.MergedRight()); Assert.Null(sync.MergedLeft());                                                       // a conflict is left as it is
+
+        Assert.Equal("https://left.test/", Parse(sync.MergedRight(_ => ConflictChoice.KeepLeft)!).Values["homepage"].GetString());
+        Assert.Equal("https://right.test/", Parse(sync.MergedLeft(_ => ConflictChoice.KeepRight)!).Values["homepage"].GetString());
+        Assert.Null(sync.MergedRight(_ => ConflictChoice.KeepRight));                                                          // the right side already has its own value
+        Assert.Null(SettingsSyncPlan.Build(left, right, SyncDirection.RightToLeft).MergedRight(_ => ConflictChoice.KeepLeft));  // that side is not written
+    }
 }
