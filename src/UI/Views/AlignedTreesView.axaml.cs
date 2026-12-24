@@ -104,9 +104,12 @@ public partial class AlignedTreesView : UserControl
         cut.Click += (_, _) => Carry(true);
         paste.Click += (_, _) => { if (pointed is not null) (DataContext as BookmarksCompareViewModel)?.Paste(left, pointed); };
         remove.Click += (_, _) => (DataContext as BookmarksCompareViewModel)?.Delete(left, pointed);
-        var moveHere = new MenuItem { Header = left ? "Move from right" : "Move from left" }; // on a blank row: takes what faces it on the other side
-        moveHere.Click += (_, _) => { if (pointed is not null) (DataContext as BookmarksCompareViewModel)?.MoveFacing(left, pointed); };
-        var menu = new ContextMenu { ItemsSource = new[] { content, copy, cut, paste, remove, moveHere } };
+        var other = left ? "right" : "left";
+        var moveHere = new MenuItem { Header = "Move from " + other }; // on a blank row (and only there): takes what faces it on the other side
+        var copyHere = new MenuItem { Header = "Copy from " + other };
+        moveHere.Click += (_, _) => { if (pointed is not null) (DataContext as BookmarksCompareViewModel)?.TakeFacing(left, pointed, true); };
+        copyHere.Click += (_, _) => { if (pointed is not null) (DataContext as BookmarksCompareViewModel)?.TakeFacing(left, pointed, false); };
+        var menu = new ContextMenu { ItemsSource = new[] { content, copy, cut, paste, remove, moveHere, copyHere } };
         menu.Opening += (_, e) => // in the bookmarks window the menu always opens: what cannot be done is greyed out and the status bar says why
         {
             if (DataContext is not BookmarksCompareViewModel model) { e.Cancel = true; return; }
@@ -116,8 +119,11 @@ public partial class AlignedTreesView : UserControl
             cut.IsEnabled = model.CanBegin(left, true, pointed);
             paste.IsEnabled = pointed is not null && model.CanPaste(pointed);
             remove.IsEnabled = model.CanDelete(left, pointed);
-            moveHere.IsVisible = pointed is { IsSpacer: true, Partner: not null };
-            moveHere.IsEnabled = pointed is not null && model.CanMoveFacing(left, pointed);
+            var blank = pointed is { IsSpacer: true };
+            foreach (var item in new[] { content, copy, cut, paste, remove }) item.IsVisible = !blank;
+            moveHere.IsVisible = copyHere.IsVisible = blank;
+            moveHere.IsEnabled = blank && model.CanTakeFacing(left, pointed!, true);
+            copyHere.IsEnabled = blank && model.CanTakeFacing(left, pointed!, false);
             if (!model.IsCarrying && model.WhyNot(left, false, pointed) is { } why) model.Status = why;
         };
         tree.ContextMenu = menu;

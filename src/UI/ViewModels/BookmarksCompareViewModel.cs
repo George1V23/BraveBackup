@@ -327,20 +327,20 @@ public sealed partial class BookmarksCompareViewModel : ApplyingCompareViewModel
         Transfer(fromLeft, toLeft, move, nodes, folder);
     }
 
-    // The item of the other side that the blank placeholder <paramref name="ghost"/> faces, when it can be moved to where the placeholder is.
-    private CompareNode? MovableFacing(bool toLeft, CompareTreeItem ghost) =>
-        CanEdit && ghost is { IsSpacer: true, Partner.Node: { Kind: CompareNodeKind.Folder or CompareNodeKind.Bookmark } source } && Writable(Node(!toLeft))
-        && PlaceFolder(ghost) is { } folder && Refusal(!toLeft, true, [source], toLeft, folder) is null ? source : null;
+    // The item of the other side that the blank placeholder <paramref name="ghost"/> faces, when it can be moved (or copied) to where the placeholder is.
+    private CompareNode? Facing(bool toLeft, CompareTreeItem ghost, bool move) =>
+        CanEdit && ghost is { IsSpacer: true, Partner.Node: { Kind: CompareNodeKind.Folder or CompareNodeKind.Bookmark } source } && (!move || Writable(Node(!toLeft)))
+        && PlaceFolder(ghost) is { } folder && Refusal(!toLeft, move, [source], toLeft, folder) is null ? source : null;
 
-    /// <summary>Whether the blank row <paramref name="ghost"/> of side <paramref name="toLeft"/> can take what the other side has opposite it (Move from the other side).</summary>
-    public bool CanMoveFacing(bool toLeft, CompareTreeItem ghost) => MovableFacing(toLeft, ghost) is not null;
+    /// <summary>Whether the blank row <paramref name="ghost"/> of side <paramref name="toLeft"/> can take (move or copy) what the other side has opposite it.</summary>
+    public bool CanTakeFacing(bool toLeft, CompareTreeItem ghost, bool move) => Facing(toLeft, ghost, move) is not null;
 
-    /// <summary>Moves the folder or bookmark (with everything in it) that faces the blank row <paramref name="ghost"/> of the other side to the place of that row.</summary>
-    public void MoveFacing(bool toLeft, CompareTreeItem ghost)
+    /// <summary>Moves or copies the folder or bookmark (with everything in it) that faces the blank row <paramref name="ghost"/> of the other side to the place of that row.</summary>
+    public void TakeFacing(bool toLeft, CompareTreeItem ghost, bool move)
     {
-        if (MovableFacing(toLeft, ghost) is not { } source || PlaceFolder(ghost) is not { } folder) return;
+        if (Facing(toLeft, ghost, move) is not { } source || PlaceFolder(ghost) is not { } folder) return;
         _carry = null; CarryChanged();
-        Transfer(!toLeft, toLeft, true, [source], folder);
+        Transfer(!toLeft, toLeft, move, [source], folder);
     }
 
     /// <summary>Takes rows of one side out of its tree; they are removed from that side's file on Apply. A main folder is kept and emptied.</summary>

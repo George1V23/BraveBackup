@@ -73,7 +73,7 @@ Ctrl+click outside it clears the picks. An action means the picked rows; a row t
 - **Drag** with the left button moves, within a tree or to the other one; use Copy to keep the original. Over a folder the pointer
   turns into an arrow with a folder, over a place that refuses the drop into the "not allowed" sign.
 - **Remove** (right-click, Del) takes rows out of a writable side.
-- **Move from right / Move from left** (right-click a blank row) moves the folder or bookmark, with all its content, that faces the blank row on the other side to that place; it needs the other side to be writable.
+- **Move from right / Move from left** and **Copy from right / Copy from left** (right-click a blank row; the menu holds only these) move or copy the folder or bookmark, with all its content, that faces the blank row on the other side to that place; it needs the other side to be writable.
 
 The right-click menu always opens; what cannot be done is greyed out and the status line says why. Dropping or pasting what the destination already has (a
 bookmark with that address, or a folder of that name with all of that content) changes nothing and adds no undo step: the existing row gets a ditto mark
