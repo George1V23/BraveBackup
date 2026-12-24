@@ -61,6 +61,18 @@ public sealed class BookmarksCompareViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task MoveFromTheOtherSideOnABlankRowMovesWhatFacesIt()
+    {
+        var vm = await Open();
+        var only = Row(vm.LeftRoots, "Only A");
+        var blank = All(vm.RightRoots).First(r => r.IsSpacer && ReferenceEquals(r.Partner, only));
+        Assert.True(vm.CanMoveFacing(false, blank));
+        vm.MoveFacing(false, blank);
+        Assert.True(RightShows(vm, OnlyA)); Assert.False(All(vm.LeftRoots).Any(r => r.Node?.Entry?.Url == OnlyA));
+        Assert.True(vm.ApplyCommand.CanExecute(null));
+    }
+
+    [Fact]
     public async Task TheTreesShowWhatIsOnlyOnOneSide()
     {
         var vm = await Open();
