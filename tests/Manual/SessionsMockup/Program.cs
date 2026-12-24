@@ -98,23 +98,37 @@ sealed class MockWindow : Window
     // ---- data -------------------------------------------------------------------------------------------------------------------------------------------
     private static Node Tab(string title, string url, bool pinned = false) => new(Kind.Tab, title, url, pinned);
 
+    // Every kind of component and comparison case, the same as the sample backups Sessions-A / Sessions-B (tests/Fixtures/SampleBrave/README.md):
+    // pinned tabs, titled groups of different colours (one collapsed), an untitled group, a tab without title, normal / popup / app windows,
+    // identical tabs, tabs on one side only, same address with another title, a group renamed or recoloured, a tab grouped on one side and loose on the other.
     private static Node Sample(bool left)
     {
-        var session = new Node(Kind.Session, left ? "Brave Stable · Personal — Session_13 (last persisted)" : "Brave Nightly · Personal — Session_7 (last persisted)");
-        var w1 = new Node(Kind.Window, "Window 1");
-        w1.Add(Tab("Gmail", "https://mail.google.com/", true)).Add(Tab("GitHub", "https://github.com/", true));
-        var work = new Node(Kind.Group, "Work", color: 1);
-        work.Add(Tab("Jira board", "https://jira.example.com/board")).Add(Tab("Pull requests", "https://github.com/pulls"));
-        if (left) work.Add(Tab("Wiki", "https://wiki.example.com/"));
-        w1.Add(work).Add(Tab("Docs: Avalonia", "https://docs.avaloniaui.net/"));
-        var w2 = new Node(Kind.Window, "Window 2");
-        var read = new Node(Kind.Group, "Reading", color: 4);
-        read.Add(Tab("Hacker News", "https://news.ycombinator.com/")).Add(Tab(left ? "Lobsters" : "Lobste.rs", "https://lobste.rs/"));
-        w2.Add(read).Add(Tab("YouTube", "https://youtube.com/", false));
-        if (!left) w2.Add(Tab("Only on the right", "https://right-only.example/"));
-        session.Add(w1).Add(w2);
-        if (left) session.Add(new Node(Kind.Window, "Window 3").Add(Tab("Maps", "https://maps.example.com/")).Add(Tab("Weather", "https://weather.example.com/")));
-        if (!left) w1.Children[3].Pinned = false;
+        var session = new Node(Kind.Session, left ? "Session A" : "Session B");
+        Node Group(string title, int color, bool expanded, params Node[] tabs) { var g = new Node(Kind.Group, title, color: color) { IsExpanded = expanded }; foreach (var t in tabs) g.Add(t); return g; }
+        Node Window(string title, params Node[] items) { var w = new Node(Kind.Window, title); foreach (var i in items) w.Add(i); return w; }
+        var site = (string name) => "https://" + name + ".example.test/";
+
+        var w1 = Window("Window 1", Tab("Mail", site("mail"), true), left ? Tab("Calendar", site("calendar"), true) : Tab("Chat", site("chat"), true));
+        w1.Add(Group("Work", 1, true, Tab("Docs", site("docs")), Tab("Tracker", site("tracker")), left ? Tab("Wiki", site("wiki")) : Tab("Reports", site("reports"))));
+        w1.Add(Group("Reading", left ? 4 : 2, !left, Tab("News", site("news")), Tab("Blog", site("blog"))));
+        w1.Add(Tab("Search", site("search"))).Add(Tab(left ? "Shop - basket" : "Shop - deals", site("shop"))).Add(left ? Tab("Only in A", site("only-a")) : Tab("Only in B", site("only-b")));
+        session.Add(w1);
+
+        var w2 = Window("Window 2", Tab("Videos", site("videos")), Tab("Music", site("music")));
+        if (left) w2.Add(Group("Travel", 6, true, Tab("Flights", site("flights")), Tab("Hotels", site("hotels"))));
+        else w2.Add(Group("Trip", 6, true, Tab("Flights", site("flights")))).Add(Tab("Hotels", site("hotels")));
+        session.Add(w2);
+
+        session.Add(Window("Window 3 (popup)", Tab("Chat popup", site("chat-popup"))));
+        if (left) session.Add(Window("Window 4 (app)", Tab("Notes app", site("notes"))));
+        else session.Add(Window("Window 4 (app popup)", Tab("App popup only in B", site("only-b-app"))));
+        if (left)
+        {
+            // only in A: a group the source stored without title, a tab without title, and groups of the remaining colours
+            session.Add(Window("Window 5", Group("Group", 0, true, Tab("", site("untitled"))), Tab("Lonely", site("lonely"))));
+            session.Add(Window("Window 6 (all group colours)", Group("Grey", 0, true, Tab("Grey tab", site("grey"))), Group("Red", 2, true, Tab("Red tab", site("red"))), Group("Yellow", 3, true, Tab("Yellow tab", site("yellow"))),
+                Group("Pink", 5, true, Tab("Pink tab", site("pink"))), Group("Cyan", 7, true, Tab("Cyan tab", site("cyan"))), Group("Orange", 8, true, Tab("Orange tab", site("orange")))));
+        }
         return session;
     }
 
@@ -130,7 +144,12 @@ sealed class MockWindow : Window
     private Control Row(Node n)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Opacity = _cutSources.Any(c => ReferenceEquals(c, n)) ? 0.4 : 1 };
-        TextBlock T(string text, double opacity = 1, IBrush? brush = null, double size = 13) => new() { Text = text, Opacity = opacity, Foreground = brush, FontSize = size, VerticalAlignment = VerticalAlignment.Center };
+        TextBlock T(string text, double opacity = 1, IBrush? brush = null, double size = 13)
+        {
+            var block = new TextBlock { Text = text.Length == 0 ? "(no title)" : text, Opacity = text.Length == 0 ? 0.5 : opacity, FontSize = size, VerticalAlignment = VerticalAlignment.Center };
+            if (brush is not null) block.Foreground = brush; // a local null would hide the text
+            return block;
+        }
         switch (n.Kind)
         {
             case Kind.Session: row.Children.Add(T("🗂")); row.Children.Add(T(n.Title + "  (" + n.Tabs().Count() + " tabs)", brush: null)); break;
