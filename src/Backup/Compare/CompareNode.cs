@@ -40,6 +40,9 @@ public sealed record CompareNode(
     /// <summary>For a <see cref="CompareNodeKind.Bookmark"/> node: the bookmark entry (root, folders, title, address) it stands for.</summary>
     public BraveBackup.Backup.Categories.Bookmarks.BookmarkEntry? Entry { get; init; }
 
+    /// <summary>For a tab of a session's items: whether it is pinned and the tab group it is in. Display and comparison ignore it; the Sessions window reads it.</summary>
+    public SessionTabInfo? SessionTab { get; init; }
+
     /// <summary>The real file behind the component, for the Apply-time check that it still matches <see cref="Staged"/>.</summary>
     public string? LivePath { get; init; }
 
@@ -52,3 +55,9 @@ public sealed record CompareNode(
     /// </summary>
     public CompareNode? Leaves { get; init; }
 }
+
+/// <summary>Pinned flag and tab group of a session tab (see <see cref="CompareNode.SessionTab"/>).</summary>
+public sealed record SessionTabInfo(bool Pinned, SessionGroupInfo? Group);
+
+/// <summary>A tab group of a session window: its identity, title (null when the source stored none) and colour number.</summary>
+public sealed record SessionGroupInfo(string Id, string? Title, uint Color);

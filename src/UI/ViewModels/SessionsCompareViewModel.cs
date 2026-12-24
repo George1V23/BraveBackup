@@ -108,20 +108,23 @@ public sealed class SessionsCompareViewModel
     private static SessionItem FromLeaves(CompareNode node, string title)
     {
         var session = new SessionItem(SessionItemKind.Session, title);
-        foreach (var window in node.Leaves?.Children ?? []) { var w = new SessionItem(SessionItemKind.Window, window.Name); foreach (var child in window.Children) AddNode(w, child); session.Add(w); }
-        return session;
-
-        static void AddNode(SessionItem parent, CompareNode n)
+        foreach (var window in node.Leaves?.Children ?? [])
         {
-            if (n.Kind == CompareNodeKind.Folder)
+            var w = new SessionItem(SessionItemKind.Window, window.Name);
+            SessionItem? group = null; string? groupId = null;
+            foreach (var tab in window.Children)
             {
-                var color = n.Summary.StartsWith("color ", StringComparison.Ordinal) && int.TryParse(n.Summary.AsSpan(6), out var c) ? c : 0;
-                var g = new SessionItem(SessionItemKind.Group, n.Name, color: color);
-                foreach (var tab in n.Children) AddNode(g, tab);
-                parent.Add(g);
+                var info = tab.SessionTab;
+                if (info?.Group is { } g)
+                {
+                    if (group is null || groupId != g.Id) { group = new SessionItem(SessionItemKind.Group, string.IsNullOrWhiteSpace(g.Title) ? "Group" : g.Title, color: (int)g.Color); groupId = g.Id; w.Add(group); }
+                    group.Add(new SessionItem(SessionItemKind.Tab, tab.Name, tab.Summary, info.Pinned));
+                }
+                else { group = null; groupId = null; w.Add(new SessionItem(SessionItemKind.Tab, tab.Name, tab.Summary, info?.Pinned ?? false)); }
             }
-            else parent.Add(new SessionItem(SessionItemKind.Tab, n.Name, n.Summary, n.Category == ComponentLeaves.PinnedTab));
+            session.Add(w);
         }
+        return session;
     }
 
     /// <summary>The comparison mark of a tab: "=" the same tab on the other side, "≠" the same address with another title, pin or group, "◀" or "▶" only on this side.</summary>
