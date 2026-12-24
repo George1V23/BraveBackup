@@ -110,7 +110,7 @@ public sealed class SessionsCompareWindow : Window
                 row.Children.Add(new Border { Width = 12, Height = 12, CornerRadius = new(6), Background = colour, VerticalAlignment = VerticalAlignment.Center });
                 row.Children.Add(T(n.Title, brush: colour)); break;
             default:
-                row.Children.Add(n.Pinned ? Icon("M8,1 L11,4 L9.5,5.5 L10,9 L6,9 L6.5,5.5 L5,4 Z M8,9 L8,15", "#EF4444", true) : T("·")); row.Children.Add(T(n.Title.Length == 0 ? "(no title)" : n.Title, n.Title.Length == 0 ? 0.5 : 1)); row.Children.Add(T(n.Url, 0.5, size: 11)); break;
+                row.Children.Add(T("·")); row.Children.Add(T(n.Title.Length == 0 ? "(no title)" : n.Title, n.Title.Length == 0 ? 0.5 : 1)); row.Children.Add(T(n.Url, 0.5, size: 11)); break;
         }
         return row;
     }
