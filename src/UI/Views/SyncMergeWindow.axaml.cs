@@ -27,6 +27,12 @@ public partial class SyncMergeWindow : Window
             _ = new BookmarksCompareWindow(new BookmarksCompareViewModel(left, right, leftTitle, rightTitle)).ShowDialog(this); // modal: the Sync & Merge window waits until it is closed
         model.OpenComponent = (left, right, leftTitle, rightTitle) =>
             _ = new LeafCompareWindow(new LeafCompareViewModel(left, right, leftTitle, rightTitle)).ShowDialog(this);
+        // Enter on the highlighted pair opens its comparison (not while a button, box or list has the key for itself)
+        AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Key != Avalonia.Input.Key.Enter || e.Source is Button or TextBox or ComboBox or ComboBoxItem || !model.CompareCommand.CanExecute(null)) return;
+            model.CompareCommand.Execute(null); e.Handled = true;
+        }, RoutingStrategies.Tunnel);
         Closed += (_, _) => model.Dispose();
     }
 

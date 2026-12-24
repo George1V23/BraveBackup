@@ -30,7 +30,7 @@ Each side is one root:
 ![Main window](screenshots/sync-merge-window.png)
 
 - **Main window.** Installations, profiles and components side by side with a sign per row (`=` same, `≠` differs, `?` not compared). Filters (All, ≠ Diffs,
-  = Same), Expand/Collapse, Swap, Refresh, Align/Unpair/Clear alignment. **Compare…** (or a double left-click on the sign between two facing rows; it reads the installed profiles' bookmarks again) works on the same component selected on both sides, once their
+  = Same), Expand/Collapse, Swap, Refresh, Align/Unpair/Clear alignment. **Compare…** (or a double left-click on the sign between two facing rows, or Enter while the pair is highlighted; a single click on the sign highlights both rows; it reads the installed profiles' bookmarks again) works on the same component selected on both sides, once their
   profiles face each other (matched by name, or aligned by hand): Bookmarks open the Bookmarks window, the others (Settings, Extensions, Sessions, Tab Manager Plus, Passwords) the Component window.
 - **Bookmarks window.** The main folders (Bookmarks bar, Other bookmarks, Mobile bookmarks) side by side, folders first and then bookmarks, each by name.
   Folders pair by name and bookmarks by address; a bookmark with another title differs. See [Copying bookmarks](#copying-bookmarks).
