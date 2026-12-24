@@ -234,40 +234,75 @@ public sealed class SessionsCompareViewModel
         Report((cut ? "Cut " : "Copied ") + Describe(items) + ": paste it on the other side.");
     }
 
-    /// <summary>Copies or moves the picked items into a new window of the other session.</summary>
+    /// <summary>
+    /// The item on the other side where <paramref name="item"/> belongs: the facing window or group of the current alignment; a tab goes to the facing group of its
+    /// group, else to the facing window of its window. Null when nothing faces it (then the other session is the target and a window is made).
+    /// </summary>
+    private SessionItem? Counterpart(SessionItem item)
+    {
+        if (item.Kind == SessionItemKind.Session) return ReferenceEquals(item, Left) ? Right : Left;
+        if (item.Kind == SessionItemKind.Tab)
+            return (item.Parent!.Kind == SessionItemKind.Group ? Counterpart(item.Parent) : null) ?? Counterpart(item.Up(SessionItemKind.Window)!);
+        foreach (var r in SessionAlignment.Align(this))
+        {
+            var facing = ReferenceEquals(r.Left, item) ? r.Right : ReferenceEquals(r.Right, item) ? r.Left : null;
+            if (facing is not null) return facing;
+            if (ReferenceEquals(r.Left, item) || ReferenceEquals(r.Right, item)) break; // a blank row faces it
+        }
+        return item.Kind == SessionItemKind.Group ? Counterpart(item.Parent!) : null;
+    }
+
+    /// <summary>Copies or moves the picked items to the facing window or group of the other session; only what has no facing window becomes a new window.</summary>
     public void SendToOtherSide(IEnumerable<SessionItem> picked, bool move)
     {
         var items = Carried(picked);
         if (items.Count == 0) { Report("Select something first.", false); return; }
         Copy(items, move);
-        Paste(ReferenceEquals(items[0].Root, Left) ? Right : Left);
+        Snapshot();
+        var other = ReferenceEquals(items[0].Root, Left) ? Right : Left;
+        var targets = items.Select(n => Counterpart(n) ?? other).ToList();
+        for (var i = 0; i < items.Count; i++) Place(items[i].Clone(false), targets[i]);
+        Finish(items.Count == 1 ? targets[0] : other);
     }
 
     /// <summary>
     /// Puts the waiting items into the other session at <paramref name="target"/>: on a tab after it, on a group or a window at its end, on the session in a new
-    /// window (a window goes after the window it is pasted on). A cut item is removed from its session. Pasting into the session they came from is refused.
+    /// window (a window goes after the window it is pasted on). A cut item is removed from its session. A target on the session they came from stands for the
+    /// facing item on the other side; without one the paste is refused.
     /// </summary>
     public void Paste(SessionItem target)
     {
         if (_clip.Count == 0) { Report("Nothing to paste: use Copy or Cut first.", false); return; }
-        if (ReferenceEquals(target.Root, _clipFrom)) { Report("Copy and Cut go to the other session. Reordering and regrouping are done in the browser; use Clear to remove.", false); return; }
-        Snapshot();
-        var session = target.Root; var onSession = target.Kind == SessionItemKind.Session;
-        foreach (var piece in _clip.Select(n => n.Clone(false)))
+        if (ReferenceEquals(target.Root, _clipFrom))
         {
-            SessionItem container; var index = int.MaxValue;
-            switch (piece.Kind)
-            {
-                case SessionItemKind.Window: container = session; index = onSession ? int.MaxValue : session.Children.IndexOf(target.Up(SessionItemKind.Window)!) + 1; break;
-                case SessionItemKind.Group or SessionItemKind.Tab when onSession: container = new SessionItem(SessionItemKind.Window, "Window"); session.Add(container); break;
-                case SessionItemKind.Group: container = target.Up(SessionItemKind.Window)!; index = target.Kind == SessionItemKind.Window ? int.MaxValue : container.Children.IndexOf(target.Up(SessionItemKind.Group) ?? target) + 1; break;
-                default:
-                    if (target.Kind == SessionItemKind.Tab) { container = target.Parent!; index = container.Children.IndexOf(target) + 1; }
-                    else container = target;
-                    break;
-            }
-            container.Insert(index == int.MaxValue ? container.Children.Count : index, piece);
+            var facing = Counterpart(target);
+            if (facing is null) { Report("Copy and Cut go to the other session. Reordering and regrouping are done in the browser; use Clear to remove.", false); return; }
+            target = facing;
         }
+        Snapshot();
+        foreach (var piece in _clip.Select(n => n.Clone(false))) Place(piece, target);
+        Finish(target);
+    }
+
+    private void Place(SessionItem piece, SessionItem target)
+    {
+        var session = target.Root; var onSession = target.Kind == SessionItemKind.Session;
+        SessionItem container; var index = int.MaxValue;
+        switch (piece.Kind)
+        {
+            case SessionItemKind.Window: container = session; index = onSession ? int.MaxValue : session.Children.IndexOf(target.Up(SessionItemKind.Window)!) + 1; break;
+            case SessionItemKind.Group or SessionItemKind.Tab when onSession: container = new SessionItem(SessionItemKind.Window, "Window"); session.Add(container); break;
+            case SessionItemKind.Group: container = target.Up(SessionItemKind.Window)!; index = target.Kind == SessionItemKind.Window ? int.MaxValue : container.Children.IndexOf(target.Up(SessionItemKind.Group) ?? target) + 1; break;
+            default:
+                if (target.Kind == SessionItemKind.Tab) { container = target.Parent!; index = container.Children.IndexOf(target) + 1; }
+                else container = target;
+                break;
+        }
+        container.Insert(index == int.MaxValue ? container.Children.Count : index, piece);
+    }
+
+    private void Finish(SessionItem target)
+    {
         foreach (var source in _cutSources) source.Parent?.Children.Remove(source);
         var text = (_cutSources.Count > 0 ? "Moved " : "Copied ") + Describe(_clip) + " into “" + target.Title + "”";
         _clip = _cutSources.Count > 0 ? [] : _clip; _cutSources = [];

@@ -32,18 +32,18 @@ public sealed class SessionsCompareWindow : Window
         {
             var b = new Button { Content = text }; ToolTip.SetTip(b, tip); b.Click += (_, _) => action(); bar.Children.Add(b);
         }
-        Add("Copy to other side", () => model.SendToOtherSide(Picked(), false), "Copies the selected tabs, groups or windows into a new window of the other session");
+        Add("Copy to other side", () => model.SendToOtherSide(Picked(), false), "Copies the selected tabs, groups or windows to the facing window or group of the other session");
         Add("Move to other side", () => model.SendToOtherSide(Picked(), true), "Moves them: they are removed here");
         Add("Copy", () => model.Copy(Picked(), false), "Remembers the selection; choose a place on the other side and paste there");
         Add("Cut", () => model.Copy(Picked(), true), "Like Copy, and the items are removed here when pasted");
-        Add("Paste on the other side", Paste, "Pastes after the selected tab, into the selected group or window, or into a new window of a selected session");
+        Add("Paste on the other side", Paste, "Pastes after the selected tab, into the selected group or window; picked on the source side it goes to the facing item of the other side");
         Add("Clear", () => model.Clear(Picked()), "Removes the selected tabs, groups or windows, or empties a selected session");
         Add("Align", AlignPicked, "Aligns the selected window or group on the left with the one on the right (a group only inside windows that face each other)");
         Add("Unpair", () => { foreach (var n in _pickedLeft.Concat(_pickedRight).ToList()) model.Unpair(n); }, "Ends an alignment made by hand for the selected items");
         Add("Clear alignment", model.ClearAlignment, "Removes every alignment made by hand");
         Add("Undo", model.Undo, "Takes back the last change"); Add("Redo", model.Redo, "Repeats the change that was taken back");
 
-        var body = new Border { BorderThickness = new(1), BorderBrush = new SolidColorBrush(Color.Parse("#40808080")), Margin = new(4), Child = new ScrollViewer { Content = _rows } };
+        var body = new Border { BorderThickness = new(1), BorderBrush = new SolidColorBrush(Color.Parse("#40808080")), Margin = new(4), Child = new ScrollViewer { Content = _rows, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled } };
         var note = new TextBlock
         {
             Text = "The middle column compares the facing rows: = same   ≠ differs   ◀ only on the left   ▶ only on the right; a blank row faces what the other side lacks.   Ctrl/Shift+click selects several; right-click for the menu. To align two windows (or two groups of aligned windows) by hand, select one on each side and press Align.\n"
@@ -120,7 +120,7 @@ public sealed class SessionsCompareWindow : Window
         }
         else line.Children.Add(new Border { Width = 14 });
         if (item is not null) line.Children.Add(CellContent(item));
-        var cell = new Border { Background = new SolidColorBrush(Color.Parse(tint)), Height = 24, BorderThickness = new(1), BorderBrush = Brushes.Transparent, Child = line, ContextMenu = Menu(left) };
+        var cell = new Border { Background = new SolidColorBrush(Color.Parse(tint)), Height = 24, BorderThickness = new(1), BorderBrush = Brushes.Transparent, ClipToBounds = true, Child = line, ContextMenu = Menu(left) };
         cell.PointerPressed += (_, e) => Pressed(r, left, e);
         _cells.Add((cell, item, left));
         return cell;
@@ -172,7 +172,7 @@ public sealed class SessionsCompareWindow : Window
             grid.Children.Add(Cell(r, true)); grid.Children.Add(middle); grid.Children.Add(rightCell);
             _rows.Children.Add(grid);
         }
-        _log.ItemsSource = _model.Log.ToList();
+        var log = _model.Log.ToList(); _log.ItemsSource = log; _log.IsVisible = log.Count > 0;
         _status.Text = _model.Status;
     }
 }

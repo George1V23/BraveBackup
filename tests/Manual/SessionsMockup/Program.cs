@@ -5,7 +5,6 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Threading;
 using BraveBackup.Backup.Compare;
 using BraveBackup.Core.Portable;
 using BraveBackup.UI;
@@ -16,13 +15,8 @@ return AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont()
     .AfterSetup(_ => ((IClassicDesktopStyleApplicationLifetime)Application.Current!.ApplicationLifetime!).Startup += (_, _) =>
     {
         var desktop = (IClassicDesktopStyleApplicationLifetime)Application.Current!.ApplicationLifetime!;
-        desktop.MainWindow!.IsVisible = false;
-        Dispatcher.UIThread.Post(() =>
-        {
-            var window = new SessionsCompareWindow(new SessionsCompareViewModel(Component(Session(true)), Component(Session(false)), "Session A", "Session B"));
-            window.Closed += (_, _) => desktop.Shutdown();
-            window.Show();
-        });
+        // The app's own main window is replaced, so the lifetime shows only the comparison window and exits when it closes.
+        desktop.MainWindow = new SessionsCompareWindow(new SessionsCompareViewModel(Component(Session(true)), Component(Session(false)), "Session A", "Session B"));
     }).StartWithClassicDesktopLifetime(args);
 
 static CompareNode Component(PortableSession session) =>

@@ -45,7 +45,7 @@ public sealed class SessionsCompareViewModelTests
     {
         var vm = Open();
         vm.SendToOtherSide([Find(vm.Left, "Work")], move: false);
-        Assert.Equal(2, vm.Right.Children.Count); Assert.Equal(["A", "B"], Find(vm.Right, "Work").Children.Select(c => c.Title));   // a new window holds the group
+        Assert.Single(vm.Right.Children); Assert.Equal(["A", "B"], Find(vm.Right, "Work").Children.Select(c => c.Title));         // the facing window holds the group, no new window
         Assert.NotNull(Find(vm.Left, "Work"));                                                                                      // copy keeps it
 
         vm.SendToOtherSide([Find(vm.Left, "C")], move: true);
@@ -55,13 +55,14 @@ public sealed class SessionsCompareViewModelTests
     }
 
     [Fact]
-    public void PasteOnATabPutsTheCopyAfterItAndPastingIntoTheSourceSessionIsRefused()
+    public void PasteOnATabPutsTheCopyAfterItAndAPickOnTheSourceSideMeansTheFacingItem()
     {
         var vm = Open();
         vm.Copy([Find(vm.Left, "C")], cut: false);
-        vm.Paste(Find(vm.Left, "A")); Assert.Contains("other session", vm.Status); Assert.Single(Enumerate(vm.Left), n => n.Title == "C");
+        vm.Paste(Find(vm.Left, "A"));                                                                            // A is in the group Work, which faces nothing: its window's counterpart gets it
+        Assert.Single(Enumerate(vm.Left), n => n.Title == "C"); Assert.Equal(["A other", "E", "C"], vm.Right.Children[0].Children.Select(c => c.Title));
         vm.Paste(Find(vm.Right, "A other"));
-        Assert.Equal(["A other", "C", "E"], vm.Right.Children[0].Children.Select(c => c.Title));
+        Assert.Equal(["A other", "C", "E", "C"], vm.Right.Children[0].Children.Select(c => c.Title));
     }
 
     [Fact]
