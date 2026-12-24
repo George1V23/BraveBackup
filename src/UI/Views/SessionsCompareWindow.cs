@@ -17,6 +17,7 @@ public sealed class SessionsCompareWindow : Window
     private static readonly string[] Palette = ["#8E8E93", "#3B82F6", "#EF4444", "#F59E0B", "#10B981", "#EC4899", "#8B5CF6", "#06B6D4", "#F97316"];
     private readonly SessionsCompareViewModel _model;
     private readonly StackPanel _rows = new();
+    private readonly ScrollViewer _scroll = new() { HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
     private readonly List<(Border Cell, SessionItem? Item, bool Left)> _cells = [];
     private readonly HashSet<SessionItem> _pickedLeft = [], _pickedRight = [];
     private SessionItem? _anchor;
@@ -43,7 +44,8 @@ public sealed class SessionsCompareWindow : Window
         Add("Clear alignment", model.ClearAlignment, "Removes every alignment made by hand");
         Add("Undo", model.Undo, "Takes back the last change"); Add("Redo", model.Redo, "Repeats the change that was taken back");
 
-        var body = new Border { BorderThickness = new(1), BorderBrush = new SolidColorBrush(Color.Parse("#40808080")), Margin = new(4), Child = new ScrollViewer { Content = _rows, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled } };
+        _scroll.Content = _rows;
+        var body = new Border { BorderThickness = new(1), BorderBrush = new SolidColorBrush(Color.Parse("#40808080")), Margin = new(4), Child = _scroll };
         var note = new TextBlock
         {
             Text = "The middle column compares the facing rows: = same   ≠ differs   ◀ only on the left   ▶ only on the right; a blank row faces what the other side lacks.   Ctrl/Shift+click selects several; right-click for the menu. To align two windows (or two groups of aligned windows) by hand, select one on each side and press Align.\n"
@@ -115,7 +117,7 @@ public sealed class SessionsCompareWindow : Window
         if (item is { Children.Count: > 0 })
         {
             var arrow = new TextBlock { Text = item.IsExpanded ? "▾" : "▸", Width = 14, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.7 };
-            arrow.PointerPressed += (_, e) => { foreach (var side in new[] { r.Left, r.Right }) if (side is not null) side.IsExpanded = !item.IsExpanded; e.Handled = true; Refresh(); };
+            arrow.PointerPressed += (_, e) => { var open = !item.IsExpanded; foreach (var side in new[] { r.Left, r.Right }) if (side is not null) side.IsExpanded = open; e.Handled = true; Refresh(); };
             line.Children.Add(arrow);
         }
         else line.Children.Add(new Border { Width = 14 });
@@ -155,6 +157,7 @@ public sealed class SessionsCompareWindow : Window
 
     private void Refresh()
     {
+        var offset = _scroll.Offset; // a rebuild must not jump back to the top
         _rows.Children.Clear(); _cells.Clear(); _pickedLeft.Clear(); _pickedRight.Clear(); _anchor = null;
         foreach (var r in SessionAlignment.Align(_model))
         {
@@ -174,5 +177,6 @@ public sealed class SessionsCompareWindow : Window
         }
         var log = _model.Log.ToList(); _log.ItemsSource = log; _log.IsVisible = log.Count > 0;
         _status.Text = _model.Status;
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => _scroll.Offset = offset, Avalonia.Threading.DispatcherPriority.Loaded);
     }
 }
