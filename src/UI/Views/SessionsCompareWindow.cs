@@ -28,34 +28,8 @@ public sealed class SessionsCompareWindow : Window
     {
         _model = model;
         Title = "Compare sessions"; Width = 1150; Height = 700; MinWidth = 720; MinHeight = 400; WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new(6) };
-        void Add(string text, Action action, string tip)
-        {
-            var b = new Button { Content = text }; ToolTip.SetTip(b, tip); b.Click += (_, _) => action(); bar.Children.Add(b);
-        }
-        Add("Copy to other side", () => model.SendToOtherSide(Picked(), false), "Copies the selected tabs, groups or windows to the facing window or group of the other session");
-        Add("Move to other side", () => model.SendToOtherSide(Picked(), true), "Moves them: they are removed here");
-        Add("Copy", () => model.Copy(Picked(), false), "Remembers the selection; choose a place on the other side and paste there");
-        Add("Cut", () => model.Copy(Picked(), true), "Like Copy, and the items are removed here when pasted");
-        Add("Paste on the other side", Paste, "Pastes after the selected tab, into the selected group or window; picked on the source side it goes to the facing item of the other side");
-        Add("Clear", () => model.Clear(Picked()), "Removes the selected tabs, groups or windows, or empties a selected session");
-        Add("Align", AlignPicked, "Aligns the selected window or group on the left with the one on the right (a group only inside windows that face each other)");
-        Add("Unpair", () => { foreach (var n in _pickedLeft.Concat(_pickedRight).ToList()) model.Unpair(n); }, "Ends an alignment made by hand for the selected items");
-        Add("Clear alignment", model.ClearAlignment, "Removes every alignment made by hand");
-        Add("Undo", model.Undo, "Takes back the last change"); Add("Redo", model.Redo, "Repeats the change that was taken back");
-
         _scroll.Content = _rows;
-        var body = new Border { BorderThickness = new(1), BorderBrush = new SolidColorBrush(Color.Parse("#40808080")), Margin = new(4), Child = _scroll };
-        var note = new TextBlock
-        {
-            Text = "The middle column compares the facing rows: = same   ≠ differs   ◀ only on the left   ▶ only on the right; a blank row faces what the other side lacks.   Ctrl/Shift+click selects several; right-click for the menu. To align two windows (or two groups of aligned windows) by hand, select one on each side and press Align.\n"
-                 + "Reordering, pinning and grouping are done in the browser. These changes stay in this window: writing a session into Brave is not supported yet, closing the window discards them.",
-            Opacity = 0.65, FontSize = 11, Margin = new(6, 0), TextWrapping = TextWrapping.Wrap
-        };
-        var dock = new DockPanel();
-        DockPanel.SetDock(bar, Dock.Top); DockPanel.SetDock(_log, Dock.Bottom); DockPanel.SetDock(_status, Dock.Bottom); DockPanel.SetDock(note, Dock.Bottom);
-        dock.Children.Add(bar); dock.Children.Add(_log); dock.Children.Add(_status); dock.Children.Add(note); dock.Children.Add(body);
-        Content = dock;
+        Content = new Border { BorderThickness = new(1), BorderBrush = new SolidColorBrush(Color.Parse("#40808080")), Child = _scroll };
         model.Changed += Refresh; Closed += (_, _) => model.Changed -= Refresh;
         Refresh();
     }
@@ -117,7 +91,7 @@ public sealed class SessionsCompareWindow : Window
         if (item is { Children.Count: > 0 })
         {
             var arrow = new TextBlock { Text = item.IsExpanded ? "▾" : "▸", Width = 14, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.7 };
-            arrow.PointerPressed += (_, e) => { var open = !item.IsExpanded; foreach (var side in new[] { r.Left, r.Right }) if (side is not null) side.IsExpanded = open; e.Handled = true; Refresh(); };
+            arrow.PointerPressed += (_, e) => { Toggle(r, item); e.Handled = true; };
             line.Children.Add(arrow);
         }
         else line.Children.Add(new Border { Width = 14 });
@@ -128,8 +102,17 @@ public sealed class SessionsCompareWindow : Window
         return cell;
     }
 
+    /// <summary>Expands or collapses <paramref name="item"/> and the item facing it, so both sides stay in step.</summary>
+    private void Toggle(SessionRow r, SessionItem item)
+    {
+        var open = !item.IsExpanded;
+        foreach (var side in new[] { r.Left, r.Right }) if (side is not null) side.IsExpanded = open;
+        Refresh();
+    }
+
     private void Pressed(SessionRow r, bool left, Avalonia.Input.PointerPressedEventArgs e)
     {
+        if (e.ClickCount == 2 && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && (left ? r.Left : r.Right) is { Children.Count: > 0 } twice) { Toggle(r, twice); e.Handled = true; return; } // double-click expands or collapses
         var item = (left ? r.Left : r.Right) ?? (left ? r.Right : r.Left); // a blank row stands for the item that faces it
         if (item is null) return;
         var onLeft = (left ? r.Left : r.Right) is not null ? left : !left;
