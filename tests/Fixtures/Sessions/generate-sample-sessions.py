@@ -58,10 +58,16 @@ def build_a():
     s.add(2, 2, 'https://flights.example.test/', 'Flights', group='travel')
     s.add(2, 3, 'https://hotels.example.test/', 'Hotels', group='travel')
     s.select(2, 0)
-    # Window 3: popup; window 4: app window; window 5: only here, holding a group without stored title/colour and a tab without title
+    # Window 3: popup; window 4: app window
     s.window(3, 1); s.add(3, 0, 'https://chat.example.test/', 'Chat popup'); s.select(3, 0)
     s.window(4, 2); s.add(4, 0, 'https://notes.example.test/', 'Notes app'); s.select(4, 0)
-    s.window(5, 0); s.group('plain'); s.add(5, 0, 'https://untitled.example.test/', '', group='plain'); s.add(5, 1, 'https://lonely.example.test/', 'Lonely'); s.select(5, 1)
+    # Window 5: two groups with the same title and colour in one window (B has only the first); window 6: the same title and colour again in another window
+    s.window(5, 0); s.group('dupe1', 'Dupe', 3); s.group('dupe2', 'Dupe', 3)
+    s.add(5, 0, 'https://d1.example.test/', 'D1', group='dupe1'); s.add(5, 1, 'https://d2.example.test/', 'D2', group='dupe1')
+    s.add(5, 2, 'https://d3.example.test/', 'D3', group='dupe2'); s.add(5, 3, 'https://d4.example.test/', 'D4', group='dupe2'); s.select(5, 0)
+    s.window(6, 0); s.group('dupe3', 'Dupe', 3); s.add(6, 0, 'https://e1.example.test/', 'E1', group='dupe3'); s.add(6, 1, 'https://e2.example.test/', 'E2', group='dupe3'); s.select(6, 0)
+    # Window 7: only here, holding a group without stored title/colour and a tab without title
+    s.window(7, 0); s.group('plain'); s.add(7, 0, 'https://untitled.example.test/', '', group='plain'); s.add(7, 1, 'https://lonely.example.test/', 'Lonely'); s.select(7, 1)
     s.active(1); s.cmd(255)   # initial-state marker: the file counts as fully persisted
     return s.f
 
@@ -90,6 +96,9 @@ def build_b():
     # Window 3: the same popup; no app window; window 4 is only here (devtools-sized popup type 4 = app popup)
     s.window(3, 1); s.add(3, 0, 'https://chat.example.test/', 'Chat popup'); s.select(3, 0)
     s.window(4, 4); s.add(4, 0, 'https://only-b-app.example.test/', 'App popup only in B'); s.select(4, 0)
+    s.window(5, 0); s.group('dupe1', 'Dupe', 3)
+    s.add(5, 0, 'https://d1.example.test/', 'D1', group='dupe1'); s.add(5, 1, 'https://d2.example.test/', 'D2', group='dupe1'); s.select(5, 0)
+    s.window(6, 0); s.group('dupe3', 'Dupe', 3); s.add(6, 0, 'https://e1.example.test/', 'E1', group='dupe3'); s.add(6, 1, 'https://e2.example.test/', 'E2', group='dupe3'); s.select(6, 0)
     s.active(2); s.cmd(255)   # initial-state marker: the file counts as fully persisted
     return s.f
 

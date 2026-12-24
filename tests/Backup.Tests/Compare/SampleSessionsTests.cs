@@ -23,9 +23,9 @@ public sealed class SampleSessionsTests : IDisposable
     {
         var a = Read("Sessions-A.bravebackup"); var b = Read("Sessions-B.bravebackup");
         Assert.All(a.Children, w => Assert.All(w.Children, tab => Assert.Empty(tab.Children)));                // windows hold their tabs directly, groups do not add a level
-        Assert.Equal(5, a.Children.Count); Assert.Equal(4, b.Children.Count);                                   // windows
-        Assert.Equal(["Work", "Reading", "Travel", "Group"], All(a).Where(n => n.SessionTab?.Group is not null).Select(n => n.SessionTab!.Group!).DistinctBy(g => g.Id).Select(g => g.Title ?? "Group"));   // incl. one stored without title
-        Assert.Equal(["Work", "Reading", "Trip"], All(b).Where(n => n.SessionTab?.Group is not null).Select(n => n.SessionTab!.Group!).DistinctBy(g => g.Id).Select(g => g.Title ?? "Group"));
+        Assert.Equal(7, a.Children.Count); Assert.Equal(6, b.Children.Count);                                   // windows
+        Assert.Equal(["Work", "Reading", "Travel", "Dupe", "Dupe", "Dupe", "Group"], All(a).Where(n => n.SessionTab?.Group is not null).Select(n => n.SessionTab!.Group!).DistinctBy(g => g.Id).Select(g => g.Title ?? "Group"));   // incl. one stored without title
+        Assert.Equal(["Work", "Reading", "Trip", "Dupe", "Dupe"], All(b).Where(n => n.SessionTab?.Group is not null).Select(n => n.SessionTab!.Group!).DistinctBy(g => g.Id).Select(g => g.Title ?? "Group"));
         Assert.Equal(2, All(a).Count(n => n.SessionTab?.Pinned == true));
         Assert.Contains(All(a), n => n.Key == "https://only-a.example.test/"); Assert.DoesNotContain(All(b), n => n.Key == "https://only-a.example.test/");
         Assert.Contains(All(b), n => n.Key == "https://only-b.example.test/");

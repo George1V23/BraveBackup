@@ -66,6 +66,16 @@ public sealed class SessionsCompareViewModelTests
     }
 
     [Fact]
+    public void TwoGroupsWithTheSameTitleInOneWindowPairInOrderAndTheExtraOneFacesBlankRows()
+    {
+        var g1 = new SessionGroupData("g1", "Dupe", 3, false); var g2 = new SessionGroupData("g2", "Dupe", 3, false);
+        var left = Component(new SessionWindowData(1, 1, null, [Tab(1, 0, "https://a.test/", "A", group: "g1"), Tab(2, 1, "https://b.test/", "B", group: "g2")], [g1, g2]));
+        var right = Component(new SessionWindowData(1, 1, null, [Tab(1, 0, "https://a.test/", "A", group: "g1")], [g1]));
+        var map = SessionAlignment.Align(new SessionsCompareViewModel(left, right, "L", "R")).Select(r => $"{r.Left?.Title ?? "-"}|{r.Sign}|{r.Right?.Title ?? "-"}").ToList();
+        Assert.Equal(["L|≠|R", "Window 1|≠|Window 1", "Dupe|=|Dupe", "A|=|A", "Dupe|◀|-", "B|◀|-"], map);
+    }
+
+    [Fact]
     public void PasteOnATabPutsTheCopyAfterItAndAPickOnTheSourceSideMeansTheFacingItem()
     {
         var vm = Open();

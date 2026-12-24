@@ -47,6 +47,12 @@ static PortableSession Session(bool a)
         : Window(2, 0, [Tab(0, "videos", "Videos"), Tab(1, "music", "Music"), Tab(2, "flights", "Flights", group: "travel"), Tab(3, "hotels", "Hotels")], "travel"));
     windows.Add(Window(3, 1, [Tab(0, "chat-popup", "Chat popup")]));
     windows.Add(a ? Window(4, 2, [Tab(0, "notes", "Notes app")]) : Window(4, 4, [Tab(0, "only-b-app", "App popup only in B")]));
+    // two groups with the same title and colour in one window (B has only the first), and the same title and colour in another window
+    Group("dupe1", "Dupe", 3); Group("dupe2", "Dupe", 3); Group("dupe3", "Dupe", 3);
+    windows.Add(a
+        ? Window(8, 0, [Tab(0, "d1", "D1", group: "dupe1"), Tab(1, "d2", "D2", group: "dupe1"), Tab(2, "d3", "D3", group: "dupe2"), Tab(3, "d4", "D4", group: "dupe2")], "dupe1", "dupe2")
+        : Window(8, 0, [Tab(0, "d1", "D1", group: "dupe1"), Tab(1, "d2", "D2", group: "dupe1")], "dupe1"));
+    windows.Add(Window(9, 0, [Tab(0, "e1", "E1", group: "dupe3"), Tab(1, "e2", "E2", group: "dupe3")], "dupe3"));
     if (a)
     {
         // only in A: a group the source stored without title, a tab without title, and groups of the remaining colours

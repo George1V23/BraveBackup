@@ -42,6 +42,8 @@ written by `tests/Fixtures/Sessions/generate-sample-sessions.py`; `SampleDataGen
 | 2 (normal) | Videos, Music; group Travel: Flights, Hotels | Videos, Music; group Trip: Flights; loose Hotels | identical tabs, renamed group, tab grouped on one side and loose on the other |
 | 3 (popup) | Chat popup | Chat popup | identical popup window |
 | 4 | app window: Notes app | app popup window: App popup only in B | window of another type at the same position |
-| 5 (normal) | group without stored title/colour (untitled tab) + Lonely | - | window only in A, group without metadata, tab with an empty title |
+| 5 (normal) | two groups both titled Dupe (same colour): D1, D2 and D3, D4 | one group Dupe: D1, D2 | two groups with the same title and colour in one window: they pair in order, the second faces blank rows |
+| 6 (normal) | group Dupe (same colour): E1, E2 | group Dupe: E1, E2 | the same title and colour in a separate window (a group never belongs to two windows) |
+| 7 (normal) | group without stored title/colour (untitled tab) + Lonely | - | window only in A, group without metadata, tab with an empty title |
 
 Regenerate with `python3 tests/Fixtures/Sessions/generate-sample-sessions.py` then `dotnet run --project tests/Manual/SampleDataGenerator` (this rewrites all backups and exports; put back the ones you did not mean to change with `git checkout -- <file>`).
