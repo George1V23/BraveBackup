@@ -34,6 +34,8 @@ public sealed class SessionItem(SessionItemKind kind, string title, string url =
     public int Color { get; } = color;
     /// <summary>Gets or sets whether the node is shown open.</summary>
     public bool IsExpanded { get; set; } = true;
+    /// <summary>Gets or sets the number that ties a window or group to the one aligned with it by hand on the other side (null: aligned automatically).</summary>
+    public int? PairId { get; set; }
     /// <summary>Gets the parent node; null for a session.</summary>
     public SessionItem? Parent { get; private set; }
     /// <summary>Gets the child nodes in display order.</summary>
@@ -54,10 +56,10 @@ public sealed class SessionItem(SessionItemKind kind, string title, string url =
     /// <summary>Gets every tab at or below this node.</summary>
     public IEnumerable<SessionItem> Tabs() => Kind == SessionItemKind.Tab ? [this] : Children.SelectMany(c => c.Tabs());
 
-    internal SessionItem Clone()
+    internal SessionItem Clone(bool keepPair = true)
     {
-        var copy = new SessionItem(Kind, Title, Url, Pinned, Color) { IsExpanded = IsExpanded };
-        foreach (var c in Children) copy.Add(c.Clone());
+        var copy = new SessionItem(Kind, Title, Url, Pinned, Color) { IsExpanded = IsExpanded, PairId = keepPair ? PairId : null };
+        foreach (var c in Children) copy.Add(c.Clone(keepPair));
         return copy;
     }
 }
@@ -168,6 +170,50 @@ public sealed class SessionsCompareViewModel
     /// <summary>Repeats the change that was taken back.</summary>
     public void Redo() { if (_redo.Count == 0) return; _undo.Push((Left, Right)); (Left, Right) = _redo.Pop(); Forget(); Report("Redo"); }
 
+    /// <summary>
+    /// Whether the two items can be aligned by hand: one on each side, both windows or both groups, and a group only inside windows that are aligned with
+    /// each other. <paramref name="why"/> says what is missing when not.
+    /// </summary>
+    public bool CanAlign(SessionItem a, SessionItem b, out string why)
+    {
+        why = "";
+        var (l, r) = ReferenceEquals(a.Root, Left) ? (a, b) : (b, a);
+        if (!ReferenceEquals(l.Root, Left) || !ReferenceEquals(r.Root, Right)) why = "Pick one item on each side.";
+        else if (l.Kind != r.Kind || l.Kind is not (SessionItemKind.Window or SessionItemKind.Group)) why = "Only two windows or two groups can be aligned.";
+        else if (l.Kind == SessionItemKind.Group && !SessionAlignment.Align(this).Any(row => ReferenceEquals(row.Left, l.Parent) && ReferenceEquals(row.Right, r.Parent)))
+            why = "Align their windows first: a group can only be aligned with a group of the facing window.";
+        return why.Length == 0;
+    }
+
+    /// <summary>Aligns two windows or two groups by hand (see <see cref="CanAlign"/>); what they were facing before is left without a partner.</summary>
+    public void AlignPair(SessionItem a, SessionItem b)
+    {
+        if (!CanAlign(a, b, out var why)) { Report(why, false); return; }
+        var (l, r) = ReferenceEquals(a.Root, Left) ? (a, b) : (b, a);
+        Unpair(l, false); Unpair(r, false);
+        var id = Enumerable.Range(0, 1).Concat(All(Left).Concat(All(Right)).Select(n => n.PairId ?? 0)).Max() + 1;
+        l.PairId = r.PairId = id;
+        Report($"Aligned \"{l.Title}\" with \"{r.Title}\"", false);
+    }
+
+    /// <summary>Ends an alignment made by hand for this item and its partner (they pair automatically again).</summary>
+    public void Unpair(SessionItem item) => Unpair(item, true);
+
+    private void Unpair(SessionItem item, bool report)
+    {
+        if (item.PairId is not { } id) { if (report) Report("That item is aligned automatically.", false); return; }
+        foreach (var n in All(Left).Concat(All(Right)).Where(n => n.PairId == id)) n.PairId = null;
+        if (report) Report("Alignment by hand removed", false);
+    }
+
+    /// <summary>Removes every alignment made by hand.</summary>
+    public void ClearAlignment() { foreach (var n in All(Left).Concat(All(Right))) n.PairId = null; Report("Alignment by hand cleared", false); }
+
+    /// <summary>Gets whether any alignment by hand exists.</summary>
+    public bool HasManualAlignment => All(Left).Concat(All(Right)).Any(n => n.PairId is not null);
+
+    private static IEnumerable<SessionItem> All(SessionItem n) => new[] { n }.Concat(n.Children.SelectMany(All));
+
     private void Forget() { _clip = []; _cutSources = []; _clipFrom = null; }
 
     // A session travels as its windows; an item inside a picked item travels with it.
@@ -184,7 +230,7 @@ public sealed class SessionsCompareViewModel
     {
         var items = Carried(picked);
         if (items.Count == 0) { Report("Select something first.", false); return; }
-        _clip = items.Select(n => n.Clone()).ToList(); _cutSources = cut ? items : []; _clipFrom = items[0].Root;
+        _clip = items.Select(n => n.Clone(false)).ToList(); _cutSources = cut ? items : []; _clipFrom = items[0].Root;
         Report((cut ? "Cut " : "Copied ") + Describe(items) + ": paste it on the other side.");
     }
 
@@ -207,7 +253,7 @@ public sealed class SessionsCompareViewModel
         if (ReferenceEquals(target.Root, _clipFrom)) { Report("Copy and Cut go to the other session. Reordering and regrouping are done in the browser; use Clear to remove.", false); return; }
         Snapshot();
         var session = target.Root; var onSession = target.Kind == SessionItemKind.Session;
-        foreach (var piece in _clip.Select(n => n.Clone()))
+        foreach (var piece in _clip.Select(n => n.Clone(false)))
         {
             SessionItem container; var index = int.MaxValue;
             switch (piece.Kind)

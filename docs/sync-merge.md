@@ -37,6 +37,8 @@ Each side is one root:
   the browser: **Copy/Move to other side**, **Copy/Cut/Paste** on the other session, **Clear** (tab, group, window or the whole session), Undo/Redo. A group
   travels with its tabs; a window or group pasted on a session becomes a new window. Pasting into the session it came from is refused. Changes are a working copy
   in memory and are **not written to Brave**: the native session format is undocumented (rules 11-12), so a write path needs a research note and fixture first.
+  **Align** pairs the one window (or group) picked on each side by hand (🔗 in the sign column); a group can be aligned only with a group of the facing window, so align the windows first. **Unpair** frees
+  a hand pair, **Clear alignment** all of them; automatic pairs cannot be unpaired. `tests/Manual/SessionsMockup` opens this same window on made-up sessions covering every component and case (`dotnet run --project tests/Manual/SessionsMockup`).
 - **Bookmarks window.** The main folders (Bookmarks bar, Other bookmarks, Mobile bookmarks) side by side, folders first and then bookmarks, each by name.
   Folders pair by name and bookmarks by address; a bookmark with another title differs. See [Copying bookmarks](#copying-bookmarks).
 - **Sources.** A source (installation, backup or export folder) is on one side only: the other list shows it greyed out, and picking the same file or folder with

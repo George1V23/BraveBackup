@@ -91,4 +91,31 @@ public sealed class SessionsCompareViewModelTests
         vm.Left.Children[0].IsExpanded = false;
         Assert.DoesNotContain(SessionAlignment.Align(vm), r => r.Left?.Title == "Pin");
     }
+
+    [Fact]
+    public void WindowsAndGroupsCanBeAlignedByHandAndAGroupOnlyInsideAlignedWindows()
+    {
+        var vm = Open();
+        var (w1, w2) = (vm.Left.Children[0], vm.Left.Children[1]);
+        Assert.False(vm.CanAlign(w1, w2, out _));                                                            // two items on one side
+        Assert.False(vm.CanAlign(w1, Find(vm.Right, "A other"), out _));                                      // a window with a tab
+
+        vm.AlignPair(w2, vm.Right.Children[0]);                                                               // left Window 2 with right Window 1
+        var map = SessionAlignment.Align(vm).Select(r => $"{r.Left?.Title ?? "-"}|{r.Right?.Title ?? "-"}|{r.Manual}").ToList();
+        Assert.Contains("Window 2|Window 1|True", map); Assert.Contains("Window 1|-|False", map);             // the old partner is left without one
+        Assert.True(vm.HasManualAlignment);
+
+        vm.SendToOtherSide([Find(vm.Left, "Work")], move: false);                                              // the right side gets a group in a new window
+        var (leftGroup, rightGroup) = (Find(vm.Left, "Work"), Find(vm.Right, "Work"));
+        Assert.False(vm.CanAlign(leftGroup, rightGroup, out var why)); Assert.Contains("windows first", why);
+        vm.AlignPair(vm.Left.Children[0], vm.Right.Children[1]);
+        Assert.True(vm.CanAlign(leftGroup, rightGroup, out _));
+        vm.AlignPair(leftGroup, rightGroup);
+        Assert.Contains(SessionAlignment.Align(vm), r => ReferenceEquals(r.Left, leftGroup) && ReferenceEquals(r.Right, rightGroup) && r.Manual);
+
+        vm.Undo();                                                                                            // the alignment travels with the snapshot
+        Assert.True(vm.HasManualAlignment);
+        vm.ClearAlignment(); Assert.False(vm.HasManualAlignment);
+        Assert.Contains("Window 1|Window 1|False", SessionAlignment.Align(vm).Select(r => $"{r.Left?.Title}|{r.Right?.Title}|{r.Manual}"));
+    }
 }

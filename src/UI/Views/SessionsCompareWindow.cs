@@ -18,7 +18,7 @@ public sealed class SessionsCompareWindow : Window
     private readonly SessionsCompareViewModel _model;
     private readonly StackPanel _rows = new();
     private readonly List<(Border Cell, SessionItem? Item, bool Left)> _cells = [];
-    private readonly HashSet<SessionItem> _picked = [];
+    private readonly HashSet<SessionItem> _pickedLeft = [], _pickedRight = [];
     private SessionItem? _anchor;
     private readonly TextBlock _status = new() { Opacity = 0.8, Margin = new(6, 4), TextWrapping = TextWrapping.Wrap };
     private readonly ListBox _log = new() { Height = 90 };
@@ -38,12 +38,15 @@ public sealed class SessionsCompareWindow : Window
         Add("Cut", () => model.Copy(Picked(), true), "Like Copy, and the items are removed here when pasted");
         Add("Paste on the other side", Paste, "Pastes after the selected tab, into the selected group or window, or into a new window of a selected session");
         Add("Clear", () => model.Clear(Picked()), "Removes the selected tabs, groups or windows, or empties a selected session");
+        Add("Align", AlignPicked, "Aligns the selected window or group on the left with the one on the right (a group only inside windows that face each other)");
+        Add("Unpair", () => { foreach (var n in _pickedLeft.Concat(_pickedRight).ToList()) model.Unpair(n); }, "Ends an alignment made by hand for the selected items");
+        Add("Clear alignment", model.ClearAlignment, "Removes every alignment made by hand");
         Add("Undo", model.Undo, "Takes back the last change"); Add("Redo", model.Redo, "Repeats the change that was taken back");
 
         var body = new Border { BorderThickness = new(1), BorderBrush = new SolidColorBrush(Color.Parse("#40808080")), Margin = new(4), Child = new ScrollViewer { Content = _rows } };
         var note = new TextBlock
         {
-            Text = "The middle column compares the facing rows: = same   ≠ differs   ◀ only on the left   ▶ only on the right; a blank row faces what the other side lacks.   Ctrl/Shift+click selects several; right-click for the menu.\n"
+            Text = "The middle column compares the facing rows: = same   ≠ differs   ◀ only on the left   ▶ only on the right; a blank row faces what the other side lacks.   Ctrl/Shift+click selects several; right-click for the menu. To align two windows (or two groups of aligned windows) by hand, select one on each side and press Align.\n"
                  + "Reordering, pinning and grouping are done in the browser. These changes stay in this window: writing a session into Brave is not supported yet, closing the window discards them.",
             Opacity = 0.65, FontSize = 11, Margin = new(6, 0), TextWrapping = TextWrapping.Wrap
         };
@@ -55,9 +58,17 @@ public sealed class SessionsCompareWindow : Window
         Refresh();
     }
 
-    private List<SessionItem> Picked() => _picked.ToList();
+    private HashSet<SessionItem> Side(bool left) => left ? _pickedLeft : _pickedRight;
+
+    private List<SessionItem> Picked() => Side(_leftActive).ToList();
 
     private bool _leftActive = true;
+
+    private void AlignPicked()
+    {
+        if (_pickedLeft.Count != 1 || _pickedRight.Count != 1) { _status.Text = "Select one window or group on each side to align them."; return; }
+        _model.AlignPair(_pickedLeft.Single(), _pickedRight.Single());
+    }
 
     private void Paste() { if (Picked().FirstOrDefault() is { } target) _model.Paste(target); else _status.Text = "Select the place on the other side first."; }
 
@@ -122,40 +133,43 @@ public sealed class SessionsCompareWindow : Window
         var onLeft = (left ? r.Left : r.Right) is not null ? left : !left;
         var right = e.GetCurrentPoint(this).Properties.IsRightButtonPressed;
         var modifiers = e.KeyModifiers;
-        if (_leftActive != onLeft) _picked.Clear();
         _leftActive = onLeft;
-        if (right && _picked.Contains(item)) { }
-        else if (modifiers.HasFlag(Avalonia.Input.KeyModifiers.Control)) { if (!_picked.Remove(item)) _picked.Add(item); _anchor = item; }
+        var picked = Side(onLeft);
+        if (right && picked.Contains(item)) { }
+        else if (modifiers.HasFlag(Avalonia.Input.KeyModifiers.Control)) { if (!picked.Remove(item)) picked.Add(item); _anchor = item; }
         else if (modifiers.HasFlag(Avalonia.Input.KeyModifiers.Shift) && _anchor is not null)
         {
             var side = _cells.Where(c => c.Left == onLeft && c.Item is not null).Select(c => c.Item!).ToList();
             var a = side.IndexOf(_anchor); var b = side.IndexOf(item);
-            if (a >= 0 && b >= 0) { _picked.Clear(); foreach (var x in side.Skip(Math.Min(a, b)).Take(Math.Abs(a - b) + 1)) _picked.Add(x); }
+            if (a >= 0 && b >= 0) { picked.Clear(); foreach (var x in side.Skip(Math.Min(a, b)).Take(Math.Abs(a - b) + 1)) picked.Add(x); }
         }
-        else { _picked.Clear(); _picked.Add(item); _anchor = item; }
+        else { picked.Clear(); picked.Add(item); _anchor = item; }
         ShowPicked();
     }
 
     private void ShowPicked()
     {
         var accent = new SolidColorBrush(Color.Parse("#3B82F6"));
-        foreach (var (cell, item, _) in _cells) cell.BorderBrush = item is not null && _picked.Contains(item) ? accent : Brushes.Transparent;
+        foreach (var (cell, item, _) in _cells) cell.BorderBrush = item is not null && (_pickedLeft.Contains(item) || _pickedRight.Contains(item)) ? accent : Brushes.Transparent;
     }
 
     private void Refresh()
     {
-        _rows.Children.Clear(); _cells.Clear(); _picked.Clear(); _anchor = null;
+        _rows.Children.Clear(); _cells.Clear(); _pickedLeft.Clear(); _pickedRight.Clear(); _anchor = null;
         foreach (var r in SessionAlignment.Align(_model))
         {
             var grid = new Grid { ColumnDefinitions = new("*,40,*") };
             var sign = new TextBlock
             {
-                Text = r.Sign, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FontSize = 14,
+                Text = r.Sign, VerticalAlignment = VerticalAlignment.Center, FontSize = 14,
                 Foreground = new SolidColorBrush(Color.Parse(r.Sign switch { "=" => "#909090", "≠" => "#E5534B", _ => "#3FB950" }))
             };
-            Grid.SetColumn(sign, 1);
+            var middle = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Spacing = 2 };
+            middle.Children.Add(sign);
+            if (r.Manual) { var link = new TextBlock { Text = "🔗", FontSize = 9, VerticalAlignment = VerticalAlignment.Center }; ToolTip.SetTip(link, "Aligned by hand"); middle.Children.Add(link); }
+            Grid.SetColumn(middle, 1);
             var rightCell = Cell(r, false); Grid.SetColumn(rightCell, 2);
-            grid.Children.Add(Cell(r, true)); grid.Children.Add(sign); grid.Children.Add(rightCell);
+            grid.Children.Add(Cell(r, true)); grid.Children.Add(middle); grid.Children.Add(rightCell);
             _rows.Children.Add(grid);
         }
         _log.ItemsSource = _model.Log.ToList();
