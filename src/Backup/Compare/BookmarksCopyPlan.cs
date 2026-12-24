@@ -127,6 +127,9 @@ public sealed class BookmarksCopyPlan
         if (!string.Equals(hash, Copy(To).Sha256, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Changed since compared");
     }
 
+    /// <summary>The target's bookmarks file as it was compared (and, for a live target, as it is until a write), used to write it back for an undo.</summary>
+    public byte[] Original() => File.ReadAllBytes(Copy(To).Path);
+
     /// <summary>Opens the guarded write of <paramref name="merged"/> into the target profile; the caller runs it through a <c>RestoreOperation</c>.</summary>
     public BraveProfileRestoreSession CreateSession(byte[] merged, string recoveryDirectory, string? safetyPassword, Func<ProcessPresence>? observe, CancellationToken token) =>
         BraveBookmarksMergeSession.Create(To.App ?? throw new InvalidOperationException("The target is not a live profile."),

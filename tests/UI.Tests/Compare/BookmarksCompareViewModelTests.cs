@@ -98,7 +98,7 @@ public sealed class BookmarksCompareViewModelTests : IDisposable
         Assert.Equal(0, vm.PendingCount); Assert.True(RightShows(vm, OnlyA));                            // the trees show what the file holds now
 
         vm.OfferRollbackCommand.Execute(null); await vm.RollBackCommand.ExecuteAsync(null);
-        Assert.Equal(RestorePhase.RolledBack, vm.Phase); Assert.Equal(before, File.ReadAllBytes(LiveBookmarks("Beta")));
+        Assert.Equal(RestorePhase.Idle, vm.Phase); Assert.False(vm.IsFinished); Assert.StartsWith("Undone", vm.Message); Assert.Equal(before, File.ReadAllBytes(LiveBookmarks("Beta")));
         Assert.False(RightShows(vm, OnlyA));                                                             // and the restored file after a rollback
     }
 
@@ -164,7 +164,7 @@ public sealed class BookmarksCompareViewModelTests : IDisposable
         var rollback = vm.RollBackCommand.ExecuteAsync(null);                                           // it is open again, so the rollback asks to close it
         await WaitUntil(() => vm.IsAskingBrowser);
         vm.CloseBrowserAndApplyCommand.Execute(null); await rollback;
-        Assert.Equal(RestorePhase.RolledBack, vm.Phase); Assert.Equal(2, fake.Closed); Assert.Equal(2, fake.Launched);
+        Assert.Equal(RestorePhase.Idle, vm.Phase); Assert.False(vm.IsFinished); Assert.StartsWith("Undone", vm.Message); Assert.Equal(2, fake.Closed); Assert.Equal(2, fake.Launched);
     }
 
     [Fact]
@@ -175,6 +175,22 @@ public sealed class BookmarksCompareViewModelTests : IDisposable
         var (_, right, _, _) = OpenComponent(_window!, "bookmarks");
         Assert.Equal(File.ReadAllBytes(LiveBookmarks("Beta")), File.ReadAllBytes(right.Staged!.Path));
         Assert.Equal(right.Staged.Sha256, right.Digest);
+    }
+
+    [Fact]
+    public async Task UndoWorksAfterBraveRewroteTheFilesItWasOpenedOn()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var vm = await Open(); var live = LiveBookmarks("Beta"); var copy = Path.Combine(Path.GetDirectoryName(live)!, "EncryptedBookmarks2");
+        var before = File.ReadAllBytes(live); File.WriteAllText(copy, "v10 old copy");
+        DropOnlyA(vm);
+        await vm.ApplyCommand.ExecuteAsync(null);
+        Assert.Equal(RestorePhase.Completed, vm.Phase); Assert.False(File.Exists(copy));
+        File.WriteAllText(live, File.ReadAllText(live).Replace("\n", "\r\n")); File.WriteAllText(copy, "v10 new copy");   // what Brave does when it runs on the file
+
+        vm.OfferRollbackCommand.Execute(null); await vm.RollBackCommand.ExecuteAsync(null);
+        Assert.Equal(RestorePhase.Idle, vm.Phase); Assert.StartsWith("Undone", vm.Message); Assert.False(File.Exists(copy));
+        Assert.Equal(Urls(before), Urls(File.ReadAllBytes(live))); Assert.DoesNotContain(OnlyA, Urls(File.ReadAllBytes(live)));
     }
 
     [Fact]
@@ -664,8 +680,8 @@ public sealed class BookmarksCompareViewModelTests : IDisposable
         DropOnlyA(vm, move: true);
         await vm.ApplyCommand.ExecuteAsync(null);
         vm.OfferRollbackCommand.Execute(null); await vm.RollBackCommand.ExecuteAsync(null);
-        vm.DoneCommand.Execute(null);
-        Assert.True(closed); Assert.Contains(OnlyA, Urls(File.ReadAllBytes(LiveBookmarks("Stable"))));
+        Assert.False(closed); Assert.False(vm.IsFinished);                                               // no Done / delete-backup step after an undo
+        Assert.Contains(OnlyA, Urls(File.ReadAllBytes(LiveBookmarks("Stable"))));
     }
 
     private static void RemoveOn(BookmarksCompareViewModel vm, bool left, string name)

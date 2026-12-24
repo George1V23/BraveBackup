@@ -228,9 +228,24 @@ public abstract partial class ApplyingCompareViewModel : AlignedTreesViewModel, 
     {
         if (Operation is null) return;
         foreach (var installation in _touchedBrowsers) if (!await EnsureBrowserClosedAsync(installation)) return; // Brave was opened again after the write
-        await Operation.RollBackAsync();
+        var written = await UndoByWritingAsync();
+        if (!written) await Operation.RollBackAsync();
         ReopenBrowsers();
+        if (Operation.Phase != (written ? RestorePhase.Completed : RestorePhase.RolledBack)) return;
+        Operation.Done(); ResetOperation(); // nothing is left to confirm after an undo: the safety backup is kept and the window is ready again
+        Message = "Undone: the profile is back as it was. The safety backup is kept.";
+        AfterUndo();
     }
+
+    /// <summary>
+    /// Lets a derived window undo by writing the old content back through a new guarded write instead of the engine's exact rollback, which refuses when Brave
+    /// changed the files since the write (an opened Brave always does). Called with every touched Brave closed.
+    /// </summary>
+    /// <returns>True when it ran its own undo (the operation then holds that write).</returns>
+    protected virtual Task<bool> UndoByWritingAsync() => Task.FromResult(false);
+
+    /// <summary>Called after an undo was dismissed.</summary>
+    protected virtual void AfterUndo() { }
 
     /// <summary>Dismisses the result, keeps the safety backup and closes.</summary>
     [RelayCommand] private void Done() { Operation?.Done(); Finish(); }

@@ -89,7 +89,7 @@ public sealed class LeafCompareViewModelTests : IDisposable
         Assert.Empty(vm.TargetPassword);
 
         vm.OfferRollbackCommand.Execute(null); await vm.RollBackCommand.ExecuteAsync(null);
-        Assert.Equal(RestorePhase.RolledBack, vm.Phase); Assert.Equal(rightBefore, File.ReadAllBytes(right));
+        Assert.Equal(RestorePhase.Idle, vm.Phase); Assert.False(vm.IsFinished); Assert.StartsWith("Undone", vm.Message); Assert.Equal(rightBefore, File.ReadAllBytes(right));
     }
 
     [Fact]

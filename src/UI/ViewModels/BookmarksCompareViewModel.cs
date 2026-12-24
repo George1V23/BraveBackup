@@ -761,6 +761,7 @@ public sealed partial class BookmarksCompareViewModel : ApplyingCompareViewModel
             return;
         }
 
+        var original = plan.Original();
         var item = new RestorePlannedItem(Guid.NewGuid(), "Sync & Merge", target.Name, target.Profile!.ProfileName, target.App!, target.Profile, [RestoreCategories.MergeBookmarks]);
         await RunAsync((_, _, _, folder, safetyPassword, token) =>
         {
@@ -769,7 +770,27 @@ public sealed partial class BookmarksCompareViewModel : ApplyingCompareViewModel
         }, removing ? "Removing from" : "Copying into",
             removing ? $"{target.Profile.ProfileName} (items removed)" : $"{target.Profile.ProfileName} (from {(left ? RightTitle : LeftTitle)})", item);
         ReopenBrowsers(); // Brave starts again with the written bookmarks, whatever the outcome
+        _lastWrite = Phase == RestorePhase.Completed ? (plan, original) : null;
     }
+
+    // What an undo writes back: the target's file before the last write.
+    private (BookmarksCopyPlan Plan, byte[] Original)? _lastWrite;
+
+    /// <inheritdoc />
+    protected override async Task<bool> UndoByWritingAsync()
+    {
+        if (_lastWrite is not var (plan, original) || Phase != RestorePhase.Completed) return false;
+        var target = plan.To; var item = new RestorePlannedItem(Guid.NewGuid(), "Sync & Merge", target.Name, target.Profile!.ProfileName, target.App!, target.Profile, [RestoreCategories.MergeBookmarks]);
+        await RunAsync((_, _, _, folder, safetyPassword, token) =>
+        {
+            if (safetyPassword is null) BackupFileOperations.CreatePrivateDirectory(folder);
+            return plan.CreateSession(original, folder, safetyPassword, ObserveBrowserState, token);
+        }, "Undoing the copy in", target.Profile.ProfileName, item);
+        return true;
+    }
+
+    /// <inheritdoc />
+    protected override void AfterUndo() { _lastWrite = null; _completed = false; Changed(); }
 
     // One side is written and the other one waits for its own Apply; what is on disk can no longer be undone here.
     private void NextStep(string what)
