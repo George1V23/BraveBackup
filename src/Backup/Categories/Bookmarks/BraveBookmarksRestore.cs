@@ -28,6 +28,13 @@ public static class BraveBookmarksRestore
     public const string FileName = "Bookmarks";
     public const int MaximumBytes = 64 * 1024 * 1024;
 
+    /// <summary>
+    /// Brave keeps an encrypted copy of the bookmarks next to the file. Brave Nightly 160 loads that copy and discards a newer plain <c>Bookmarks</c> file
+    /// (measured: a file with an added folder was overwritten with the copy's content at the next start; without the copy Brave keeps the file and writes a new copy).
+    /// The copy is deleted together with a written <c>Bookmarks</c> so that Brave reads the file. Its format is not read or written here.
+    /// </summary>
+    public static readonly IReadOnlyList<string> StaleCopies = ["EncryptedBookmarks2"];
+
     /// <summary>Reads and verifies the native bookmark snapshot of one archived profile; the caller clears the returned bytes.</summary>
     public static byte[] ReadSource(Stream archive, string? password, ArchiveManifest manifest, Guid sourceProfileId, CancellationToken token = default)
     {

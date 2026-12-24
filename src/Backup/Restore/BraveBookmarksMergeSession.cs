@@ -21,7 +21,7 @@ public static class BraveBookmarksMergeSession
     {
         BraveBookmarksRestore.CheckSupported(mergedBookmarks);
         return BraveFileWriteSession.Create(installation, profile, "bookmarks", BraveBookmarksRestore.FileName, mergedBookmarks,
-            directory => BraveBookmarksRestore.BuildImage(mergedBookmarks, directory), recoveryDirectory, safetyPassword, observe, token);
+            directory => BraveBookmarksRestore.BuildImage(mergedBookmarks, directory), recoveryDirectory, safetyPassword, observe, token, BraveBookmarksRestore.StaleCopies);
     }
 }
 
@@ -36,8 +36,9 @@ public static class BraveFileWriteSession
     /// <param name="fileName">The file inside the profile directory that is replaced.</param>
     /// <param name="sourceBytes">The bytes frozen as the engine's verified source.</param>
     /// <param name="buildImage">Builds the replacement image of the destination file for the profile directory (reads that file's metadata).</param>
+    /// <param name="removeAlso">Files of the same profile that are deleted in the same transaction when they exist (a stale copy Brave would trust over the new file); the safety backup holds them and a rollback puts them back.</param>
     public static BraveProfileRestoreSession Create(BraveAppInfo installation, BraveProfileInfo profile, string category, string fileName, byte[] sourceBytes,
-        Func<string, RestoreFileImage> buildImage, string recoveryDirectory, string? safetyPassword, Func<ProcessPresence>? observe = null, CancellationToken token = default)
+        Func<string, RestoreFileImage> buildImage, string recoveryDirectory, string? safetyPassword, Func<ProcessPresence>? observe = null, CancellationToken token = default, IReadOnlyList<string>? removeAlso = null)
     {
         var folder = CompareWorkspace.CreateMergeFolder();
         var source = Path.Combine(folder, "source." + category + ".bin");
@@ -47,26 +48,31 @@ public static class BraveFileWriteSession
         {
             using (var output = BackupFileOperations.CreatePrivateFile(source)) output.Write(sourceBytes);
             image = buildImage(profile.ProfileDirectory);
+            var stale = (removeAlso ?? []).Where(name => File.Exists(Path.Combine(profile.ProfileDirectory, name))).ToArray();
+            var steps = new int[stale.Length + 1];
+            RestoreMutation Removal(string _) => new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), category, new RestoreFileImage(false, []));
             if (HostEnvironment.IsLinux)
             {
                 // Linux: the guarded engine (directory lock, last-moment re-checks, rollback without the source, restart record when encrypted).
                 var guardedOperation = Guid.NewGuid();
                 var mutation1 = new RestoreMutation(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), category, image);
                 var linux = LinuxRestoreSession.Open(guardedOperation, source, recoveryDirectory,
-                    [new LinuxRestoreDestination(mutation1, installation, profile, fileName)], safetyPassword,
+                    [new LinuxRestoreDestination(mutation1, installation, profile, fileName), .. stale.Select(name => new LinuxRestoreDestination(Removal(name), installation, profile, name))], safetyPassword,
                     [Path.GetFullPath(installation.UserDataDirectory)], observe, token);
-                return new BraveProfileRestoreSession(linux.Transaction, linux, null, linux.Artifacts, [0], [], Cleanup)
+                return new BraveProfileRestoreSession(linux.Transaction, linux, null, linux.Artifacts, steps, [], Cleanup)
                 { RestartRecordPath = safetyPassword is null ? null : linux.Artifacts.RestartRecordPath };
             }
             var context = BraveRestoreContext.Capture(source, [(installation, profile)], observe, token);
             var operation = Guid.NewGuid();
             var scope = new RestoreArtifactScope(operation, recoveryDirectory, source, [Path.GetFullPath(installation.UserDataDirectory)], unprotected: safetyPassword is null);
             artifacts = RecoveryPlatform.AcquireArtifacts(scope);
-            var id = Guid.NewGuid();
-            store = RestoreTransactionStore.Create(context, artifacts, new Dictionary<Guid, (string, string)> { [id] = (Path.GetFullPath(profile.ProfileDirectory), fileName) }, token);
-            var mutation = new RestoreMutation(id, Guid.NewGuid(), Guid.NewGuid(), category, image);
-            var transaction = safetyPassword is null ? RestoreTransaction.Unprotected([mutation], store, operation) : new RestoreTransaction([mutation], store, safetyPassword, operation);
-            return new BraveProfileRestoreSession(transaction, store, (IDisposable)artifacts, scope, [0], [], Cleanup);
+            var directory = Path.GetFullPath(profile.ProfileDirectory);
+            var mutations = new List<RestoreMutation> { new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), category, image) };
+            mutations.AddRange(stale.Select(Removal));
+            var targets = mutations.Zip([fileName, .. stale]).ToDictionary(pair => pair.First.Id, pair => (directory, pair.Second));
+            store = RestoreTransactionStore.Create(context, artifacts, targets, token);
+            var transaction = safetyPassword is null ? RestoreTransaction.Unprotected(mutations, store, operation) : new RestoreTransaction(mutations, store, safetyPassword, operation);
+            return new BraveProfileRestoreSession(transaction, store, (IDisposable)artifacts, scope, steps, [], Cleanup);
         }
         catch { store?.Dispose(); (artifacts as IDisposable)?.Dispose(); Cleanup(); throw; }
         finally { image?.Dispose(); }

@@ -52,6 +52,24 @@ public sealed class BraveBookmarksMergeSessionTests : IDisposable
     }
 
     [Fact]
+    public void BravesEncryptedBookmarksCopyIsRemovedWithTheWriteAndComesBackWithTheRollback()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var (app, profile) = Target(); var recovery = Path.Combine(_root, "safety"); Directory.CreateDirectory(recovery);
+        var copy = Path.Combine(profile.ProfileDirectory, "EncryptedBookmarks2"); var bak = Path.Combine(profile.ProfileDirectory, "EncryptedBookmarks2.bak");
+        File.WriteAllText(copy, "v10 old copy"); File.WriteAllText(bak, "v10 older copy");                 // Brave Nightly would load the copy and drop the new file
+
+        using var session = BraveBookmarksMergeSession.Create(app, profile, Merged(), recovery, null, () => ProcessPresence.Stopped);
+        session.Transaction.Prepare(); session.Transaction.Run();
+        Assert.Equal(RestoreTransactionState.Completed, session.Transaction.State);
+        Assert.False(File.Exists(copy)); Assert.True(File.Exists(bak));                                     // only the copy Brave trusts; the .bak is left alone
+        Assert.Contains("https://new.test/", File.ReadAllText(profile.BookmarksPath));
+
+        session.Transaction.Rollback(true);
+        Assert.Equal("v10 old copy", File.ReadAllText(copy)); Assert.Contains("\"original\"", File.ReadAllText(profile.BookmarksPath));
+    }
+
+    [Fact]
     public void ARunningBrowserBlocksTheMergeBeforeAnyWriteAndInvalidBytesAreRejected()
     {
         if (!OperatingSystem.IsLinux()) return;

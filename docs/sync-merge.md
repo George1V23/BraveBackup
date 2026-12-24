@@ -116,6 +116,8 @@ verification); use **Backup** and **Restore** for them.
 - **Installed profile** (`RestoreOperation`, category `bookmarks-merge` or `settings-copy`): Brave must be stopped; an automatic safety backup of the file
   is made and verified first (plain framing, in an app-managed folder only the user can read); then the journal, the verified write (file permissions kept)
   and, on request, an **exact rollback** (**Undo this copy…**) from the safety backup. **Done** keeps the safety backup, **Delete safety backup and finish** removes
+  it. A profile's `EncryptedBookmarks2` (Brave's encrypted copy of its bookmarks) is deleted in the same transaction and comes back with a rollback: Brave Nightly 160
+  loads that copy and throws a newer plain `Bookmarks` file away at the next start (measured), and rewrites the copy itself when it is missing. `.bak` files are left alone.
   it. The merged Bookmarks file is the target's own JSON edited in place (unknown fields such as `sync_metadata` stay, new nodes get unused ids, fresh
   GUIDs and the merge time) with the stale `checksum` field dropped, which Brave recomputes. Linux uses the guarded restore session; Windows compiles
   the same code but was not run natively.
