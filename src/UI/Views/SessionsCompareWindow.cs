@@ -94,7 +94,12 @@ public sealed class SessionsCompareWindow : Window
     private Control Row(SessionItem n)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Opacity = _model.IsCut(n) ? 0.4 : 1 };
-        TextBlock T(string text, double opacity = 1, IBrush? brush = null, double size = 13) => new() { Text = text, Opacity = opacity, Foreground = brush, FontSize = size, VerticalAlignment = VerticalAlignment.Center };
+        TextBlock T(string text, double opacity = 1, IBrush? brush = null, double size = 13)
+        {
+            var block = new TextBlock { Text = text, Opacity = opacity, FontSize = size, VerticalAlignment = VerticalAlignment.Center };
+            if (brush is not null) block.Foreground = brush; // a local null would hide the text instead of inheriting the theme colour
+            return block;
+        }
         switch (n.Kind)
         {
             case SessionItemKind.Session: row.Children.Add(T("🗂")); row.Children.Add(T(n.Title + "  (" + n.Tabs().Count() + " tabs)")); break;
