@@ -32,6 +32,7 @@
             </Border>
             <StackPanel Orientation="Horizontal" Spacing="10">
                 <Button Content="Apply" Command="{Binding ApplyCommand}" Classes="accent" />
+                <Button Content="Undo last apply" Command="{Binding UndoWriteCommand}" IsVisible="{Binding CanUndoWrite}" />
                 <Button Content="Abort" Command="{Binding AbortCommand}" />
                 <Button Content="Discard changes" Command="{Binding ClearPendingCommand}" ToolTip.Tip="Drop every pending change and the undo history" />
                 <Button Content="Undo" Command="{Binding UndoCommand}" ToolTip.Tip="Ctrl+Z" />

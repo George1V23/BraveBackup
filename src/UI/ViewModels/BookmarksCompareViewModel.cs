@@ -35,9 +35,10 @@ public sealed partial class BookmarksCompareViewModel : ApplyingCompareViewModel
     private State[] _redoBefore = [];  // what could be redone before the change in progress (it ends that), to tell a change that equals a Redo
     private bool _settle;              // a change was recorded and is not yet compared with the history
     private (bool FromLeft, bool Move, List<CompareNode> Nodes)? _carry;
-    private bool? _writtenLeft; // the side already written while the other one still waits
+    private readonly List<(BookmarksCopyPlan Plan, byte[] Original)> _writes = []; // the installed profiles the last Apply wrote, with their files from before it
+    private readonly List<bool> _sidesWritten = [];
     private (bool FirstLeft, bool Blocked)? _order;
-    private bool _writingLeft, _completed;
+    private bool _writingLeft;
 
     /// <param name="left">The bookmarks component shown on the left.</param>
     /// <param name="right">The bookmarks component shown on the right.</param>
@@ -98,11 +99,10 @@ public sealed partial class BookmarksCompareViewModel : ApplyingCompareViewModel
             var from = sources.Count == 1 ? sources[0] : (bool?)null;
             // Where something arrives (or, with removals only, what they are removed from); the removals that complete a move across sides do not count.
             bool Into(bool left) => _pending.Any(p => Steps(p, left).Any(s => s is not BookmarkStep.Remove) || p.MovedFromLeft != left && Steps(p, left).Length > 0);
-            var text = _writtenLeft is not null ? "Copies written. "
-                : _pending.Count + (_pending.Count == 1 ? " change" : " changes") + " pending into "
+            var text = _pending.Count + (_pending.Count == 1 ? " change" : " changes") + " pending into "
                   + (Into(true) && Into(false) ? "both profiles. " : "the " + Side(Into(true)) + " profile (" + (Into(true) ? LeftTitle : RightTitle) + "). ");
-            if (from is { } source) text += "Moved items are removed from the " + Side(source) + " profile in a second step after the copy is written.";
-            else if (Has(true) && Has(false)) text += "Each side is written in its own step" + (sources.Count > 1 ? "; the side that gives up items goes last." : ".");
+            if (from is { } source) text += "Moved items are removed from the " + Side(source) + " profile in the same Apply, after the copy is written.";
+            else if (Has(true) && Has(false)) text += "Both sides are written by one Apply" + (sources.Count > 1 ? "; the side that gives up items goes last." : ".");
             return text;
         }
     }
@@ -118,7 +118,7 @@ public sealed partial class BookmarksCompareViewModel : ApplyingCompareViewModel
     private CompareNode Tree(bool left) => left ? _leftTree : _rightTree;
     private static BookmarkStep[] Steps(Change change, bool left) => left ? change.Left : change.Right;
     private static Change On(bool left, BookmarkStep[] steps) => left ? (steps, [], null) : ([], steps, null);
-    private bool Has(bool left) => _writtenLeft != left && _pending.Any(p => Steps(p, left).Length > 0);
+    private bool Has(bool left) => _pending.Any(p => Steps(p, left).Length > 0);
 
     // Which side to write first. Moves in both directions can leave each side without items the other one only has in the pending state; then nothing is
     // written (a failed second write would lose them), so Apply is refused.
@@ -142,16 +142,16 @@ public sealed partial class BookmarksCompareViewModel : ApplyingCompareViewModel
     }
     private bool CanWriteAll() => (!Has(true) || Writable(_left)) && (!Has(false) || Writable(_right));
 
-    // The side the next Apply writes: the only side with changes, else the one that gives nothing away.
-    private bool NextLeft => !Has(true) || !Has(false) ? Has(true) : Order().FirstLeft;
+    // The sides one Apply writes, in order: the only side with changes, else the one that gives nothing away first.
+    private List<bool> Sides() => !Has(true) || !Has(false) ? [Has(true)] : [Order().FirstLeft, !Order().FirstLeft];
 
     /// <inheritdoc />
-    public override bool NeedsTargetPassword => _pending.Count > 0 && Node(NextLeft).WriteBack is ArchiveTarget { Encrypted: true };
+    public override bool NeedsTargetPassword => _pending.Count > 0 && Sides().Any(l => Node(l).WriteBack is ArchiveTarget { Encrypted: true });
 
     /// <inheritdoc />
-    public override string ApplyNote => _pending.Count == 0 ? Both : Live(Node(NextLeft)) ? LiveNote : FileNote(Node(NextLeft));
+    public override string ApplyNote => _pending.Count == 0 || Sides().Count > 1 ? Both : Live(Node(Sides()[0])) ? LiveNote : FileNote(Node(Sides()[0]));
 
-    private const string Pending = " Changes are pending until you press Apply; a move to the other side is written in two steps.";
+    private const string Pending = " Changes are pending until you press Apply; a move writes both sides in that one step.";
     private const string LiveNote = "Brave must be closed on the receiving profile. Its current bookmarks are saved automatically first (in an app-managed folder only you can read), so the change can be undone." + Pending;
     private const string Both = "Into an installed profile: Brave must be closed, and its current bookmarks are saved automatically first so the change can be undone. Into a backup or an export folder: a new file is written and the old one is kept as <name>.previous." + Pending;
     private static string FileNote(CompareNode node) => "The " + (node.WriteBack is ArchiveTarget ? "backup" : "export file") + " is rewritten as a new file and checked; the previous version is kept next to it as <name>.previous." + Pending;
@@ -162,9 +162,7 @@ public sealed partial class BookmarksCompareViewModel : ApplyingCompareViewModel
     // pending changes are done. While the other side still waits for its own Apply nothing changes, as its pending changes are shown in the trees.
     private void ShowDisk()
     {
-        if (Has(!_writingLeft)) return;
-        var sides = new List<bool> { _writingLeft }; if (_writtenLeft is { } first) sides.Add(first);
-        foreach (var left in sides.Distinct().Where(l => Live(Node(l)) && Node(l).Staged is not null))
+        foreach (var left in _sidesWritten.Distinct().Where(l => Live(Node(l)) && Node(l).Staged is not null))
         {
             CompareNode updated;
             try { updated = BookmarksCopyPlan.Reread(Node(left)); }
@@ -184,8 +182,8 @@ public sealed partial class BookmarksCompareViewModel : ApplyingCompareViewModel
         if (_settle) Settle();
         base.Changed();
         _order = null;
-        if (Phase == RestorePhase.Completed) _completed = true; else if (Phase == RestorePhase.RolledBack) _completed = false;
-        if (Phase != _seenPhase) { _seenPhase = Phase; if (Phase is RestorePhase.Completed or RestorePhase.RolledBack) ShowDisk(); }
+        if (Phase != _seenPhase) { _seenPhase = Phase; if (Phase is RestorePhase.RolledBack) ShowDisk(); }
+        OnPropertyChanged(nameof(CanUndoWrite)); UndoWriteCommand.NotifyCanExecuteChanged();
         foreach (var n in new[] { nameof(PendingCount), nameof(PendingText), nameof(ApplyHint), nameof(HasHint) }) OnPropertyChanged(n);
         ApplyCommand.NotifyCanExecuteChanged(); ClearPendingCommand.NotifyCanExecuteChanged();
         UndoCommand.NotifyCanExecuteChanged(); RedoCommand.NotifyCanExecuteChanged();
@@ -221,7 +219,7 @@ public sealed partial class BookmarksCompareViewModel : ApplyingCompareViewModel
           + (c.Move ? "right-click a folder on either side and choose Paste (Ctrl+V), or click one on the " + Side(!c.FromLeft) + " side."
               : "click a folder, an empty row or a bookmark on the " + Side(!c.FromLeft) + " side to put them in that folder.");
 
-    private bool CanEdit => CanChange && _writtenLeft is null;
+    private bool CanEdit => CanChange;
 
     /// <summary>
     /// Whether rows of one side can be copied or cut (a move needs that side to be writable). The rows are the picked ones; <paramref name="pointed"/>
@@ -231,8 +229,7 @@ public sealed partial class BookmarksCompareViewModel : ApplyingCompareViewModel
 
     /// <summary>Why rows of one side cannot be copied or moved now, or null when they can.</summary>
     public string? WhyNot(bool fromLeft, bool move, CompareTreeItem? pointed = null) =>
-        _writtenLeft is not null ? "One side is already written: press Apply to finish, or close this window."
-        : !CanChange ? "Nothing can be changed while the write is open."
+        !CanChange ? "Nothing can be changed while the write is open."
         : Carried(fromLeft, pointed).Count == 0 ? "Nothing is picked on the " + Side(fromLeft) + " side."
         : move && !Writable(Node(fromLeft)) ? "A move needs the source side to be writable (an installed Brave profile, a backup or an export folder); use Copy instead."
         : null;
@@ -732,81 +729,84 @@ public sealed partial class BookmarksCompareViewModel : ApplyingCompareViewModel
     private bool CanApply() => CanChange && (Has(true) || Has(false)) && CanWriteAll() && !(Has(true) && Has(false) && Order().Blocked);
 
     /// <summary>
-    /// Writes the pending changes of one side (the next one; see the class summary). An installed profile: safety backup, write, verification, exact rollback
-    /// available afterwards. A backup or an export folder: a new file, checked, with the old one kept as <c>.previous</c>.
+    /// Writes every pending change in one step: each open Brave that receives or gives up bookmarks is closed first (all together, after asking), then the
+    /// sides are written one after the other (the side that gives up items last), then the closed Braves are opened again. An installed profile gets a
+    /// safety backup before its write; a backup or an export folder is written as a new file and the old one is kept as <c>.previous</c>. No safety backup is
+    /// made of a side that is not written.
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanApply))]
     private async Task ApplyAsync()
     {
-        var left = _writingLeft = NextLeft;
-        _completed = false; _carry = null; CarryChanged();
+        _carry = null; CarryChanged(); Message = string.Empty;
+        var sides = Sides(); _writes.Clear(); _sidesWritten.Clear();
+        foreach (var left in sides)
+            if (Live(Node(left)) && !await EnsureBrowserClosedAsync(new BraveBackup.Platform.Processes.BrowserInstallation(Node(left).App!.UserDataDirectory, Node(left).App!.ProgramPath))) { ReopenBrowsers(); return; }
+        var fileText = new List<string>();
+        foreach (var left in sides)
+        {
+            _writingLeft = left;
+            if (!await WriteSideAsync(left, fileText)) { ReopenBrowsers(); if (_sidesWritten.Count > 0) ShowDisk(); return; }
+        }
+        ReopenBrowsers(); // Brave starts again with the written bookmarks
+        if (fileText.Count > 0) { _writes.Clear(); ShowDisk(); FinishWriteBack(string.Join(" ", fileText)); return; }
+        ShowDisk();
+        Status = Message = "Applied. Each changed profile has its own safety backup; use Undo last apply to put the previous bookmarks back.";
+        OnPropertyChanged(nameof(CanUndoWrite)); UndoWriteCommand.NotifyCanExecuteChanged();
+    }
+
+    // Writes one side; false when it was not written (the message says why).
+    private async Task<bool> WriteSideAsync(bool left, List<string> fileText)
+    {
         var target = Node(left);
-        if (Live(target) && !await EnsureBrowserClosedAsync(new BraveBackup.Platform.Processes.BrowserInstallation(target.App!.UserDataDirectory, target.App.ProgramPath))) return;
         var plan = BookmarksCopyPlan.ForTarget(target);
         var steps = _pending.SelectMany(p => Steps(p, left)).ToList();
         var removing = steps.All(s => s is BookmarkStep.Remove);
-        Message = string.Empty; IsBusy = true; byte[] merged;
+        IsBusy = true; byte[] merged;
         try { merged = await Task.Run(() => plan.Apply(steps, DateTimeOffset.Now)); }
-        catch (InvalidOperationException) { Message = "The target's bookmarks changed since the comparison. Close this window and compare again; nothing was written."; ReopenBrowsers(); return; }
-        catch (InvalidDataException error) when (error.Message == "nothing") { Message = removing ? "The items to remove are no longer there; nothing to write." : "Everything pending is already in the target; nothing to write."; ReopenBrowsers(); return; }
-        catch (Exception error) when (error is IOException or JsonException or InvalidDataException or UnauthorizedAccessException) { Message = "The target's Bookmarks file could not be read."; ReopenBrowsers(); return; }
+        catch (InvalidOperationException) { Message = "The target's bookmarks changed since the comparison. Close this window and compare again; nothing" + (_writes.Count == 0 ? "" : " more") + " was written."; return false; }
+        catch (InvalidDataException error) when (error.Message == "nothing") { Message = removing ? "The items to remove are no longer there; nothing to write." : "Everything pending is already in the target; nothing to write."; return false; }
+        catch (Exception error) when (error is IOException or JsonException or InvalidDataException or UnauthorizedAccessException) { Message = "The target's Bookmarks file could not be read."; return false; }
         finally { IsBusy = false; }
 
         if (!Live(target)) // a backup or an export folder: no Brave files are touched, the old file is kept as .previous
         {
-            if (NeedsTargetPassword && TargetPassword.Length == 0) { Message = "Enter the backup's password to write into it."; return; }
-            if (!await WriteBackAsync(password => plan.WriteBack(merged, password))) return;
-            if (Has(!left)) NextStep("side");
-            else FinishWriteBack("Written into " + FileOf(target) + ". The previous version is kept next to it as " + (target.WriteBack is ArchiveTarget ? FileOf(target) : ExportFolderSource.BookmarksFile) + ".previous.");
-            return;
+            if (target.WriteBack is ArchiveTarget { Encrypted: true } && TargetPassword.Length == 0) { Message = "Enter the backup's password to write into it."; return false; }
+            if (!await WriteBackAsync(password => plan.WriteBack(merged, password))) return false;
+            fileText.Add("Written into " + FileOf(target) + ". The previous version is kept next to it as " + (target.WriteBack is ArchiveTarget ? FileOf(target) : ExportFolderSource.BookmarksFile) + ".previous.");
+            return true;
         }
 
-        var original = plan.Original();
+        var original = plan.Original(); _sidesWritten.Add(left);
+        if (!await RunLiveAsync(plan, merged, removing ? "Removing from" : "Copying into",
+            removing ? $"{target.Profile!.ProfileName} (items removed)" : $"{target.Profile!.ProfileName} (from {(left ? RightTitle : LeftTitle)})")) return false;
+        _writes.Add((plan, original));
+        return true;
+    }
+
+    // Runs the guarded write of the target's Bookmarks file; a finished write needs no confirmation (its safety backup is kept), a failed one stays on screen.
+    private async Task<bool> RunLiveAsync(BookmarksCopyPlan plan, byte[] bytes, string verb, string caption)
+    {
+        var target = plan.To;
         var item = new RestorePlannedItem(Guid.NewGuid(), "Sync & Merge", target.Name, target.Profile!.ProfileName, target.App!, target.Profile, [RestoreCategories.MergeBookmarks]);
         await RunAsync((_, _, _, folder, safetyPassword, token) =>
         {
             if (safetyPassword is null) BackupFileOperations.CreatePrivateDirectory(folder);
-            return plan.CreateSession(merged, folder, safetyPassword, ObserveBrowserState, token);
-        }, removing ? "Removing from" : "Copying into",
-            removing ? $"{target.Profile.ProfileName} (items removed)" : $"{target.Profile.ProfileName} (from {(left ? RightTitle : LeftTitle)})", item);
-        ReopenBrowsers(); // Brave starts again with the written bookmarks, whatever the outcome
-        _lastWrite = Phase == RestorePhase.Completed ? (plan, original) : null;
-    }
-
-    // What an undo writes back: the target's file before the last write.
-    private (BookmarksCopyPlan Plan, byte[] Original)? _lastWrite;
-
-    /// <inheritdoc />
-    protected override async Task<bool> UndoByWritingAsync()
-    {
-        if (_lastWrite is not var (plan, original) || Phase != RestorePhase.Completed) return false;
-        var target = plan.To; var item = new RestorePlannedItem(Guid.NewGuid(), "Sync & Merge", target.Name, target.Profile!.ProfileName, target.App!, target.Profile, [RestoreCategories.MergeBookmarks]);
-        await RunAsync((_, _, _, folder, safetyPassword, token) =>
-        {
-            if (safetyPassword is null) BackupFileOperations.CreatePrivateDirectory(folder);
-            return plan.CreateSession(original, folder, safetyPassword, ObserveBrowserState, token);
-        }, "Undoing the copy in", target.Profile.ProfileName, item);
+            return plan.CreateSession(bytes, folder, safetyPassword, ObserveBrowserState, token);
+        }, verb, caption, item);
+        if (Phase != RestorePhase.Completed) return false;
+        Operation!.Done(); ResetOperation();
         return true;
     }
 
     /// <inheritdoc />
-    protected override void AfterUndo() { _lastWrite = null; _completed = false; Changed(); }
-
-    // One side is written and the other one waits for its own Apply; what is on disk can no longer be undone here.
-    private void NextStep(string what)
-    {
-        _writtenLeft = _writingLeft; ForgetHistory();
-        var other = !_writingLeft;
-        Status = _pending.Any(p => p.MovedFromLeft == other) ? "Copy written. Press Apply to remove the moved items from the " + Side(other) + " " + what + "."
-            : "Written. Press Apply to write the " + Side(other) + " " + what + ".";
-        Changed();
-    }
+    public override bool CanUndoWrite => _writes.Count > 0 && CanChange;
 
     /// <inheritdoc />
-    // After a completed first step the window stays for the other side; otherwise (also after a rollback or a failure) it closes.
-    protected override void Finish()
+    protected override async Task UndoWritesAsync()
     {
-        if (_completed && Has(!_writingLeft)) { ResetOperation(); NextStep("profile"); return; }
-        base.Finish();
+        foreach (var (plan, original) in Enumerable.Reverse(_writes).ToList())
+            if (!await RunLiveAsync(plan, original, "Undoing the changes in", plan.To.Profile!.ProfileName)) return;
+        _writes.Clear(); ShowDisk();
+        Status = Message = "Undone: the profiles are back as they were. The safety backups are kept.";
     }
 }

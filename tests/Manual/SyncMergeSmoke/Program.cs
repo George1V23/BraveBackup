@@ -270,12 +270,9 @@ async Task RunAsync()
     Check(leafClosed && HashOf(live) == hashBefore, "Abort closes and leaves the target file byte-identical");
     Check(leaf.ApplyCommand.CanExecute(null), "Apply is available for a live profile with pending copies");
     await leaf.ApplyCommand.ExecuteAsync(null);
-    for (var i = 0; i < 100 && !leaf.IsFinished; i++) await Task.Delay(200);
     Console.WriteLine("APPLY: " + leaf.Title + " | " + leaf.Message);
-    Check(leaf.IsFinished && HashOf(live) != hashBefore, "Apply wrote the copied bookmark into the target");
-    leaf.OfferRollbackCommand.Execute(null); await Task.Delay(200);
-    await leaf.RollBackCommand.ExecuteAsync(null);
-    for (var i = 0; i < 100 && leaf.Phase != BraveBackup.Application.Restore.RestorePhase.RolledBack; i++) await Task.Delay(200);
+    Check(!leaf.IsFinished && leaf.Message.StartsWith("Applied") && HashOf(live) != hashBefore && leaf.CanUndoWrite, "Apply wrote the copied bookmark into the target, with no Done step");
+    await leaf.UndoWriteCommand.ExecuteAsync(null);
     Check(HashOf(live) == hashBefore, "Rollback restores the target byte-identical");
     leaf.Dispose();
     // Copy from the right into an empty row on the left; undo takes it back.
@@ -377,14 +374,12 @@ async Task RunAsync()
     mv.SetMarked(true, [Mark(mv.LeftRoots, "Example")]); mv.Begin(true, true); await Task.Delay(50);
     mv.RightSelected = Mark(mv.RightRoots, "Research & notes"); await Task.Delay(300);
     Check(mv.PendingCount == 1 && Rows(mv.LeftRoots).All(r => r.Name != "Example") && Mark(mv.RightRoots, "Research & notes").Children.Any(c => c.Name == "Example"), "a move takes the bookmark out of one tree and puts it in the other");
-    var beforeMove = File.ReadAllText(live);
+    var beforeMove = File.ReadAllText(live); var liveLeft = aMarks.Node!.LivePath!; var beforeMoveLeft = File.ReadAllText(liveLeft);
     await mv.ApplyCommand.ExecuteAsync(null);
-    for (var i = 0; i < 100 && !mv.IsFinished; i++) await Task.Delay(200);
-    Check(mv.IsFinished, "the first Apply writes the copy");
-    mv.DoneCommand.Execute(null); await Task.Delay(200);
-    Check(!mv.IsOperationOpen && mv.PendingText.Contains("Copies written") && mv.ApplyCommand.CanExecute(null), "the window stays for the second step (removing the original)");
+    Check(!mv.IsFinished && !mv.IsOperationOpen && mv.Message.StartsWith("Applied") && mv.CanUndoWrite, "one Apply writes the copy and removes the original, with no Done step and an undo offered");
     mv.Dispose();
-    File.WriteAllText(live, beforeMove); // the sample copy is restored for the next checks
+    File.WriteAllText(live, beforeMove); File.WriteAllText(liveLeft, beforeMoveLeft);
+    File.WriteAllText(aMarks.Node!.Staged!.Path, beforeMoveLeft); File.WriteAllText(cMarks.Node!.Staged!.Path, beforeMove); // the windows read the working copies again after an apply; the sample copies are restored for the next checks
     // A target changed after the comparison is refused and nothing is written.
     var stale = new BookmarksCompareViewModel(aMarks.Node!, cMarks.Node!, "a", "b", safety) { ObserveBrowserState = () => BraveBackup.Platform.Processes.ProcessPresence.Stopped };
     stale.ExpandAllCommand.Execute(null); await Task.Delay(200);

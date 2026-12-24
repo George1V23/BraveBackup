@@ -92,37 +92,51 @@ public sealed class BookmarksCompareViewModelTests : IDisposable
         DropOnlyA(vm);
 
         await vm.ApplyCommand.ExecuteAsync(null);
-        Assert.Equal(RestorePhase.Completed, vm.Phase);
+        Assert.Equal(RestorePhase.Idle, vm.Phase); Assert.StartsWith("Applied", vm.Message); Assert.False(vm.IsFinished); Assert.True(vm.CanUndoWrite);                           // no Done / delete-backup step after an apply
         Assert.Contains(OnlyA, Urls(File.ReadAllBytes(LiveBookmarks("Beta")))); Assert.Contains("https://a.test/", Urls(File.ReadAllBytes(LiveBookmarks("Beta"))));
         Assert.Equal(sourceBefore, File.ReadAllBytes(LiveBookmarks("Stable")));                          // the copy's source is never written
         Assert.Equal(0, vm.PendingCount); Assert.True(RightShows(vm, OnlyA));                            // the trees show what the file holds now
 
-        vm.OfferRollbackCommand.Execute(null); await vm.RollBackCommand.ExecuteAsync(null);
-        Assert.Equal(RestorePhase.Idle, vm.Phase); Assert.False(vm.IsFinished); Assert.StartsWith("Undone", vm.Message); Assert.Equal(before, File.ReadAllBytes(LiveBookmarks("Beta")));
+        await vm.UndoWriteCommand.ExecuteAsync(null);
+        Assert.Equal(RestorePhase.Idle, vm.Phase); Assert.False(vm.IsFinished); Assert.StartsWith("Undone", vm.Message); Assert.False(vm.CanUndoWrite); Assert.Equal(before, File.ReadAllBytes(LiveBookmarks("Beta")));
         Assert.False(RightShows(vm, OnlyA));                                                             // and the restored file after a rollback
     }
 
     private static bool RightShows(BookmarksCompareViewModel vm, string url) => All(vm.RightRoots).Any(r => r.Node?.Entry?.Url == url);
 
     [Fact]
-    public async Task AMoveWritesTheCopyFirstAndRemovesTheOriginalInASecondApply()
+    public async Task AMoveWritesTheCopyAndRemovesTheOriginalInOneApply()
     {
         if (!OperatingSystem.IsLinux()) return;
         var path = await BackupOfBeta();
         var vm = await Open(w => w.UseBackup(false, path));
-        var closed = false; vm.Close = () => closed = true;
         DropOnlyA(vm, move: true);
-        Assert.Contains("removed from the left profile in a second step", vm.PendingText);
+        Assert.Contains("removed from the left profile in the same Apply", vm.PendingText);
 
-        await vm.ApplyCommand.ExecuteAsync(null);                                                       // step 1: the copy goes into the backup
-        Assert.Contains(OnlyA, UrlsIn(path, null)); Assert.False(vm.IsWrittenBack);
-        Assert.Contains(OnlyA, Urls(File.ReadAllBytes(LiveBookmarks("Stable"))));                      // the original is still there
-        Assert.StartsWith("Copy written.", vm.Status); Assert.Contains("Copies written.", vm.PendingText);
-
-        await vm.ApplyCommand.ExecuteAsync(null);                                                       // step 2: the original is removed from the installed profile
-        Assert.Equal(RestorePhase.Completed, vm.Phase);
+        await vm.ApplyCommand.ExecuteAsync(null);                                                       // the copy goes into the backup, the original leaves the installed profile
+        Assert.Contains(OnlyA, UrlsIn(path, null)); Assert.True(vm.IsWrittenBack);
         Assert.DoesNotContain(OnlyA, Urls(File.ReadAllBytes(LiveBookmarks("Stable")))); Assert.Contains("https://a.test/", Urls(File.ReadAllBytes(LiveBookmarks("Stable"))));
-        vm.DoneCommand.Execute(null); Assert.True(closed);
+        Assert.False(vm.IsFinished);
+    }
+
+    [Fact]
+    public async Task AMoveBetweenTwoOpenBrowsersClosesBothWritesBothAndOpensBothAtOnce()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var vm = await Open(); _presence = ProcessPresence.Running;
+        var fake = new FakeBrowsers(() => _presence = ProcessPresence.Stopped, () => _presence = ProcessPresence.Running); vm.Browsers = fake;
+        var (stable, beta) = (File.ReadAllBytes(LiveBookmarks("Stable")), File.ReadAllBytes(LiveBookmarks("Beta")));
+        DropOnlyA(vm, move: true);
+        var apply = vm.ApplyCommand.ExecuteAsync(null);
+        for (var i = 0; i < 2; i++) { await WaitUntil(() => fake.Closed == i && vm.IsAskingBrowser); vm.CloseBrowserAndApplyCommand.Execute(null); }   // both are asked and closed before anything is written
+        await apply;
+        Assert.Equal(2, fake.Closed); Assert.Equal(2, fake.Launched);
+        Assert.Contains(OnlyA, Urls(File.ReadAllBytes(LiveBookmarks("Beta")))); Assert.DoesNotContain(OnlyA, Urls(File.ReadAllBytes(LiveBookmarks("Stable"))));
+
+        var undo = vm.UndoWriteCommand.ExecuteAsync(null);                                              // one undo puts both profiles back
+        for (var i = 2; i < 4; i++) { await WaitUntil(() => fake.Closed == i && vm.IsAskingBrowser); vm.CloseBrowserAndApplyCommand.Execute(null); }
+        await undo;
+        Assert.Equal(stable, File.ReadAllBytes(LiveBookmarks("Stable"))); Assert.Equal(beta, File.ReadAllBytes(LiveBookmarks("Beta")));
     }
 
     [Fact]
@@ -139,10 +153,11 @@ public sealed class BookmarksCompareViewModelTests : IDisposable
 
     private sealed class FakeBrowsers(Action stopped, Action running) : IBrowserProcessControl
     {
-        public ProcessPresence State = ProcessPresence.Running; public int Closed, Launched;
-        public ProcessPresence Observe(BrowserInstallation installation) => State;
-        public Task<bool> CloseAsync(BrowserInstallation installation, TimeSpan timeout, CancellationToken token = default) { Closed++; State = ProcessPresence.Stopped; stopped(); return Task.FromResult(true); }
-        public void Launch(BrowserInstallation installation) { Launched++; State = ProcessPresence.Running; running(); }
+        private readonly HashSet<string> _stopped = [];
+        public int Closed, Launched;
+        public ProcessPresence Observe(BrowserInstallation installation) => _stopped.Contains(installation.UserDataDirectory) ? ProcessPresence.Stopped : ProcessPresence.Running;
+        public Task<bool> CloseAsync(BrowserInstallation installation, TimeSpan timeout, CancellationToken token = default) { Closed++; _stopped.Add(installation.UserDataDirectory); stopped(); return Task.FromResult(true); }
+        public void Launch(BrowserInstallation installation) { Launched++; _stopped.Remove(installation.UserDataDirectory); running(); }
     }
 
     [Fact]
@@ -156,15 +171,14 @@ public sealed class BookmarksCompareViewModelTests : IDisposable
         await WaitUntil(() => vm.IsAskingBrowser);
         Assert.True(vm.IsAskingBrowser); Assert.False(vm.ApplyCommand.CanExecute(null)); Assert.Equal(0, ((FakeBrowsers)browsers).Closed);
         vm.CloseBrowserAndApplyCommand.Execute(null); await apply;
-        Assert.False(vm.IsAskingBrowser); Assert.Equal(RestorePhase.Completed, vm.Phase);
+        Assert.False(vm.IsAskingBrowser); Assert.StartsWith("Applied", vm.Message);
         Assert.Contains(OnlyA, Urls(File.ReadAllBytes(LiveBookmarks("Beta"))));
         var fake = (FakeBrowsers)browsers;
         Assert.Equal(1, fake.Closed); Assert.Equal(1, fake.Launched);                                   // Brave is opened again at once, with the new file
-        vm.OfferRollbackCommand.Execute(null);
-        var rollback = vm.RollBackCommand.ExecuteAsync(null);                                           // it is open again, so the rollback asks to close it
+        var rollback = vm.UndoWriteCommand.ExecuteAsync(null);                                          // it is open again, so the undo asks to close it
         await WaitUntil(() => vm.IsAskingBrowser);
         vm.CloseBrowserAndApplyCommand.Execute(null); await rollback;
-        Assert.Equal(RestorePhase.Idle, vm.Phase); Assert.False(vm.IsFinished); Assert.StartsWith("Undone", vm.Message); Assert.Equal(2, fake.Closed); Assert.Equal(2, fake.Launched);
+        Assert.Equal(RestorePhase.Idle, vm.Phase); Assert.StartsWith("Undone", vm.Message); Assert.Equal(2, fake.Closed); Assert.Equal(2, fake.Launched);
     }
 
     [Fact]
@@ -185,10 +199,10 @@ public sealed class BookmarksCompareViewModelTests : IDisposable
         var before = File.ReadAllBytes(live); File.WriteAllText(copy, "v10 old copy");
         DropOnlyA(vm);
         await vm.ApplyCommand.ExecuteAsync(null);
-        Assert.Equal(RestorePhase.Completed, vm.Phase); Assert.False(File.Exists(copy));
+        Assert.Equal(RestorePhase.Idle, vm.Phase); Assert.StartsWith("Applied", vm.Message); Assert.False(File.Exists(copy));
         File.WriteAllText(live, File.ReadAllText(live).Replace("\n", "\r\n")); File.WriteAllText(copy, "v10 new copy");   // what Brave does when it runs on the file
 
-        vm.OfferRollbackCommand.Execute(null); await vm.RollBackCommand.ExecuteAsync(null);
+        await vm.UndoWriteCommand.ExecuteAsync(null);
         Assert.Equal(RestorePhase.Idle, vm.Phase); Assert.StartsWith("Undone", vm.Message); Assert.False(File.Exists(copy));
         Assert.Equal(Urls(before), Urls(File.ReadAllBytes(live))); Assert.DoesNotContain(OnlyA, Urls(File.ReadAllBytes(live)));
     }
@@ -333,7 +347,7 @@ public sealed class BookmarksCompareViewModelTests : IDisposable
         Assert.Equal("Work", Row(vm.LeftRoots, "Only A").Parent!.Name); Assert.Equal("Spare", Row(vm.LeftRoots, "Work").Parent!.Name);
 
         await vm.ApplyCommand.ExecuteAsync(null);
-        Assert.Equal(RestorePhase.Completed, vm.Phase);
+        Assert.Equal(RestorePhase.Idle, vm.Phase); Assert.StartsWith("Applied", vm.Message);
         Assert.Equal(new[] { "Home", "Spare/Work/Only A", "Spare/Work/W" }, Places("Stable"));
         Assert.Equal(right, File.ReadAllBytes(LiveBookmarks("Beta")));
     }
@@ -378,7 +392,7 @@ public sealed class BookmarksCompareViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task CopiesAndRemovalsGoBothWaysAndEachSideIsWrittenInItsOwnStep()
+    public async Task CopiesAndRemovalsGoBothWaysAndBothSidesAreWrittenByOneApply()
     {
         if (!OperatingSystem.IsLinux()) return;
         var vm = await OpenWithFolders();
@@ -387,11 +401,9 @@ public sealed class BookmarksCompareViewModelTests : IDisposable
         vm.Drop(false, false, Row(vm.LeftRoots, "Work"), Row(vm.RightRoots, "Only A"));                  // and back the other way
         Assert.Equal(3, vm.PendingCount); Assert.Contains("both profiles", vm.PendingText);
 
-        await vm.ApplyCommand.ExecuteAsync(null);                                                        // the side that only gains goes first
-        vm.DoneCommand.Execute(null);
-        Assert.StartsWith("Written.", vm.Status); Assert.False(vm.UndoCommand.CanExecute(null));
+        await vm.ApplyCommand.ExecuteAsync(null);                                                        // the side that only gains is written first
+        Assert.StartsWith("Applied", vm.Message); Assert.False(vm.UndoCommand.CanExecute(null));
         Assert.Contains("Work/Only A", Places("Stable"));
-        await vm.ApplyCommand.ExecuteAsync(null);
         Assert.Equal(new[] { "Only A" }, Places("Beta"));
     }
 
@@ -673,15 +685,20 @@ public sealed class BookmarksCompareViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task RollingBackTheCopyOfAMoveNeverGoesOnToRemoveTheOriginals()
+    public async Task UndoingAMoveBetweenTwoProfilesPutsBothFilesBack()
     {
         if (!OperatingSystem.IsLinux()) return;
-        var vm = await Open(); var closed = false; vm.Close = () => closed = true;
+        var vm = await Open(); var (stable, beta) = (File.ReadAllBytes(LiveBookmarks("Stable")), File.ReadAllBytes(LiveBookmarks("Beta")));
         DropOnlyA(vm, move: true);
         await vm.ApplyCommand.ExecuteAsync(null);
-        vm.OfferRollbackCommand.Execute(null); await vm.RollBackCommand.ExecuteAsync(null);
-        Assert.False(closed); Assert.False(vm.IsFinished);                                               // no Done / delete-backup step after an undo
-        Assert.Contains(OnlyA, Urls(File.ReadAllBytes(LiveBookmarks("Stable"))));
+        Assert.Contains(OnlyA, Urls(File.ReadAllBytes(LiveBookmarks("Beta")))); Assert.DoesNotContain(OnlyA, Urls(File.ReadAllBytes(LiveBookmarks("Stable"))));
+        Assert.False(vm.IsFinished);                                                                     // no Done / delete-backup step after an apply
+
+        await vm.UndoWriteCommand.ExecuteAsync(null);
+        Assert.False(vm.IsFinished); Assert.Equal(stable, File.ReadAllBytes(LiveBookmarks("Stable"))); Assert.Equal(beta, File.ReadAllBytes(LiveBookmarks("Beta")));
+        Assert.Contains(All(vm.LeftRoots), r => r.Node?.Entry?.Url == OnlyA); Assert.False(RightShows(vm, OnlyA));   // both trees show the restored files
+        Assert.Null(vm.WhyNot(true, false, Row(vm.LeftRoots, "Home"))); Assert.Equal(0, vm.PendingCount);          // and editing goes on
+        RemoveOn(vm, false, "Home"); Assert.Equal(1, vm.PendingCount); Assert.True(vm.ApplyCommand.CanExecute(null));
     }
 
     private static void RemoveOn(BookmarksCompareViewModel vm, bool left, string name)
@@ -699,7 +716,7 @@ public sealed class BookmarksCompareViewModelTests : IDisposable
         RemoveOn(vm, true, "Home");                                    // "Home" exists on both sides
         Assert.Contains("pending into the left profile", vm.PendingText); Assert.DoesNotContain("Moved", vm.PendingText);
         await vm.ApplyCommand.ExecuteAsync(null);
-        Assert.Equal(RestorePhase.Completed, vm.Phase);
+        Assert.Equal(RestorePhase.Idle, vm.Phase); Assert.StartsWith("Applied", vm.Message);
         Assert.DoesNotContain("https://a.test/", Urls(File.ReadAllBytes(LiveBookmarks("Stable"))));
         Assert.Equal(right, File.ReadAllBytes(LiveBookmarks("Beta")));
     }

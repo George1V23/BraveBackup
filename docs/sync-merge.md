@@ -86,10 +86,9 @@ something back, is that Undo or Redo and adds nothing to the history), **Discard
 affect both sides. What was moved can be moved back, in either direction. Folders closed where they came from arrive closed. Folders with the same name are merged into. Moving and removing need that side to be
 writable.
 
-**Apply** writes one side's file at a time, each file once, so with changes on both sides it is pressed twice. The side items were moved from is written last,
+**Apply** writes every side with pending changes in one step, each file once. The side items were moved from is written last,
 so a failed copy never loses the original. When each side would give up items the other does not have yet, Apply is refused (the hint says so):
-undo the moves in one direction, Apply, and move the rest in a new comparison. After the first write nothing can be edited or undone in this window. Rolling back a write closes the window
-without going on to the other side.
+undo the moves in one direction, Apply, and move the rest in a new comparison. A write into a backup or an export folder ends the editing in this window.
 
 Folders facing each other open and close together. Between two installed browsers, **Mobile bookmarks** is shown only when one of them has bookmarks in it.
 
@@ -115,7 +114,7 @@ verification); use **Backup** and **Restore** for them.
 
 - **Installed profile** (`RestoreOperation`, category `bookmarks-merge` or `settings-copy`): Brave must be stopped; an automatic safety backup of the file
   is made and verified first (plain framing, in an app-managed folder only the user can read); then the journal, the verified write (file permissions kept)
-  and, on request, an **exact rollback** (**Undo this copy…**) from the safety backup. **Done** keeps the safety backup, **Delete safety backup and finish** removes
+  and, on request, an **exact rollback** (**Undo this copy…** in the Settings window) from the safety backup. **Done** keeps the safety backup, **Delete safety backup and finish** removes
   it. A profile's `EncryptedBookmarks2` (Brave's encrypted copy of its bookmarks) is deleted in the same transaction and comes back with a rollback: Brave Nightly 160
   loads that copy and throws a newer plain `Bookmarks` file away at the next start (measured), and rewrites the copy itself when it is missing. `.bak` files are left alone.
   it. The merged Bookmarks file is the target's own JSON edited in place (unknown fields such as `sync_metadata` stay, new nodes get unused ids, fresh
@@ -126,7 +125,7 @@ verification); use **Backup** and **Restore** for them.
   if the target's Brave is open, **Apply** asks first. After **Close Brave, apply and reopen** it asks Brave to close the way a user does (SIGTERM on Linux,
   `CloseMainWindow` on Windows; it is never killed, and after 30 s without closing nothing is written), writes, and starts Brave again at once
   (`--restore-last-session`) as an independent process (its own session on Linux), so closing BraveBackup never closes it. It waits until the Brave process itself
-  has ended, not only its lock, because Brave saves its bookmarks one last time while exiting and that save would overwrite the write. **Undo this copy…** closes it again first (after asking) and reopens it afterwards. In the Bookmarks window the undo writes the file as it was before the copy back through a new guarded write (own safety backup, `EncryptedBookmarks2` removed again) instead of the engine's exact rollback, which refuses once Brave has run on the written files. After an undo neither **Done** nor **Delete safety backup and finish** is shown: the safety backup is kept, the trees show the restored file and the window is ready for new picks. **Cancel** leaves Brave open and writes nothing.
+  has ended, not only its lock, because Brave saves its bookmarks one last time while exiting and that save would overwrite the write. In the Bookmarks window one **Apply** writes every pending side: each open Brave that gives or receives bookmarks is closed first (all together, after asking), the sides are written one after the other (the side that gives up items last, so a failure never loses items), then every closed Brave is opened again. A finished write shows no **Done** / **Delete safety backup and finish**; its safety backup (made only for the profiles that are written) is kept, the trees show the files as written, and **Undo last apply** writes the files from before the Apply back (a new guarded write with its own safety backup, `EncryptedBookmarks2` removed again, since the engine's exact rollback refuses once Brave has run on the written files; it closes and reopens the Braves the same way). **Done** only appears after a failed write. **Cancel** leaves Brave open and writes nothing.
   Writing into a Brave that stays open is never done: Brave would overwrite the file with its own copy when it closes.
   When a write finishes (or is rolled back) the bookmarks window re-reads the written profile's file: the trees show what it holds now and the pending changes are cleared.
   Temporary folders (`BraveBackup-compare-*` working copies, `BraveBackup-merge-*` frozen write sources) are deleted when their window or write ends, any left are deleted when the application exits, and those of a killed run at the next start. The safety backups are not temporary and are kept.
