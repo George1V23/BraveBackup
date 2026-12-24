@@ -115,6 +115,7 @@ public sealed class BookmarksCompareViewModelTests : IDisposable
 
         await vm.ApplyCommand.ExecuteAsync(null);                                                       // the copy goes into the backup, the original leaves the installed profile
         Assert.Contains(OnlyA, UrlsIn(path, null)); Assert.True(vm.IsWrittenBack);
+        Assert.False(vm.UndoCommand.CanExecute(null)); Assert.False(vm.RedoCommand.CanExecute(null)); Assert.False(vm.ClearPendingCommand.CanExecute(null));
         Assert.DoesNotContain(OnlyA, Urls(File.ReadAllBytes(LiveBookmarks("Stable")))); Assert.Contains("https://a.test/", Urls(File.ReadAllBytes(LiveBookmarks("Stable"))));
         Assert.False(vm.IsFinished);
     }
@@ -691,10 +692,12 @@ public sealed class BookmarksCompareViewModelTests : IDisposable
         var vm = await Open(); var (stable, beta) = (File.ReadAllBytes(LiveBookmarks("Stable")), File.ReadAllBytes(LiveBookmarks("Beta")));
         DropOnlyA(vm, move: true);
         await vm.ApplyCommand.ExecuteAsync(null);
+        Assert.False(vm.UndoCommand.CanExecute(null)); Assert.False(vm.RedoCommand.CanExecute(null)); Assert.False(vm.ClearPendingCommand.CanExecute(null));   // the history is gone with the apply
         Assert.Contains(OnlyA, Urls(File.ReadAllBytes(LiveBookmarks("Beta")))); Assert.DoesNotContain(OnlyA, Urls(File.ReadAllBytes(LiveBookmarks("Stable"))));
         Assert.False(vm.IsFinished);                                                                     // no Done / delete-backup step after an apply
 
         await vm.UndoWriteCommand.ExecuteAsync(null);
+        Assert.False(vm.UndoCommand.CanExecute(null)); Assert.False(vm.RedoCommand.CanExecute(null)); Assert.False(vm.ClearPendingCommand.CanExecute(null));
         Assert.False(vm.IsFinished); Assert.Equal(stable, File.ReadAllBytes(LiveBookmarks("Stable"))); Assert.Equal(beta, File.ReadAllBytes(LiveBookmarks("Beta")));
         Assert.Contains(All(vm.LeftRoots), r => r.Node?.Entry?.Url == OnlyA); Assert.False(RightShows(vm, OnlyA));   // both trees show the restored files
         Assert.Null(vm.WhyNot(true, false, Row(vm.LeftRoots, "Home"))); Assert.Equal(0, vm.PendingCount);          // and editing goes on
