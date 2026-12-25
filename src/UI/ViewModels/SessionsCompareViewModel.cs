@@ -341,6 +341,39 @@ public sealed class SessionsCompareViewModel
         Report(text);
     }
 
+    /// <summary>Why <see cref="Drop"/> would refuse the drop, or "" when it is allowed.</summary>
+    public string DropRefusal(IEnumerable<SessionItem> dragged, SessionItem target)
+    {
+        var items = Carried(dragged);
+        if (items.Count == 0) return "Nothing to drop.";
+        if (items.Any(n => target.Within(n))) return "An item cannot be dropped into itself.";
+        if (ReferenceEquals(items[0].Root, target.Root) && items.Any(n => n.Kind == SessionItemKind.Window)) return "Reordering windows is done in the browser.";
+        return "";
+    }
+
+    /// <summary>
+    /// Drag and drop: tabs go into a window (end), a group (end) or after a tab; groups into a window or after a tab or group; windows to the other session
+    /// (after the target window, or last on the session row). The items are always moved. One undo step.
+    /// </summary>
+    public void Drop(IEnumerable<SessionItem> dragged, SessionItem target)
+    {
+        var items = Carried(dragged);
+        var why = DropRefusal(items, target);
+        if (why.Length > 0) { Report(why, false); return; }
+        var same = ReferenceEquals(items[0].Root, target.Root);
+        Snapshot();
+        var pieces = same ? items : items.Select(n => n.Clone(false)).ToList();
+        if (same) foreach (var n in items) n.Parent!.Children.Remove(n);
+        foreach (var piece in pieces)
+        {
+            Place(piece, target);
+            if (target.Kind == SessionItemKind.Tab || piece.Kind == SessionItemKind.Window && target.Kind == SessionItemKind.Window) target = piece;   // keep their order
+        }
+        if (!same) foreach (var n in items) n.Parent?.Children.Remove(n);
+        Forget();
+        Report("Moved " + Describe(items) + " by drag and drop");
+    }
+
     /// <summary>Removes the picked tabs, groups or windows; a picked session is emptied.</summary>
     public void Clear(IEnumerable<SessionItem> picked)
     {

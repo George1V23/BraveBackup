@@ -92,6 +92,13 @@ public sealed class SessionsCompareWindow : Window
         };
     }
 
+    private static string PinOrder(SessionItem tab)
+    {
+        const string digits = "₀₁₂₃₄₅₆₇₈₉";
+        var place = (tab.Up(SessionItemKind.Window)?.Tabs().TakeWhile(t => !ReferenceEquals(t, tab)).Count(t => t.Pinned) ?? 0) + 1;
+        return string.Concat(place.ToString().Select(c => digits[c - '0']));
+    }
+
     private Control CellContent(SessionItem n)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Opacity = _model.IsCut(n) ? 0.4 : 1 };
@@ -110,7 +117,9 @@ public sealed class SessionsCompareWindow : Window
                 row.Children.Add(new Border { Width = 12, Height = 12, CornerRadius = new(6), Background = colour, VerticalAlignment = VerticalAlignment.Center });
                 row.Children.Add(T(n.Title, brush: colour)); break;
             default:
-                row.Children.Add(n.Pinned ? Icon("M8,1 L11,4 L9.5,5.5 L10,9 L6,9 L6.5,5.5 L5,4 Z M8,9 L8,15", "#EF4444", true) : T("·")); row.Children.Add(T(n.Title.Length == 0 ? "(no title)" : n.Title, n.Title.Length == 0 ? 0.5 : 1)); row.Children.Add(T(n.Url, 0.5, size: 11)); break;
+                row.Children.Add(n.Pinned ? Icon("M8,1 L11,4 L9.5,5.5 L10,9 L6,9 L6.5,5.5 L5,4 Z M8,9 L8,15", "#EF4444", true) : T("·"));
+                if (n.Pinned) row.Children.Add(T(PinOrder(n), 0.8, size: 10)); // the place among the window's pinned tabs, as the browser keeps them
+                row.Children.Add(T(n.Title.Length == 0 ? "(no title)" : n.Title, n.Title.Length == 0 ? 0.5 : 1)); row.Children.Add(T(n.Url, 0.5, size: 11)); break;
         }
         return row;
     }
@@ -129,7 +138,13 @@ public sealed class SessionsCompareWindow : Window
         else line.Children.Add(new Border { Width = 14 });
         if (item is not null) line.Children.Add(CellContent(item));
         var cell = new Border { Background = new SolidColorBrush(Color.Parse(tint)), Height = 24, BorderThickness = new(1), BorderBrush = Brushes.Transparent, ClipToBounds = true, Child = line, ContextMenu = Menu(left) };
-        cell.PointerPressed += (_, e) => Pressed(r, left, e);
+        cell.PointerPressed += (_, e) =>
+        {
+            Pressed(r, left, e);
+            if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && e.ClickCount == 1 && item is not null) { _dragFrom = item; _pressAt = e.GetPosition(this); _dragging = false; }
+        };
+        cell.PointerMoved += (_, e) => Dragged(cell, e);
+        cell.PointerReleased += (_, e) => Dropped(e);
         _cells.Add((cell, item, left));
         return cell;
     }
@@ -162,6 +177,46 @@ public sealed class SessionsCompareWindow : Window
         }
         else { picked.Clear(); picked.Add(item); _anchor = item; }
         ShowPicked();
+    }
+
+    // Drag and drop by hand (pointer capture): a left press on an item, moved a few pixels, then released over another row.
+    private SessionItem? _dragFrom;
+    private Avalonia.Point _pressAt;
+    private bool _dragging;
+
+    /// <summary>The cell under the window position and the item it stands for (a blank cell: its session, so the drop makes a new window there).</summary>
+    private (Border Cell, SessionItem Target)? CellAt(Avalonia.Point at)
+    {
+        foreach (var (cell, item, left) in _cells)
+        {
+            if (Avalonia.VisualExtensions.TranslatePoint(cell, default, this) is not { } origin || !new Avalonia.Rect(origin, cell.Bounds.Size).Contains(at)) continue;
+            return (cell, item ?? (left ? _model.Left : _model.Right));
+        }
+        return null;
+    }
+
+    private List<SessionItem> Dragging() => _dragFrom is null ? [] : (_pickedLeft.Contains(_dragFrom) ? _pickedLeft : _pickedRight.Contains(_dragFrom) ? _pickedRight : [_dragFrom]).ToList();
+
+    private void Dragged(Border source, Avalonia.Input.PointerEventArgs e)
+    {
+        if (_dragFrom is null || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        var at = e.GetPosition(this);
+        if (!_dragging && Math.Abs(at.X - _pressAt.X) + Math.Abs(at.Y - _pressAt.Y) < 8) return;
+        if (!_dragging) { _dragging = true; e.Pointer.Capture(source); }
+        ShowPicked();   // clears the previous drop mark
+        if (CellAt(at) is not { } hit) return;
+        var ok = _model.DropRefusal(Dragging(), hit.Target).Length == 0;
+        hit.Cell.BorderBrush = new SolidColorBrush(Color.Parse(ok ? "#3FB950" : "#E5534B"));
+        _status.Text = ok ? "Drop to move into “" + hit.Target.Title + "”" : _model.DropRefusal(Dragging(), hit.Target);
+    }
+
+    private void Dropped(Avalonia.Input.PointerReleasedEventArgs e)
+    {
+        var wasDragging = _dragging; var items = Dragging();
+        _dragFrom = null; _dragging = false; e.Pointer.Capture(null);
+        if (!wasDragging) return;
+        if (CellAt(e.GetPosition(this)) is { } hit) _model.Drop(items, hit.Target);
+        else ShowPicked();
     }
 
     private void ShowPicked()

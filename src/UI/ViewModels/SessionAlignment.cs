@@ -42,17 +42,19 @@ public static class SessionAlignment
             _partner[left] = right; _partner[right] = left;
             Rows.Add(new(left, right, depth, left.Kind == SessionItemKind.Tab ? Mark(left) : Compare(left, right), left.PairId is not null && live.Contains(left.PairId)));
             if (!left.IsExpanded || !right.IsExpanded) return;
-            var rest = right.Children.ToList();
-            var pairs = Pairs(left.Children.ToList(), rest);
+            var rights = right.Children.ToList();
+            var pairs = Pairs(left.Children.ToList(), rights);
+            var paired = pairs.Values.ToHashSet();
+            var done = new HashSet<SessionItem>();
             foreach (var l in left.Children)
             {
-                var j = pairs.TryGetValue(l, out var r) ? rest.IndexOf(r) : -1;
-                if (j < 0) { Alone(l, true, depth + 1); continue; }
-                for (var i = 0; i < j; i++) Alone(rest[i], false, depth + 1);
-                Pair(l, rest[j], depth + 1);
-                rest.RemoveRange(0, j + 1);
+                if (!pairs.TryGetValue(l, out var r)) { Alone(l, true, depth + 1); continue; }
+                // right items before the partner that have no partner go first; a partner met out of order (a swapped pin) faces its left twin here
+                foreach (var x in rights.Take(rights.IndexOf(r)).Where(x => !paired.Contains(x) && done.Add(x))) Alone(x, false, depth + 1);
+                done.Add(r);
+                Pair(l, r, depth + 1);
             }
-            foreach (var r in rest) Alone(r, false, depth + 1);
+            foreach (var r in rights.Where(r => !paired.Contains(r) && done.Add(r))) Alone(r, false, depth + 1);
         }
 
         private void Alone(SessionItem item, bool onLeft, int depth)

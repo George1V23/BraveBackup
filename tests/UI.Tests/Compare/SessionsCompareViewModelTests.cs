@@ -31,6 +31,44 @@ public sealed class SessionsCompareViewModelTests
     private static IEnumerable<SessionItem> Enumerate(SessionItem n) => new[] { n }.Concat(n.Children.SelectMany(Enumerate));
 
     [Fact]
+    public void PinnedTabsInAnotherPinOrderStillFaceEachOther()
+    {
+        var left = Component(new SessionWindowData(1, 1, null, [Tab(1, 0, "https://a.test/", "Pin A", true), Tab(2, 1, "https://b.test/", "Pin B", true), Tab(3, 2, "https://c.test/", "Pin C")], []));
+        var right = Component(new SessionWindowData(1, 1, null, [Tab(1, 0, "https://b.test/", "Pin B", true), Tab(2, 1, "https://a.test/", "Pin A", true), Tab(3, 2, "https://c.test/", "Pin C")], []));
+        var vm = new SessionsCompareViewModel(left, right, "L", "R");
+        var rows = SessionAlignment.Align(vm).Where(r => r.Left?.Kind == SessionItemKind.Tab).ToList();
+        Assert.Equal(["Pin A|=|Pin A", "Pin B|=|Pin B", "Pin C|=|Pin C"], rows.Select(r => $"{r.Left!.Title}|{r.Sign}|{r.Right!.Title}"));
+    }
+
+    [Fact]
+    public void DraggingAlwaysMovesAndIsOneUndoStep()
+    {
+        var vm = Open();
+        vm.Drop([Find(vm.Left, "C")], Find(vm.Left, "Work"));                  // moved into the group
+        Assert.Equal(["A", "B", "C"], Find(vm.Left, "Work").Children.Select(c => c.Title));
+        Assert.Equal(1, Enumerate(vm.Left).Count(n => n.Title == "C"));
+
+        vm.Drop([Find(vm.Left, "Work")], vm.Left.Children[1]);                 // a group into the other window
+        Assert.Equal(["D", "Work"], vm.Left.Children[1].Children.Select(c => c.Title));
+
+        vm.Drop([Find(vm.Left, "D")], Find(vm.Right, "E"));                    // to the other session: moved after E
+        Assert.Equal(["A other", "E", "D"], vm.Right.Children[0].Children.Select(c => c.Title)); Assert.DoesNotContain(Enumerate(vm.Left), n => n.Title == "D");
+
+        vm.Undo(); Assert.Contains(Enumerate(vm.Left), n => n.Title == "D"); Assert.DoesNotContain(Enumerate(vm.Right), n => n.Title == "D");
+    }
+
+    [Fact]
+    public void DroppingIntoItselfOrReorderingWindowsIsRefused()
+    {
+        var vm = Open();
+        Assert.NotEqual("", vm.DropRefusal([Find(vm.Left, "Work")], Find(vm.Left, "A")));
+        Assert.NotEqual("", vm.DropRefusal([vm.Left.Children[0]], vm.Left.Children[1]));
+        Assert.Equal("", vm.DropRefusal([vm.Left.Children[0]], vm.Right.Children[0]));
+        vm.Drop([vm.Left.Children[0]], vm.Left.Children[1]);
+        Assert.False(vm.CanUndo);
+    }
+
+    [Fact]
     public void GroupsAndPinnedTabsAreReadAndTabsAreMarkedAgainstTheOtherSide()
     {
         var vm = Open();
