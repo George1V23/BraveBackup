@@ -18,7 +18,7 @@ public sealed class SessionsCompareWindow : Window
     private readonly SessionsCompareViewModel _model;
     private readonly StackPanel _rows = new();
     private readonly ScrollViewer _scroll = new() { HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
-    private readonly List<(Border Cell, SessionItem? Item, bool Left)> _cells = [];
+    private readonly List<(Border Cell, SessionItem? Item, bool Left, SessionItem? Facing)> _cells = [];
     private readonly HashSet<SessionItem> _pickedLeft = [], _pickedRight = [];
     private SessionItem? _anchor;
     private readonly Button _undo, _redo, _discard;
@@ -145,7 +145,7 @@ public sealed class SessionsCompareWindow : Window
         };
         cell.PointerMoved += (_, e) => Dragged(cell, e);
         cell.PointerReleased += (_, e) => Dropped(e);
-        _cells.Add((cell, item, left));
+        _cells.Add((cell, item, left, left ? r.Right : r.Left));
         return cell;
     }
 
@@ -185,12 +185,12 @@ public sealed class SessionsCompareWindow : Window
     private bool _dragging;
 
     /// <summary>The cell under the window position and the item it stands for (a blank cell: its session, so the drop makes a new window there).</summary>
-    private (Border Cell, SessionItem Target)? CellAt(Avalonia.Point at)
+    private (Border Cell, SessionItem Target, SessionItem? Facing, bool Left)? CellAt(Avalonia.Point at)
     {
-        foreach (var (cell, item, left) in _cells)
+        foreach (var (cell, item, left, facing) in _cells)
         {
             if (Avalonia.VisualExtensions.TranslatePoint(cell, default, this) is not { } origin || !new Avalonia.Rect(origin, cell.Bounds.Size).Contains(at)) continue;
-            return (cell, item ?? (left ? _model.Left : _model.Right));
+            return (cell, item ?? (left ? _model.Left : _model.Right), item is null ? facing : null, left);   // a blank cell: Facing is the item beside it
         }
         return null;
     }
@@ -215,14 +215,14 @@ public sealed class SessionsCompareWindow : Window
         var wasDragging = _dragging; var items = Dragging();
         _dragFrom = null; _dragging = false; e.Pointer.Capture(null);
         if (!wasDragging) return;
-        if (CellAt(e.GetPosition(this)) is { } hit) _model.Drop(items, hit.Target);
+        if (CellAt(e.GetPosition(this)) is { } hit) { if (hit.Facing is not null) _model.DropOnBlank(items, hit.Facing, hit.Left); else _model.Drop(items, hit.Target); }
         else ShowPicked();
     }
 
     private void ShowPicked()
     {
         var accent = new SolidColorBrush(Color.Parse("#3B82F6"));
-        foreach (var (cell, item, _) in _cells) cell.BorderBrush = item is not null && (_pickedLeft.Contains(item) || _pickedRight.Contains(item)) ? accent : Brushes.Transparent;
+        foreach (var (cell, item, _, _) in _cells) cell.BorderBrush = item is not null && (_pickedLeft.Contains(item) || _pickedRight.Contains(item)) ? accent : Brushes.Transparent;
     }
 
     private void Refresh()

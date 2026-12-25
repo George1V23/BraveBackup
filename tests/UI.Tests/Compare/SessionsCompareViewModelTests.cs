@@ -104,6 +104,28 @@ public sealed class SessionsCompareViewModelTests
     }
 
     [Fact]
+    public void DroppingOnABlankRowTakesThatRowAndNotTheEnd()
+    {
+        SessionWindowData W(int id, params string[] names) => new(id, 1, null, names.Select((n, i) => Tab(id * 10 + i, i, $"https://{n}.test/", n)).ToArray(), []);
+        var vm = new SessionsCompareViewModel(Component(W(1, "a"), W(2, "b"), W(3, "c", "d")), Component(W(1, "b"), W(2, "x", "y", "z")), "L", "R");
+        // rows: a | blank, b | b, c d | blank, blank | x y z
+        vm.DropOnBlank([vm.Left.Children[2]], vm.Left.Children[0], onLeft: false);   // Window 3 onto the blank row beside Window 1
+        Assert.Equal(["c", "d"], vm.Right.Children[0].Tabs().Select(t => t.Title)); // lands first, where the blank row was, not last
+        Assert.Equal(3, vm.Right.Children.Count); Assert.Equal(2, vm.Left.Children.Count);
+    }
+
+    [Fact]
+    public void ATabDroppedOnABlankRowGoesIntoTheFacingWindowAtThatRow()
+    {
+        var left = Component(new SessionWindowData(1, 1, null, [Tab(1, 0, "https://a.test/", "A"), Tab(2, 1, "https://b.test/", "B"), Tab(3, 2, "https://c.test/", "C")], []));
+        var right = Component(new SessionWindowData(1, 1, null, [Tab(1, 0, "https://a.test/", "A"), Tab(2, 1, "https://c.test/", "C")], []));
+        var vm = new SessionsCompareViewModel(left, right, "L", "R");
+        vm.DropOnBlank([Find(vm.Left, "B")], Find(vm.Left, "B"), onLeft: false);   // the blank row beside B on the right
+        Assert.Equal(["A", "B", "C"], vm.Right.Children[0].Children.Select(c => c.Title));
+        Assert.Equal(["A", "C"], vm.Left.Children[0].Children.Select(c => c.Title));   // moved
+    }
+
+    [Fact]
     public void GroupsAndPinnedTabsAreReadAndTabsAreMarkedAgainstTheOtherSide()
     {
         var vm = Open();

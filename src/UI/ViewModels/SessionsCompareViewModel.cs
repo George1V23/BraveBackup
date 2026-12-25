@@ -374,6 +374,41 @@ public sealed class SessionsCompareViewModel
         Report("Moved " + Describe(items) + " by drag and drop");
     }
 
+    /// <summary>
+    /// Drops onto a blank row: the dragged items take the place of that row on <paramref name="onLeft"/>'s side, so they end up facing <paramref name="facing"/>
+    /// (the item on the other side of the row). A window goes in at its row position among the windows; a tab or group goes into the window (or group, for a tab)
+    /// that faces the container of <paramref name="facing"/>, at its row position, or into a new window when that container has no partner. The items are moved.
+    /// </summary>
+    public void DropOnBlank(IEnumerable<SessionItem> dragged, SessionItem facing, bool onLeft)
+    {
+        var side = onLeft ? Left : Right;
+        var items = Carried(dragged);
+        var why = DropRefusal(items, side);
+        if (why.Length > 0) { Report(why, false); return; }
+        var rows = SessionAlignment.Align(this);
+        int RowOf(SessionItem n) => rows.FindIndex(r => ReferenceEquals(r.Left, n) || ReferenceEquals(r.Right, n));
+        SessionItem? PartnerOf(SessionItem n) => rows.Select(r => ReferenceEquals(r.Left, n) ? r.Right : ReferenceEquals(r.Right, n) ? r.Left : null).FirstOrDefault(x => x is not null);
+        var at = RowOf(facing);
+        SessionItem? container = null;
+        if (items[0].Kind == SessionItemKind.Window) container = side;
+        else
+        {
+            var window = facing.Up(SessionItemKind.Window);
+            if (items[0].Kind == SessionItemKind.Tab && facing.Parent is { Kind: SessionItemKind.Group } g && PartnerOf(g) is { } pg) container = pg;
+            else if (window is not null && PartnerOf(window) is { } pw) container = pw;
+        }
+        Snapshot();
+        var same = ReferenceEquals(items[0].Root, side);
+        var pieces = same ? items : items.Select(n => n.Clone(false)).ToList();
+        if (same) foreach (var n in items) n.Parent!.Children.Remove(n);
+        if (container is null) { container = new SessionItem(SessionItemKind.Window, "Window"); side.Add(container); at = int.MaxValue; }
+        var index = container.Children.Count(c => !items.Contains(c) && RowOf(c) is var r && r >= 0 && r < at);
+        foreach (var piece in pieces) container.Insert(index++, piece);
+        if (!same) foreach (var n in items) n.Parent?.Children.Remove(n);
+        Forget();
+        Report("Moved " + Describe(items) + " by drag and drop");
+    }
+
     /// <summary>Removes the picked tabs, groups or windows; a picked session is emptied.</summary>
     public void Clear(IEnumerable<SessionItem> picked)
     {
