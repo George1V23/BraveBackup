@@ -413,6 +413,64 @@ public sealed class SessionsCompareViewModel
         Report("Moved " + Describe(items) + " by drag and drop");
     }
 
+    /// <summary>Whether <paramref name="item"/> can be merged into the other session: a session with windows, or a window or group that has a partner there.</summary>
+    public bool CanMerge(SessionItem item) => item.Kind switch
+    {
+        SessionItemKind.Session => item.Children.Count > 0,
+        SessionItemKind.Window or SessionItemKind.Group => SessionAlignment.Align(this, true).Any(r => r.Right is not null && ReferenceEquals(r.Left, item) || r.Left is not null && ReferenceEquals(r.Right, item)),
+        _ => false
+    };
+
+    /// <summary>
+    /// Merges a group, a window or a whole session into its partner in the other session. A group merges into the aligned group, which keeps its name and colour;
+    /// a window merges its aligned groups the same way. Tabs with the same address as their facing tab are absorbed, and everything else (other tabs, groups with
+    /// no partner) moves to the end of the target. A session merges every aligned window and moves the others over whole; the resulting windows keep the order in
+    /// which the rows showed them before the merge. The merged source items are gone afterwards. One undo step.
+    /// </summary>
+    public void MergeToOtherSide(SessionItem item)
+    {
+        if (!CanMerge(item)) { Report("Merge needs a session, or a window or group aligned with one on the other side.", false); return; }
+        var other = ReferenceEquals(item.Root, Left) ? Right : Left;
+        var rows = SessionAlignment.Align(this, true);   // collapsed items too: their tabs must be matched as well
+        var facing = new Dictionary<SessionItem, SessionItem>(ReferenceEqualityComparer.Instance);
+        var rowOf = new Dictionary<SessionItem, int>(ReferenceEqualityComparer.Instance);
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var (l, r) = (rows[i].Left, rows[i].Right);
+            if (l is not null) rowOf[l] = i;
+            if (r is not null) rowOf[r] = i;
+            if (l is not null && r is not null) { facing[l] = r; facing[r] = l; }
+        }
+        Snapshot();
+        if (item.Kind == SessionItemKind.Session)
+        {
+            foreach (var w in item.Children.ToList())
+            {
+                if (facing.ContainsKey(w)) { MergeInto(w, facing[w]); continue; }
+                var moved = w.Clone(false);
+                rowOf[moved] = rowOf[w];
+                other.Add(moved);
+                item.Children.Remove(w);
+            }
+            var ordered = other.Children.OrderBy(w => rowOf[w]).ToList();
+            other.Children.Clear();
+            foreach (var w in ordered) other.Add(w);
+        }
+        else MergeInto(item, facing[item]);
+        Forget();
+        Report("Merged " + Describe([item]) + " into the other session");
+
+        void MergeInto(SessionItem source, SessionItem target)
+        {
+            foreach (var c in source.Children.ToList())
+            {
+                if (c.Kind == SessionItemKind.Group && facing.TryGetValue(c, out var group)) MergeInto(c, group);
+                else if (c.Kind != SessionItemKind.Tab || !facing.TryGetValue(c, out var twin) || twin.Url != c.Url) target.Add(c.Clone(false));
+            }
+            source.Parent!.Children.Remove(source);
+        }
+    }
+
     /// <summary>Removes the picked tabs, groups or windows; a picked session is emptied.</summary>
     public void Clear(IEnumerable<SessionItem> picked)
     {

@@ -139,6 +139,64 @@ public sealed class SessionsCompareViewModelTests
     }
 
     [Fact]
+    public void MergingAWindowKeepsTheTargetGroupAndMovesTheDifferentParts()
+    {
+        var left = Component(new SessionWindowData(1, 1, null,
+            [Tab(1, 0, "https://a.test/", "A", group: "g"), Tab(2, 1, "https://b.test/", "B", group: "g"), Tab(3, 2, "https://c.test/", "C")],
+            [new SessionGroupData("g", "Left name", 1, false)]));
+        var right = Component(new SessionWindowData(1, 1, null,
+            [Tab(1, 0, "https://a.test/", "A", group: "h"), Tab(2, 1, "https://c.test/", "C")],
+            [new SessionGroupData("h", "Right name", 2, false)]));
+        var vm = new SessionsCompareViewModel(left, right, "L", "R");
+        vm.MergeToOtherSide(vm.Left);
+        Assert.Empty(vm.Left.Children);
+        var window = Assert.Single(vm.Right.Children);
+        var group = window.Children.Single(x => x.Kind == SessionItemKind.Group);
+        Assert.Equal("Right name", group.Title);
+        Assert.Equal(["A", "B"], group.Children.Select(x => x.Title));   // A absorbed, B moved in
+        Assert.Single(window.Tabs(), x => x.Title == "C");              // C absorbed, not doubled
+        vm.Undo();
+        Assert.Single(vm.Left.Children);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void MergingASessionKeepsTheWindowsInTheOrderTheRowsShowedThem(bool expanded)
+    {
+        static SessionWindowData Window(int id, params string[] names) => new(id, 1, null, names.Select((n, i) => Tab(id * 10 + i, i, $"https://{n}.test/", n)).ToArray(), []);
+        var left = Component(Window(1, "x"), Window(2, "y"), Window(3, "z"), Window(4, "p"), Window(5, "q"));
+        var right = Component(Window(1, "q"), Window(2, "r"), Window(3, "z"), Window(4, "s"), Window(5, "x"), Window(6, "t"));   // x, z and q pair by content in another order
+        var vm = new SessionsCompareViewModel(left, right, "L", "R");
+        foreach (var w in vm.Left.Children.Concat(vm.Right.Children)) w.IsExpanded = expanded;
+        var shown = SessionAlignment.Align(vm).Where(r => (r.Left ?? r.Right)!.Kind == SessionItemKind.Window)
+            .Select(r => string.Join("+", new[] { r.Right, r.Left }.Where(w => w is not null).SelectMany(w => w!.Tabs()).Select(t => t.Title).Distinct())).ToList();
+        vm.MergeToOtherSide(vm.Left);
+        Assert.Equal(shown, vm.Right.Children.Select(w => string.Join("+", w.Tabs().Select(t => t.Title))));   // same order, and nothing doubled when collapsed
+        Assert.Empty(vm.Left.Children);
+    }
+
+    [Fact]
+    public void AnAlignedGroupMergesAloneAndItemsWithoutAPartnerCannotMerge()
+    {
+        var left = Component(new SessionWindowData(1, 1, null,
+            [Tab(1, 0, "https://a.test/", "A", group: "g"), Tab(2, 1, "https://b.test/", "B", group: "g"), Tab(3, 2, "https://c.test/", "C", group: "x"), Tab(4, 3, "https://d.test/", "D")],
+            [new SessionGroupData("g", "Work", 1, false), new SessionGroupData("x", "Alone", 1, false)]),
+            new SessionWindowData(2, 1, null, [Tab(5, 0, "https://e.test/", "E")], []));
+        var right = Component(new SessionWindowData(1, 1, null, [Tab(1, 0, "https://a.test/", "A", group: "h")], [new SessionGroupData("h", "Work", 2, false)]));
+        var vm = new SessionsCompareViewModel(left, right, "L", "R");
+        Assert.False(vm.CanMerge(Find(vm.Left, "Alone")));
+        Assert.False(vm.CanMerge(vm.Left.Children[1]));
+        Assert.False(vm.CanMerge(Find(vm.Left, "D")));
+        Assert.True(vm.CanMerge(vm.Left.Children[0]));
+        vm.MergeToOtherSide(Find(vm.Left, "Work"));
+        var group = Find(vm.Right, "Work");
+        Assert.Equal(2, group.Color);
+        Assert.Equal(["A", "B"], group.Children.Select(t => t.Title));
+        Assert.Equal(["C", "D"], vm.Left.Children[0].Tabs().Select(t => t.Title));   // the rest of the window stays
+    }
+
+    [Fact]
     public void GroupsAndPinnedTabsAreReadAndTabsAreMarkedAgainstTheOtherSide()
     {
         var vm = Open();

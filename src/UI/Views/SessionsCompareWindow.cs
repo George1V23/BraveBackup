@@ -65,10 +65,12 @@ public sealed class SessionsCompareWindow : Window
     {
         MenuItem Item(string text, Action action) { var i = new MenuItem { Header = text }; i.Click += (_, _) => { _leftActive = left; action(); }; return i; }
         var align = Item("Align with the selected item on the other side", AlignPicked);
+        var merge = Item(left ? "Merge to right" : "Merge to left", () => { if (Picked().FirstOrDefault() is { } n) _model.MergeToOtherSide(n); });
         var menu = new ContextMenu { ItemsSource = new object[]
         {
             Item(left ? "Copy to right session" : "Copy to left session", () => _model.SendToOtherSide(Picked(), false)),
-            Item(left ? "Move to right session" : "Move to left session", () => _model.SendToOtherSide(Picked(), true)), new Separator(),
+            Item(left ? "Move to right session" : "Move to left session", () => _model.SendToOtherSide(Picked(), true)),
+            merge, new Separator(),
             align, Item("Unpair", () => { foreach (var n in Picked()) _model.Unpair(n); }), new Separator(),
             Item("Remove", () => _model.Clear(Picked()))
         } };
@@ -76,6 +78,7 @@ public sealed class SessionsCompareWindow : Window
         {
             var ok = _pickedLeft.Count == 1 && _pickedRight.Count == 1 && _model.CanAlign(_pickedLeft.Single(), _pickedRight.Single(), out var why);
             align.IsEnabled = ok;
+            merge.IsVisible = _leftActive == left && Side(left).Count == 1 && _model.CanMerge(Side(left).Single());   // hidden without a partner, and on a blank row
             ToolTip.SetTip(align, ok ? null : _pickedLeft.Count == 1 && _pickedRight.Count == 1 ? (_model.CanAlign(_pickedLeft.Single(), _pickedRight.Single(), out var reason) ? null : reason) : "Pick one window or group on each side first.");
         };
         return menu;

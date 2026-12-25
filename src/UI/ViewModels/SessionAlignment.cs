@@ -19,19 +19,19 @@ public sealed record SessionRow(SessionItem? Left, SessionItem? Right, int Depth
 /// </summary>
 public static class SessionAlignment
 {
-    /// <summary>Builds the rows for the current state of <paramref name="model"/>.</summary>
-    public static List<SessionRow> Align(SessionsCompareViewModel model)
+    /// <summary>Builds the rows for the current state of <paramref name="model"/>; <paramref name="includeCollapsed"/> also gives the rows hidden in collapsed windows and groups.</summary>
+    public static List<SessionRow> Align(SessionsCompareViewModel model, bool includeCollapsed = false)
     {
         Func<SessionItem, IEnumerable<SessionItem>> all = null!;
         all = n => new[] { n }.Concat(n.Children.SelectMany(c => all(c)));
         // a hand alignment counts only while both of its items still exist
         var live = all(model.Left).Where(n => n.PairId is not null).Select(n => n.PairId).Intersect(all(model.Right).Where(n => n.PairId is not null).Select(n => n.PairId)).ToHashSet();
-        var aligner = new Aligner(model, live);
+        var aligner = new Aligner(model, live, includeCollapsed);
         aligner.Pair(model.Left, model.Right, 0);
         return aligner.Rows;
     }
 
-    private sealed class Aligner(SessionsCompareViewModel model, HashSet<int?> live)
+    private sealed class Aligner(SessionsCompareViewModel model, HashSet<int?> live, bool includeCollapsed)
     {
         private readonly Dictionary<SessionItem, SessionItem> _partner = [];   // windows and groups already paired, both directions
 
@@ -42,7 +42,7 @@ public static class SessionAlignment
             _partner[left] = right; _partner[right] = left;
             var start = Rows.Count;
             Rows.Add(new(left, right, depth, left.Kind == SessionItemKind.Tab ? Mark(left) : Compare(left, right), left.PairId is not null && live.Contains(left.PairId)));
-            if (!left.IsExpanded || !right.IsExpanded) return;
+            if (!includeCollapsed && (!left.IsExpanded || !right.IsExpanded)) return;
             var rights = right.Children.ToList();
             var pairs = Pairs(left.Children.ToList(), rights);
             var paired = pairs.Values.ToHashSet();
@@ -102,7 +102,7 @@ public static class SessionAlignment
         {
             var sign = onLeft ? "◀" : "▶";   // a row without a facing partner, even when its address sits elsewhere on the other side
             Rows.Add(onLeft ? new(item, null, depth, sign) : new(null, item, depth, sign));
-            if (!item.IsExpanded) return;
+            if (!includeCollapsed && !item.IsExpanded) return;
             foreach (var child in item.Children) Alone(child, onLeft, depth + 1);
         }
 
