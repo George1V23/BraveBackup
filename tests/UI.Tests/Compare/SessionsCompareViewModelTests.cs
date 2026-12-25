@@ -69,6 +69,30 @@ public sealed class SessionsCompareViewModelTests
     }
 
     [Fact]
+    public void UnpairedItemsOfPairedWindowsShareRowsAndTheRestShiftUp()
+    {
+        var left = Component(new SessionWindowData(1, 1, null, [Tab(1, 0, "https://v.test/", "Videos"), Tab(2, 1, "https://m.test/", "Music")], []));
+        var right = Component(new SessionWindowData(1, 1, null, [Tab(1, 0, "https://a.test/", "Mail"), Tab(2, 1, "https://b.test/", "Chat"), Tab(3, 2, "https://c.test/", "Search")], []));
+        var rows = SessionAlignment.Align(new SessionsCompareViewModel(left, right, "L", "R")).Where(r => r.Left?.Kind == SessionItemKind.Tab || r.Right?.Kind == SessionItemKind.Tab);
+        Assert.Equal(["Videos|≠|Mail", "Music|≠|Chat", "-|▶|Search"], rows.Select(r => $"{r.Left?.Title ?? "-"}|{r.Sign}|{r.Right?.Title ?? "-"}"));
+    }
+
+    [Fact]
+    public void LeftoverTabsFaceEachOtherWhateverTheirGroupOrPin()
+    {
+        var left = Component(new SessionWindowData(1, 1, null,
+            [Tab(1, 0, "https://v.test/", "Videos"), Tab(2, 1, "https://f.test/", "Flights", group: "g"), Tab(3, 2, "https://h.test/", "Hotels", group: "g"), Tab(4, 3, "https://x.test/", "Only A", true)],
+            [new SessionGroupData("g", "Travel", 1, false)]));
+        var right = Component(new SessionWindowData(1, 1, null,
+            [Tab(1, 0, "https://p.test/", "Photos", true), Tab(2, 1, "https://v.test/", "Videos"), Tab(3, 2, "https://f.test/", "Flights", group: "h"), Tab(4, 3, "https://h.test/", "Hotels")],
+            [new SessionGroupData("h", "Trip", 1, false)]));
+        var rows = SessionAlignment.Align(new SessionsCompareViewModel(left, right, "L", "R")).Where(r => r.Left?.Kind == SessionItemKind.Tab || r.Right?.Kind == SessionItemKind.Tab).Select(r => $"{r.Left?.Title ?? "-"}|{r.Sign}|{r.Right?.Title ?? "-"}").ToList();
+        Assert.Contains("Hotels|≃|Hotels", rows);          // one in the group, the other loose
+        Assert.Contains("Only A|≠|Photos", rows);          // pinned and unmatched on both sides: they still share a row
+        Assert.DoesNotContain(rows, r => r.EndsWith("|-") || r.StartsWith("-|"));
+    }
+
+    [Fact]
     public void GroupsAndPinnedTabsAreReadAndTabsAreMarkedAgainstTheOtherSide()
     {
         var vm = Open();
@@ -76,7 +100,7 @@ public sealed class SessionsCompareViewModelTests
         Assert.Equal(["A", "B"], group.Children.Select(c => c.Title)); Assert.Equal(1, group.Color);
         Assert.True(Find(vm.Left, "Pin").Pinned);
         Assert.Equal("◀", Mark(vm, Find(vm.Left, "A")));               // same address, but the tab sits in a group that faces nothing: no partner row
-        Assert.Equal("◀", Mark(vm, Find(vm.Left, "B"))); Assert.Equal("▶", Mark(vm, Find(vm.Right, "E")));
+        Assert.Equal("◀", Mark(vm, Find(vm.Left, "B"))); Assert.Equal("≠", Mark(vm, Find(vm.Right, "E")));   // E shares its row with the unpaired C
     }
 
     [Fact]
@@ -162,7 +186,7 @@ public sealed class SessionsCompareViewModelTests
         var left = Component(new SessionWindowData(1, 1, null, [Tab(1, 0, "https://f.test/", "Flights", group: "g"), Tab(2, 1, "https://h.test/", "Hotels", group: "g")], [new SessionGroupData("g", "Travel", 1, false)]));
         var right = Component(new SessionWindowData(1, 1, null, [Tab(1, 0, "https://f.test/", "Flights", group: "g"), Tab(2, 1, "https://h.test/", "Hotels")], [new SessionGroupData("g", "Trip", 2, false)]));
         var rows = SessionAlignment.Align(new SessionsCompareViewModel(left, right, "L", "R"));
-        Assert.Contains(rows, r => r.Left?.Title == "Hotels" && r.Right is null && r.Sign == "◀"); Assert.Contains(rows, r => r.Left is null && r.Right?.Title == "Hotels" && r.Sign == "▶");
+        Assert.Contains(rows, r => r.Left?.Title == "Hotels" && r.Right?.Title == "Hotels" && r.Sign == "≃");   // one in the group, the other loose: same row
         Assert.Contains(rows, r => r.Left?.Title == "Travel" && r.Right?.Title == "Trip" && r.Sign == ">");
         Assert.Contains(rows, r => r.Left?.Title == "Window 1" && r.Right?.Title == "Window 1" && r.Sign == "≅");   // same addresses, grouped differently
         var vm = new SessionsCompareViewModel(left, right, "L", "R");
@@ -215,8 +239,8 @@ public sealed class SessionsCompareViewModelTests
         var rows = SessionAlignment.Align(vm);
         string Name(SessionItem? n) => n?.Title ?? "-";
         var map = rows.Select(r => $"{Name(r.Left)}|{r.Sign}|{Name(r.Right)}").ToList();
-        Assert.Contains("A|◀|-", map); Assert.Contains("-|▶|A other", map);   // same address, but grouped on one side and loose on the other
-        Assert.Contains("B|◀|-", map); Assert.Contains("-|▶|E", map);       // only on one side: the other side shows a blank row
+        Assert.Contains("A|◀|-", map); Assert.Contains("B|◀|-", map);       // inside a group that faces nothing: a blank row
+        Assert.Contains("Pin|≠|A other", map); Assert.Contains("C|≠|E", map);   // loose tabs nobody pairs share rows instead of each facing a blank one
         Assert.Contains("Window 1|≠|Window 1", map); Assert.Contains("Window 2|◀|-", map);
         Assert.All(rows, r => Assert.True(r.Left is not null || r.Right is not null));
         Assert.All(rows.Where(r => r.Left is not null && r.Right is not null), r => Assert.Equal(r.Left!.Kind, r.Right!.Kind));

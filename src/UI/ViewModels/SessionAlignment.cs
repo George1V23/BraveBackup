@@ -6,10 +6,10 @@ namespace BraveBackup.UI.ViewModels;
 
 /// <summary>
 /// One line of the aligned Compare Sessions view: what is on the left and on the right (null where the other side has nothing, shown as a blank row),
-/// how deep it is, and the sign for the middle column: "=" same, "≡" same addresses arranged the same way but a name, colour or title differs,
+/// how deep it is (the right side's own depth when it differs, as for a tab inside a group facing a loose tab), and the sign for the middle column: "=" same, "≡" same addresses arranged the same way but a name, colour or title differs,
 /// "≅" same addresses arranged differently, "≃" a tab with the same address but another title, pin or group, ">" the left holds all of the right's addresses and more, "<" the right holds all of the left's and more, "≠" differs, "◀" only on the left, "▶" only on the right.
 /// </summary>
-public sealed record SessionRow(SessionItem? Left, SessionItem? Right, int Depth, string Sign, bool Manual = false);
+public sealed record SessionRow(SessionItem? Left, SessionItem? Right, int Depth, string Sign, bool Manual = false, int? RightDepth = null);
 
 /// <summary>
 /// Lines the two sessions up like the Bookmarks window: windows pair by content and then by position (among those not aligned by hand), tab groups by title and then by
@@ -40,21 +40,61 @@ public static class SessionAlignment
         public void Pair(SessionItem left, SessionItem right, int depth)
         {
             _partner[left] = right; _partner[right] = left;
+            var start = Rows.Count;
             Rows.Add(new(left, right, depth, left.Kind == SessionItemKind.Tab ? Mark(left) : Compare(left, right), left.PairId is not null && live.Contains(left.PairId)));
             if (!left.IsExpanded || !right.IsExpanded) return;
             var rights = right.Children.ToList();
             var pairs = Pairs(left.Children.ToList(), rights);
             var paired = pairs.Values.ToHashSet();
             var done = new HashSet<SessionItem>();
+            var waiting = new List<SessionItem>();   // lefts without a partner since the last pair: they share rows with the unpaired rights of the same stretch
             foreach (var l in left.Children)
             {
-                if (!pairs.TryGetValue(l, out var r)) { Alone(l, true, depth + 1); continue; }
-                // right items before the partner that have no partner go first; a partner met out of order (a swapped pin) faces its left twin here
-                foreach (var x in rights.Take(rights.IndexOf(r)).Where(x => !paired.Contains(x) && done.Add(x))) Alone(x, false, depth + 1);
+                if (!pairs.TryGetValue(l, out var r)) { waiting.Add(l); continue; }
+                var skipped = rights.Take(rights.IndexOf(r)).Where(x => !paired.Contains(x) && done.Add(x)).ToList();
+                Fill(waiting, skipped, depth + 1); waiting.Clear();
                 done.Add(r);
-                Pair(l, r, depth + 1);
+                Pair(l, r, depth + 1);   // a partner met out of order (a swapped pin) faces its left twin here
             }
-            foreach (var r in rights.Where(r => !paired.Contains(r) && done.Add(r))) Alone(r, false, depth + 1);
+            Fill(waiting, rights.Where(r => !paired.Contains(r) && done.Add(r)).ToList(), depth + 1);
+            if (left.Kind == SessionItemKind.Window) Merge(start + 1);
+        }
+
+        /// <summary>
+        /// Inside a paired window, tabs left without a facing row on both sides come together whatever their group or pin: the same address first ("≃"),
+        /// then in order ("≠"). The right row moves up into the left row, so the blank rows are filled. Tabs of an unpaired group stay where they are.
+        /// </summary>
+        private void Merge(int from)
+        {
+            bool Loose(SessionItem t) => t.Parent is { } p && _partner.ContainsKey(p);
+            var lefts = Enumerable.Range(from, Rows.Count - from).Where(i => Rows[i] is { Left: { Kind: SessionItemKind.Tab } l, Right: null } && Loose(l)).ToList();
+            var rights = Enumerable.Range(from, Rows.Count - from).Where(i => Rows[i] is { Left: null, Right: { Kind: SessionItemKind.Tab } r } && Loose(r)).ToList();
+            if (lefts.Count == 0 || rights.Count == 0) return;
+            var gone = new HashSet<int>();
+            void Join(int li, int ri, string sign) { Rows[li] = new(Rows[li].Left, Rows[ri].Right, Rows[li].Depth, sign, false, Rows[ri].Depth); gone.Add(ri); rights.Remove(ri); lefts.Remove(li); }
+            foreach (var li in lefts.ToList())
+                if (rights.FirstOrDefault(ri => Rows[ri].Right!.Url == Rows[li].Left!.Url, -1) is var ri && ri >= 0) Join(li, ri, "≃");
+            foreach (var (li, ri) in lefts.ToList().Zip(rights.ToList())) Join(li, ri, "≠");
+            var kept = Rows.Where((_, i) => !gone.Contains(i)).ToList();
+            Rows.Clear(); Rows.AddRange(kept);
+        }
+
+        /// <summary>
+        /// Shows unpaired left items and unpaired right items of one stretch side by side instead of each facing a blank row: each left tab or group takes the next
+        /// right item of the same kind (a tab row is "≠", a group pairs like any other and is compared), the rest keep their blank rows.
+        /// </summary>
+        private void Fill(List<SessionItem> lefts, List<SessionItem> rights, int depth)
+        {
+            var next = 0;
+            foreach (var l in lefts)
+            {
+                var j = l.Kind == SessionItemKind.Window ? -1 : rights.FindIndex(next, r => r.Kind == l.Kind);
+                if (j < 0) { Alone(l, true, depth); continue; }
+                for (; next < j; next++) Alone(rights[next], false, depth);
+                var r = rights[next++];
+                if (l.Kind == SessionItemKind.Tab) Rows.Add(new(l, r, depth, "≠")); else Pair(l, r, depth);
+            }
+            for (; next < rights.Count; next++) Alone(rights[next], false, depth);
         }
 
         private void Alone(SessionItem item, bool onLeft, int depth)
