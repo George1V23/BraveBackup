@@ -6,72 +6,140 @@ namespace BraveBackup.UI.ViewModels;
 
 /// <summary>
 /// One line of the aligned Compare Sessions view: what is on the left and on the right (null where the other side has nothing, shown as a blank row),
-/// how deep it is, and the sign for the middle column ("=" same, "≠" differs, "◀" only on the left, "▶" only on the right).
+/// how deep it is, and the sign for the middle column: "=" same, "≡" same addresses arranged the same way but a name, colour or title differs,
+/// "≅" same addresses arranged differently, "≃" a tab with the same address but another title, pin or group, ">" the left holds all of the right's addresses and more, "<" the right holds all of the left's and more, "≠" differs, "◀" only on the left, "▶" only on the right.
 /// </summary>
 public sealed record SessionRow(SessionItem? Left, SessionItem? Right, int Depth, string Sign, bool Manual = false);
 
 /// <summary>
-/// Lines the two sessions up like the Bookmarks window: windows pair by position, tab groups by title and tabs by address; whatever has no partner
-/// faces a blank row of the same height, so facing rows are always the same thing. Order follows the left side, with right-only rows placed where they
-/// would sit relative to the paired rows around them. Collapsed windows and groups hide their rows.
+/// Lines the two sessions up like the Bookmarks window: windows pair by content and then by position (among those not aligned by hand), tab groups by title and then by
+/// identical content, windows by content (same tabs and arrangement first) and then by position, tabs by address; whatever has no partner faces a blank row of the same height, so facing rows are always the same thing.
+/// Order follows the left side, with right-only rows placed where they would sit relative to the paired rows around them. Collapsed windows and
+/// groups hide their rows. Everything is derived from the current pairing on every call, so aligning by hand re-evaluates every sign and tab mark.
 /// </summary>
 public static class SessionAlignment
 {
     /// <summary>Builds the rows for the current state of <paramref name="model"/>.</summary>
     public static List<SessionRow> Align(SessionsCompareViewModel model)
     {
-        var rows = new List<SessionRow>();
         Func<SessionItem, IEnumerable<SessionItem>> all = null!;
         all = n => new[] { n }.Concat(n.Children.SelectMany(c => all(c)));
         // a hand alignment counts only while both of its items still exist
         var live = all(model.Left).Where(n => n.PairId is not null).Select(n => n.PairId).Intersect(all(model.Right).Where(n => n.PairId is not null).Select(n => n.PairId)).ToHashSet();
-        Pair(model, model.Left, model.Right, 0, rows, live);
-        return rows;
+        var aligner = new Aligner(model, live);
+        aligner.Pair(model.Left, model.Right, 0);
+        return aligner.Rows;
     }
 
-    private static void Pair(SessionsCompareViewModel m, SessionItem left, SessionItem right, int depth, List<SessionRow> rows, HashSet<int?> live)
+    private sealed class Aligner(SessionsCompareViewModel model, HashSet<int?> live)
     {
-        rows.Add(new(left, right, depth, PairSign(m, left, right), left.PairId is not null && live.Contains(left.PairId)));
-        if (!left.IsExpanded || !right.IsExpanded) return;
-        var rest = right.Children.ToList();
-        foreach (var l in left.Children)
+        private readonly Dictionary<SessionItem, SessionItem> _partner = [];   // windows and groups already paired, both directions
+
+        public List<SessionRow> Rows { get; } = [];
+
+        public void Pair(SessionItem left, SessionItem right, int depth)
         {
-            var j = rest.FindIndex(r => Matches(l, r, live));
-            if (j < 0) { Alone(m, l, true, depth + 1, rows); continue; }
-            for (var i = 0; i < j; i++) Alone(m, rest[i], false, depth + 1, rows);
-            Pair(m, l, rest[j], depth + 1, rows, live);
-            rest.RemoveRange(0, j + 1);
+            _partner[left] = right; _partner[right] = left;
+            Rows.Add(new(left, right, depth, left.Kind == SessionItemKind.Tab ? Mark(left) : Compare(left, right), left.PairId is not null && live.Contains(left.PairId)));
+            if (!left.IsExpanded || !right.IsExpanded) return;
+            var rest = right.Children.ToList();
+            var pairs = Pairs(left.Children.ToList(), rest);
+            foreach (var l in left.Children)
+            {
+                var j = pairs.TryGetValue(l, out var r) ? rest.IndexOf(r) : -1;
+                if (j < 0) { Alone(l, true, depth + 1); continue; }
+                for (var i = 0; i < j; i++) Alone(rest[i], false, depth + 1);
+                Pair(l, rest[j], depth + 1);
+                rest.RemoveRange(0, j + 1);
+            }
+            foreach (var r in rest) Alone(r, false, depth + 1);
         }
-        foreach (var r in rest) Alone(m, r, false, depth + 1, rows);
+
+        private void Alone(SessionItem item, bool onLeft, int depth)
+        {
+            var sign = onLeft ? "◀" : "▶";   // a row without a facing partner, even when its address sits elsewhere on the other side
+            Rows.Add(onLeft ? new(item, null, depth, sign) : new(null, item, depth, sign));
+            if (!item.IsExpanded) return;
+            foreach (var child in item.Children) Alone(child, onLeft, depth + 1);
+        }
+
+        /// <summary>Pairs the children of two paired parents: by hand first, then tabs by address, groups by title and then by content, windows by content and then by position.</summary>
+        private Dictionary<SessionItem, SessionItem> Pairs(List<SessionItem> lefts, List<SessionItem> rights)
+        {
+            var map = new Dictionary<SessionItem, SessionItem>();
+            var used = new HashSet<SessionItem>();
+            bool Free(SessionItem n) => !live.Contains(n.PairId) && !used.Contains(n);
+            void Take(SessionItem l, Func<SessionItem, bool> fits)
+            {
+                if (map.ContainsKey(l)) return;
+                var r = rights.FirstOrDefault(x => x.Kind == l.Kind && !used.Contains(x) && fits(x));
+                if (r is not null) { map[l] = r; used.Add(r); }
+            }
+            foreach (var l in lefts.Where(l => live.Contains(l.PairId))) Take(l, r => r.PairId == l.PairId);
+            foreach (var l in lefts.Where(l => Free(l) && l.Kind != SessionItemKind.Window))
+                Take(l, r => Free(r) && (l.Kind == SessionItemKind.Tab ? l.Url == r.Url : l.Kind == SessionItemKind.Group && l.Title == r.Title));
+            foreach (var l in lefts.Where(l => l.Kind == SessionItemKind.Group && Free(l) && !map.ContainsKey(l)))
+                Take(l, r => Free(r) && Urls(l).SequenceEqual(Urls(r)));
+            foreach (var l in lefts.Where(l => l.Kind == SessionItemKind.Group && Free(l) && !map.ContainsKey(l)))   // one holds every address of the other
+                Take(l, r => Free(r) && (Holds(l, r) || Holds(r, l)));
+            // windows: by content first (=, then ≡, then ≅), and what is left only when both sit at the same position
+            Func<SessionItem, SessionItem, bool>[] byContent =
+            [
+                (l, r) => Signature(l, true) == Signature(r, true),
+                (l, r) => Signature(l, false) == Signature(r, false),
+                (l, r) => Urls(l).SequenceEqual(Urls(r)),
+                (l, r) => lefts.IndexOf(l) == rights.IndexOf(r)
+            ];
+            foreach (var fits in byContent)
+                foreach (var l in lefts.Where(l => l.Kind == SessionItemKind.Window && Free(l) && !map.ContainsKey(l)))
+                    Take(l, r => Free(r) && fits(l, r));
+            return map;
+        }
+
+        /// <summary>The mark of a tab: "=" the same tab in the paired window, "≃" the same address with another title, pin or group (still the same tab), "◀" or "▶" no partner in the paired window.</summary>
+        private string Mark(SessionItem tab)
+        {
+            var onLeft = ReferenceEquals(tab.Root, model.Left);
+            var window = tab.Up(SessionItemKind.Window);
+            var other = window is not null && _partner.TryGetValue(window, out var w) ? w : null;
+            var nth = window?.Tabs().TakeWhile(t => !ReferenceEquals(t, tab)).Count(t => t.Url == tab.Url) ?? 0;   // the second copy of an address pairs with the second copy
+            var match = other?.Tabs().Where(t => t.Url == tab.Url).ElementAtOrDefault(nth);
+            if (match is null) return onLeft ? "◀" : "▶";
+            var (group, matchGroup) = (tab.Parent is { Kind: SessionItemKind.Group } g ? g : null, match.Parent is { Kind: SessionItemKind.Group } mg ? mg : null);
+            var sameGroup = group is null ? matchGroup is null : matchGroup is not null && _partner.TryGetValue(group, out var p) && ReferenceEquals(p, matchGroup);
+            return sameGroup && match.Title == tab.Title && match.Pinned == tab.Pinned ? "=" : "≃";
+        }
     }
 
-    private static void Alone(SessionsCompareViewModel m, SessionItem item, bool onLeft, int depth, List<SessionRow> rows)
+    // "≠" other addresses; "≅" same addresses, other arrangement (loose order, grouping, pins; the order inside a group does not count);
+    // "≡" same arrangement (windows only; a group or session is "=" or "≠"), a name, colour or title differs; "=" nothing differs.
+    private static string Compare(SessionItem l, SessionItem r)
     {
-        var sign = item.Kind == SessionItemKind.Tab ? m.MarkOf(item) : onLeft ? "◀" : "▶";
-        rows.Add(onLeft ? new(item, null, depth, sign) : new(null, item, depth, sign));
-        if (!item.IsExpanded) return;
-        foreach (var child in item.Children) Alone(m, child, onLeft, depth + 1, rows);
+        if (!Urls(l).SequenceEqual(Urls(r))) return Holds(l, r) ? ">" : Holds(r, l) ? "<" : "≠";   // ">" the left side has all of the right side's addresses and more
+        if (l.Kind != SessionItemKind.Window) return Signature(l, true) == Signature(r, true) ? "=" : "≠";   // "≡" and "≅" are for windows only
+        if (Signature(l, false) != Signature(r, false)) return "≅";
+        return Signature(l, true) == Signature(r, true) ? "=" : "≡";
     }
 
-    private static bool Matches(SessionItem l, SessionItem r, HashSet<int?> live)
+    /// <summary>Whether <paramref name="a"/> holds every address of <paramref name="b"/> (each as often as in b) and at least one more; b is not empty.</summary>
+    private static bool Holds(SessionItem a, SessionItem b)
     {
-        var (lp, rp) = (live.Contains(l.PairId), live.Contains(r.PairId));
-        if (lp || rp) return lp && rp && l.PairId == r.PairId && l.Kind == r.Kind; // an alignment by hand excludes automatic partners
-        return AutoMatch(l, r);
+        var have = a.Tabs().GroupBy(t => t.Url).ToDictionary(g => g.Key, g => g.Count());
+        var need = b.Tabs().GroupBy(t => t.Url).ToList();
+        return need.Count > 0 && a.Tabs().Count() > b.Tabs().Count() && need.All(g => have.GetValueOrDefault(g.Key) >= g.Count());
     }
 
-    private static bool AutoMatch(SessionItem l, SessionItem r) => l.Kind == r.Kind && l.Kind switch
-    {
-        SessionItemKind.Tab => l.Url == r.Url,
-        SessionItemKind.Group => l.Title == r.Title,
-        _ => l.Parent is not null && r.Parent is not null && l.Parent.Children.IndexOf(l) == r.Parent.Children.IndexOf(r) // windows: same position
-    };
+    private static IEnumerable<string> Urls(SessionItem n) => n.Tabs().Select(t => t.Url).Order(StringComparer.Ordinal);
 
-    private static string PairSign(SessionsCompareViewModel m, SessionItem l, SessionItem r)
+    private static string Signature(SessionItem n, bool labels)
     {
-        if (l.Kind == SessionItemKind.Tab) return m.MarkOf(l);
-        var lt = l.Tabs().ToList(); var rt = r.Tabs().ToList();
-        var same = (l.Kind != SessionItemKind.Group || l.Title == r.Title) && lt.Count == rt.Count && l.Color == r.Color && lt.All(t => m.MarkOf(t) == "=") && rt.All(t => m.MarkOf(t) == "=");
-        return same ? "=" : "≠";
+        var parts = n.Children.Select(c => Signature(c, labels));
+        return n.Kind switch
+        {
+            SessionItemKind.Tab => $"{n.Url}|{n.Pinned}" + (labels ? $"|{n.Title}" : ""),
+            SessionItemKind.Group => $"[{(labels ? $"{n.Title}|{n.Color}:" : "")}{string.Join(",", parts.Order(StringComparer.Ordinal))}]",
+            SessionItemKind.Session => string.Join(";", parts.Order(StringComparer.Ordinal)),
+            _ => $"W({string.Join(",", parts)})"
+        };
     }
 }

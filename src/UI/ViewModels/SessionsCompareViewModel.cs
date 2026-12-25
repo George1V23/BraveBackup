@@ -131,16 +131,6 @@ public sealed class SessionsCompareViewModel
         return session;
     }
 
-    /// <summary>The comparison mark of a tab: "=" the same tab on the other side, "≠" the same address with another title, pin or group, "◀" or "▶" only on this side.</summary>
-    public string MarkOf(SessionItem tab)
-    {
-        var onLeft = ReferenceEquals(tab.Root, Left);
-        var match = (onLeft ? Right : Left).Tabs().FirstOrDefault(t => t.Url == tab.Url);
-        if (match is null) return onLeft ? "◀" : "▶";
-        static string GroupOf(SessionItem t) => t.Parent?.Kind == SessionItemKind.Group ? t.Parent.Title : "";
-        return match.Title == tab.Title && match.Pinned == tab.Pinned && GroupOf(match) == GroupOf(tab) ? "=" : "≠";
-    }
-
     /// <summary>Gets whether the node was cut and waits to be pasted (shown dimmed).</summary>
     public bool IsCut(SessionItem node) => _cutSources.Any(c => ReferenceEquals(c, node));
 

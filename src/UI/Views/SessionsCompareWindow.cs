@@ -118,7 +118,7 @@ public sealed class SessionsCompareWindow : Window
     private Border Cell(SessionRow r, bool left)
     {
         var item = left ? r.Left : r.Right;
-        var tint = item is null ? "#14808080" : r.Sign == "≠" ? "#33D9534F" : r.Sign is "◀" or "▶" ? "#335B8DEF" : "#00000000";
+        var tint = item is null ? "#14808080" : r.Sign == "≠" ? "#33D9534F" : r.Sign == "≅" ? "#33D29922" : r.Sign is "◀" or "▶" ? "#335B8DEF" : "#00000000";
         var line = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(r.Depth * 18, 0, 0, 0), Spacing = 4 };
         if (item is { Children.Count: > 0 })
         {
@@ -181,7 +181,7 @@ public sealed class SessionsCompareWindow : Window
             var sign = new TextBlock
             {
                 Text = r.Sign, VerticalAlignment = VerticalAlignment.Center, FontSize = 14,
-                Foreground = new SolidColorBrush(Color.Parse(r.Sign switch { "=" => "#909090", "≠" => "#E5534B", _ => "#3FB950" }))
+                Foreground = new SolidColorBrush(Color.Parse(r.Sign switch { "=" or "≃" => "#909090", "≡" => "#2EA8A8", "≅" => "#D29922", ">" or "<" => "#58A6FF", "≠" => "#E5534B", _ => "#3FB950" }))
             };
             var middle = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Spacing = 2 };
             middle.Children.Add(sign);

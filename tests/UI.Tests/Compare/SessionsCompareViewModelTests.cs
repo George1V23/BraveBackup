@@ -27,6 +27,7 @@ public sealed class SessionsCompareViewModelTests
     }
 
     private static SessionItem Find(SessionItem root, string title) => Enumerate(root).First(n => n.Title == title);
+    private static string Mark(SessionsCompareViewModel vm, SessionItem item) => SessionAlignment.Align(vm).First(r => ReferenceEquals(r.Left, item) || ReferenceEquals(r.Right, item)).Sign;
     private static IEnumerable<SessionItem> Enumerate(SessionItem n) => new[] { n }.Concat(n.Children.SelectMany(Enumerate));
 
     [Fact]
@@ -36,8 +37,8 @@ public sealed class SessionsCompareViewModelTests
         var group = Find(vm.Left, "Work");
         Assert.Equal(["A", "B"], group.Children.Select(c => c.Title)); Assert.Equal(1, group.Color);
         Assert.True(Find(vm.Left, "Pin").Pinned);
-        Assert.Equal("≠", vm.MarkOf(Find(vm.Left, "A")));               // same address, another title
-        Assert.Equal("◀", vm.MarkOf(Find(vm.Left, "B"))); Assert.Equal("▶", vm.MarkOf(Find(vm.Right, "E")));
+        Assert.Equal("◀", Mark(vm, Find(vm.Left, "A")));               // same address, but the tab sits in a group that faces nothing: no partner row
+        Assert.Equal("◀", Mark(vm, Find(vm.Left, "B"))); Assert.Equal("▶", Mark(vm, Find(vm.Right, "E")));
     }
 
     [Fact]
@@ -72,7 +73,62 @@ public sealed class SessionsCompareViewModelTests
         var left = Component(new SessionWindowData(1, 1, null, [Tab(1, 0, "https://a.test/", "A", group: "g1"), Tab(2, 1, "https://b.test/", "B", group: "g2")], [g1, g2]));
         var right = Component(new SessionWindowData(1, 1, null, [Tab(1, 0, "https://a.test/", "A", group: "g1")], [g1]));
         var map = SessionAlignment.Align(new SessionsCompareViewModel(left, right, "L", "R")).Select(r => $"{r.Left?.Title ?? "-"}|{r.Sign}|{r.Right?.Title ?? "-"}").ToList();
-        Assert.Equal(["L|≠|R", "Window 1|≠|Window 1", "Dupe|=|Dupe", "A|=|A", "Dupe|◀|-", "B|◀|-"], map);
+        Assert.Equal(["L|>|R", "Window 1|>|Window 1", "Dupe|=|Dupe", "A|=|A", "Dupe|◀|-", "B|◀|-"], map);
+    }
+
+    private static string WindowSign(SessionsCompareViewModel vm, int leftWindow = 0) => SessionAlignment.Align(vm).First(r => ReferenceEquals(r.Left, vm.Left.Children[leftWindow]) && r.Right is not null).Sign;
+
+    private static SessionsCompareViewModel OneWindowEach(SessionWindowData left, SessionWindowData right) => new(Component(left), Component(right), "L", "R");
+
+    [Fact]
+    public void WindowsAndGroupsShowIdenticalIsomorphicOrDifferent()
+    {
+        SessionTabData[] Tabs(string g1, string g2) => [Tab(1, 0, "https://a.test/", "A", group: g1), Tab(2, 1, "https://b.test/", "B", group: g1), Tab(3, 2, "https://c.test/", "C", group: g2)];
+        var work = new SessionGroupData("g", "Work", 1, false);
+        var baseline = new SessionWindowData(1, 1, null, Tabs("g", "g"), [work]);
+        Assert.Equal("=", WindowSign(OneWindowEach(baseline, baseline)));
+        // same tabs, the group only has another name and colour: identical arrangement
+        Assert.Equal("≡", WindowSign(OneWindowEach(baseline, new SessionWindowData(1, 1, null, Tabs("g", "g"), [new SessionGroupData("g", "Play", 5, false)]))));
+        // the order inside a group does not count
+        Assert.Equal("=", WindowSign(OneWindowEach(new SessionWindowData(1, 1, null, [Tab(1, 0, "https://a.test/", "A", group: "g"), Tab(2, 1, "https://b.test/", "B", group: "g")], [work]),
+                                                   new SessionWindowData(1, 1, null, [Tab(1, 0, "https://b.test/", "B", group: "g"), Tab(2, 1, "https://a.test/", "A", group: "g")], [work]))));
+        // same addresses grouped differently, or loose: isomorphic
+        Assert.Equal("≅", WindowSign(OneWindowEach(baseline, new SessionWindowData(1, 1, null, Tabs("g", null!), [work]))));
+        // the other side lacks some addresses: the left side has more
+        Assert.Equal(">", WindowSign(OneWindowEach(baseline, new SessionWindowData(1, 1, null, [Tab(1, 0, "https://a.test/", "A")], []))));
+        // another address: different
+        Assert.Equal("≠", WindowSign(OneWindowEach(baseline, new SessionWindowData(1, 1, null, [Tab(1, 0, "https://z.test/", "Z")], []))));
+    }
+
+    [Fact]
+    public void AGroupWithAnotherNameStillPairsWithTheGroupHoldingTheSameAddressesAndAligningByHandReevaluatesEverySign()
+    {
+        var left = Component(new SessionWindowData(1, 1, null, [Tab(1, 0, "https://a.test/", "A", group: "g")], [new SessionGroupData("g", "Work", 1, false)]),
+                             new SessionWindowData(2, 1, null, [Tab(2, 0, "https://z.test/", "Z")], []));
+        var right = Component(new SessionWindowData(1, 1, null, [Tab(1, 0, "https://y.test/", "Y")], []),
+                              new SessionWindowData(2, 1, null, [Tab(2, 0, "https://a.test/", "A", group: "g")], [new SessionGroupData("g", "Play", 2, false)]));
+        var vm = new SessionsCompareViewModel(left, right, "L", "R");
+        Assert.Equal("≡", WindowSign(vm));                                                        // windows pair by content first: window 1 faces the window holding A, not the one at its position
+        Assert.Equal("≠", SessionAlignment.Align(vm).First(r => r.Left?.Title == "Work").Sign);   // the groups pair by content although name and colour differ; groups are only "=" or "≠"
+        Assert.Equal("=", Mark(vm, Find(vm.Left, "A")));
+        vm.AlignPair(vm.Left.Children[0], vm.Right.Children[0]);                                  // by hand with the window holding Y: every sign is re-evaluated
+        Assert.Equal("≠", WindowSign(vm)); Assert.Equal("◀", Mark(vm, Find(vm.Left, "A")));      // tabs match only inside the aligned window
+        Assert.Contains(SessionAlignment.Align(vm), r => r.Left?.Title == "Window 2" && r.Right?.Title == "Window 2");   // and the windows left over pair again
+        vm.Unpair(vm.Left.Children[0]);
+        Assert.Equal("=", Mark(vm, Find(vm.Left, "A")));
+    }
+
+    [Fact]
+    public void AGroupHoldingAllAddressesOfAnotherAndMorePairsWithItAndShowsWhichSideHasMore()
+    {
+        var left = Component(new SessionWindowData(1, 1, null, [Tab(1, 0, "https://f.test/", "Flights", group: "g"), Tab(2, 1, "https://h.test/", "Hotels", group: "g")], [new SessionGroupData("g", "Travel", 1, false)]));
+        var right = Component(new SessionWindowData(1, 1, null, [Tab(1, 0, "https://f.test/", "Flights", group: "g"), Tab(2, 1, "https://h.test/", "Hotels")], [new SessionGroupData("g", "Trip", 2, false)]));
+        var rows = SessionAlignment.Align(new SessionsCompareViewModel(left, right, "L", "R"));
+        Assert.Contains(rows, r => r.Left?.Title == "Hotels" && r.Right is null && r.Sign == "◀"); Assert.Contains(rows, r => r.Left is null && r.Right?.Title == "Hotels" && r.Sign == "▶");
+        Assert.Contains(rows, r => r.Left?.Title == "Travel" && r.Right?.Title == "Trip" && r.Sign == ">");
+        Assert.Contains(rows, r => r.Left?.Title == "Window 1" && r.Right?.Title == "Window 1" && r.Sign == "≅");   // same addresses, grouped differently
+        var swapped = SessionAlignment.Align(new SessionsCompareViewModel(right, left, "R", "L"));
+        Assert.Contains(swapped, r => r.Left?.Title == "Trip" && r.Right?.Title == "Travel" && r.Sign == "<");
     }
 
     [Fact]
@@ -118,7 +174,7 @@ public sealed class SessionsCompareViewModelTests
         var rows = SessionAlignment.Align(vm);
         string Name(SessionItem? n) => n?.Title ?? "-";
         var map = rows.Select(r => $"{Name(r.Left)}|{r.Sign}|{Name(r.Right)}").ToList();
-        Assert.Contains("A|≠|-", map); Assert.Contains("-|≠|A other", map);   // same address, but grouped on one side and loose on the other
+        Assert.Contains("A|◀|-", map); Assert.Contains("-|▶|A other", map);   // same address, but grouped on one side and loose on the other
         Assert.Contains("B|◀|-", map); Assert.Contains("-|▶|E", map);       // only on one side: the other side shows a blank row
         Assert.Contains("Window 1|≠|Window 1", map); Assert.Contains("Window 2|◀|-", map);
         Assert.All(rows, r => Assert.True(r.Left is not null || r.Right is not null));
