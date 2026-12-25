@@ -93,6 +93,17 @@ public sealed class SessionsCompareViewModelTests
     }
 
     [Fact]
+    public void ATabMovedIntoAGroupTakesTheRowBeforeTheLooseTabsBelowIt()
+    {
+        var left = Component(new SessionWindowData(1, 1, null, [Tab(1, 0, "https://n.test/", "News", group: "g"), Tab(2, 1, "https://b.test/", "Blog", group: "g"), Tab(3, 2, "https://s.test/", "Search"), Tab(4, 3, "https://o.test/", "Shop")], [new SessionGroupData("g", "Reading", 1, false)]));
+        var right = Component(new SessionWindowData(1, 1, null, [Tab(1, 0, "https://f.test/", "Flights", group: "h"), Tab(2, 1, "https://h.test/", "Hotels")], [new SessionGroupData("h", "Trip", 2, false)]));
+        var vm = new SessionsCompareViewModel(left, right, "L", "R");
+        vm.SendToOtherSide([Find(vm.Left, "Blog")], move: true);
+        var rows = SessionAlignment.Align(vm).Where(r => r.Left?.Kind == SessionItemKind.Tab || r.Right?.Kind == SessionItemKind.Tab).Select(r => $"{r.Left?.Title ?? "-"}|{r.Right?.Title ?? "-"}");
+        Assert.Equal(["News|Flights", "Search|Blog", "Shop|Hotels"], rows);   // Hotels keeps its place after the group's tabs
+    }
+
+    [Fact]
     public void GroupsAndPinnedTabsAreReadAndTabsAreMarkedAgainstTheOtherSide()
     {
         var vm = Open();

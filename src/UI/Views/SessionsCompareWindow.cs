@@ -240,6 +240,7 @@ public sealed class SessionsCompareWindow : Window
             };
             var middle = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Spacing = 2 };
             middle.Children.Add(sign);
+            if (r.Manual) { var link = new TextBlock { Text = "🔗", FontSize = 9, VerticalAlignment = VerticalAlignment.Center }; ToolTip.SetTip(link, "Aligned by hand"); middle.Children.Add(link); }
             Grid.SetColumn(middle, 1);
             var rightCell = Cell(r, false); Grid.SetColumn(rightCell, 2);
             grid.Children.Add(Cell(r, true)); grid.Children.Add(middle); grid.Children.Add(rightCell);

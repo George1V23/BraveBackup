@@ -52,11 +52,11 @@ public static class SessionAlignment
             {
                 if (!pairs.TryGetValue(l, out var r)) { waiting.Add(l); continue; }
                 var skipped = rights.Take(rights.IndexOf(r)).Where(x => !paired.Contains(x) && done.Add(x)).ToList();
-                Fill(waiting, skipped, depth + 1); waiting.Clear();
+                Fill(waiting, skipped, depth + 1, left.Kind); waiting.Clear();
                 done.Add(r);
                 Pair(l, r, depth + 1);   // a partner met out of order (a swapped pin) faces its left twin here
             }
-            Fill(waiting, rights.Where(r => !paired.Contains(r) && done.Add(r)).ToList(), depth + 1);
+            Fill(waiting, rights.Where(r => !paired.Contains(r) && done.Add(r)).ToList(), depth + 1, left.Kind);
             if (left.Kind == SessionItemKind.Window) Merge(start + 1);
         }
 
@@ -80,15 +80,16 @@ public static class SessionAlignment
         }
 
         /// <summary>
-        /// Shows unpaired left items and unpaired right items of one stretch side by side instead of each facing a blank row: each left tab or group takes the next
+        /// Shows unpaired left items and unpaired right items of one stretch side by side instead of each facing a blank row: each left tab (inside a group) or group takes the next
         /// right item of the same kind (a tab row is "≠", a group pairs like any other and is compared), the rest keep their blank rows.
         /// </summary>
-        private void Fill(List<SessionItem> lefts, List<SessionItem> rights, int depth)
+        private void Fill(List<SessionItem> lefts, List<SessionItem> rights, int depth, SessionItemKind parent)
         {
             var next = 0;
             foreach (var l in lefts)
             {
-                var j = l.Kind == SessionItemKind.Window ? -1 : rights.FindIndex(next, r => r.Kind == l.Kind);
+                var j = l.Kind == SessionItemKind.Window || l.Kind == SessionItemKind.Tab && parent == SessionItemKind.Window ? -1 :   // loose tabs of a window are matched by Merge, in row order, together with those of its groups
+                     rights.FindIndex(next, r => r.Kind == l.Kind);
                 if (j < 0) { Alone(l, true, depth); continue; }
                 for (; next < j; next++) Alone(rights[next], false, depth);
                 var r = rights[next++];
