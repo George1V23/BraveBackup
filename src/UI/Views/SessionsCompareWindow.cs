@@ -110,7 +110,7 @@ public sealed class SessionsCompareWindow : Window
                 row.Children.Add(new Border { Width = 12, Height = 12, CornerRadius = new(6), Background = colour, VerticalAlignment = VerticalAlignment.Center });
                 row.Children.Add(T(n.Title, brush: colour)); break;
             default:
-                row.Children.Add(T("·")); row.Children.Add(T(n.Title.Length == 0 ? "(no title)" : n.Title, n.Title.Length == 0 ? 0.5 : 1)); row.Children.Add(T(n.Url, 0.5, size: 11)); break;
+                row.Children.Add(n.Pinned ? Icon("M8,1 L11,4 L9.5,5.5 L10,9 L6,9 L6.5,5.5 L5,4 Z M8,9 L8,15", "#EF4444", true) : T("·")); row.Children.Add(T(n.Title.Length == 0 ? "(no title)" : n.Title, n.Title.Length == 0 ? 0.5 : 1)); row.Children.Add(T(n.Url, 0.5, size: 11)); break;
         }
         return row;
     }
@@ -189,8 +189,11 @@ public sealed class SessionsCompareWindow : Window
             Grid.SetColumn(middle, 1);
             var rightCell = Cell(r, false); Grid.SetColumn(rightCell, 2);
             grid.Children.Add(Cell(r, true)); grid.Children.Add(middle); grid.Children.Add(rightCell);
-            _rows.Children.Add(grid);
+            // a thin line above every window separates the windows from each other and from the session row
+            var isWindow = (r.Left ?? r.Right)?.Kind == SessionItemKind.Window;
+            _rows.Children.Add(isWindow ? new Border { BorderBrush = new SolidColorBrush(Color.Parse("#60808080")), BorderThickness = new(0, 1, 0, 0), Child = grid } : grid);
         }
+        _rows.Children.Add(new Border { Height = 1, Background = new SolidColorBrush(Color.Parse("#60808080")) });   // and one below the last row
         var log = _model.Log.ToList(); _log.ItemsSource = log; _log.IsVisible = log.Count > 0;
         _status.Text = _model.Status;
         Avalonia.Threading.Dispatcher.UIThread.Post(() => _scroll.Offset = offset, Avalonia.Threading.DispatcherPriority.Loaded);

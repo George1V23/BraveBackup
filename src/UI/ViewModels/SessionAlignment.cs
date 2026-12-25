@@ -116,7 +116,8 @@ public static class SessionAlignment
     private static string Compare(SessionItem l, SessionItem r)
     {
         if (!Urls(l).SequenceEqual(Urls(r))) return Holds(l, r) ? ">" : Holds(r, l) ? "<" : "≠";   // ">" the left side has all of the right side's addresses and more
-        if (l.Kind != SessionItemKind.Window) return Signature(l, true) == Signature(r, true) ? "=" : "≠";   // "≡" and "≅" are for windows only
+        if (l.Kind == SessionItemKind.Group) return "=";   // same addresses: the group's own name and colour do not count; "≡" and "≅" are for windows only
+        if (l.Kind != SessionItemKind.Window) return Signature(l, true) == Signature(r, true) ? "=" : "≠";
         if (Signature(l, false) != Signature(r, false)) return "≅";
         return Signature(l, true) == Signature(r, true) ? "=" : "≡";
     }

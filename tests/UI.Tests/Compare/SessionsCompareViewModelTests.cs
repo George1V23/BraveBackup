@@ -109,7 +109,7 @@ public sealed class SessionsCompareViewModelTests
                               new SessionWindowData(2, 1, null, [Tab(2, 0, "https://a.test/", "A", group: "g")], [new SessionGroupData("g", "Play", 2, false)]));
         var vm = new SessionsCompareViewModel(left, right, "L", "R");
         Assert.Equal("≡", WindowSign(vm));                                                        // windows pair by content first: window 1 faces the window holding A, not the one at its position
-        Assert.Equal("≠", SessionAlignment.Align(vm).First(r => r.Left?.Title == "Work").Sign);   // the groups pair by content although name and colour differ; groups are only "=" or "≠"
+        Assert.Equal("=", SessionAlignment.Align(vm).First(r => r.Left?.Title == "Work").Sign);   // the groups pair by content and name and colour do not count for a group
         Assert.Equal("=", Mark(vm, Find(vm.Left, "A")));
         vm.AlignPair(vm.Left.Children[0], vm.Right.Children[0]);                                  // by hand with the window holding Y: every sign is re-evaluated
         Assert.Equal("≠", WindowSign(vm)); Assert.Equal("◀", Mark(vm, Find(vm.Left, "A")));      // tabs match only inside the aligned window
@@ -127,6 +127,9 @@ public sealed class SessionsCompareViewModelTests
         Assert.Contains(rows, r => r.Left?.Title == "Hotels" && r.Right is null && r.Sign == "◀"); Assert.Contains(rows, r => r.Left is null && r.Right?.Title == "Hotels" && r.Sign == "▶");
         Assert.Contains(rows, r => r.Left?.Title == "Travel" && r.Right?.Title == "Trip" && r.Sign == ">");
         Assert.Contains(rows, r => r.Left?.Title == "Window 1" && r.Right?.Title == "Window 1" && r.Sign == "≅");   // same addresses, grouped differently
+        var vm = new SessionsCompareViewModel(left, right, "L", "R");
+        vm.SendToOtherSide([Find(vm.Left, "Hotels")], move: false);   // a copy of Hotels lands in Trip: same addresses, so "=" although the group name and colour differ
+        Assert.Contains(SessionAlignment.Align(vm), r => r.Left?.Title == "Travel" && r.Right?.Title == "Trip" && r.Sign == "=");
         var swapped = SessionAlignment.Align(new SessionsCompareViewModel(right, left, "R", "L"));
         Assert.Contains(swapped, r => r.Left?.Title == "Trip" && r.Right?.Title == "Travel" && r.Sign == "<");
     }

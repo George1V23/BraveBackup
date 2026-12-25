@@ -53,6 +53,13 @@ static PortableSession Session(bool a)
         ? Window(8, 0, [Tab(0, "d1", "D1", group: "dupe1"), Tab(1, "d2", "D2", group: "dupe1"), Tab(2, "d3", "D3", group: "dupe2"), Tab(3, "d4", "D4", group: "dupe2")], "dupe1", "dupe2")
         : Window(8, 0, [Tab(0, "d1", "D1", group: "dupe1"), Tab(1, "d2", "D2", group: "dupe1")], "dupe1"));
     windows.Add(Window(9, 0, [Tab(0, "e1", "E1", group: "dupe3"), Tab(1, "e2", "E2", group: "dupe3")], "dupe3"));
+    // pinned tabs: same on both sides, pinned on one side only, loose on the other side, and the same pins in another order
+    windows.Add(a
+        ? Window(10, 0, [Tab(0, "inbox", "Inbox", true), Tab(1, "drive", "Drive", true), Tab(2, "pin-only-a", "Pinned only in A", true), Tab(3, "home", "Home")])
+        : Window(10, 0, [Tab(0, "inbox", "Inbox", true), Tab(1, "photos", "Photos (pinned only in B)", true), Tab(2, "home", "Home"), Tab(3, "drive", "Drive")]));
+    windows.Add(a
+        ? Window(11, 0, [Tab(0, "pin-a", "Pin A", true), Tab(1, "pin-b", "Pin B", true), Tab(2, "pin-c", "Pin C")])
+        : Window(11, 0, [Tab(0, "pin-b", "Pin B", true), Tab(1, "pin-a", "Pin A", true), Tab(2, "pin-c", "Pin C")]));
     if (a)
     {
         // only in A: a group the source stored without title, a tab without title, and groups of the remaining colours
