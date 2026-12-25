@@ -401,7 +401,11 @@ public sealed class SessionsCompareViewModel
         var same = ReferenceEquals(items[0].Root, side);
         var pieces = same ? items : items.Select(n => n.Clone(false)).ToList();
         if (same) foreach (var n in items) n.Parent!.Children.Remove(n);
-        if (container is null) { container = new SessionItem(SessionItemKind.Window, "Window"); side.Add(container); at = int.MaxValue; }
+        if (container is null)   // nothing faces it: a new window, at the position of the blank row among the windows
+            {
+                container = new SessionItem(SessionItemKind.Window, "Window");
+                side.Insert(side.Children.Count(w => !items.Contains(w) && RowOf(w) is var r && r >= 0 && r < at), container);
+            }
         var index = container.Children.Count(c => !items.Contains(c) && RowOf(c) is var r && r >= 0 && r < at);
         foreach (var piece in pieces) container.Insert(index++, piece);
         if (!same) foreach (var n in items) n.Parent?.Children.Remove(n);

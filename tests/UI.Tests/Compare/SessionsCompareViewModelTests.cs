@@ -126,6 +126,19 @@ public sealed class SessionsCompareViewModelTests
     }
 
     [Fact]
+    public void ATabDroppedAboveTheOtherSidesFirstWindowMakesANewWindowThere()
+    {
+        var left = Component(new SessionWindowData(1, 1, null, [Tab(1, 0, "https://a.test/", "A"), Tab(2, 1, "https://b.test/", "B")], []),
+            new SessionWindowData(2, 1, null, [Tab(3, 0, "https://m.test/", "M")], []));
+        var right = Component(new SessionWindowData(1, 1, null, [Tab(1, 0, "https://m.test/", "M")], []));
+        var vm = new SessionsCompareViewModel(left, right, "L", "R");   // Window 1 (A, B) has no partner: its rows face blank rows above Right's Window 1
+        vm.DropOnBlank([Find(vm.Left, "A")], Find(vm.Left, "A"), onLeft: false);
+        Assert.Equal(2, vm.Right.Children.Count);
+        Assert.Equal(["A"], vm.Right.Children[0].Tabs().Select(t => t.Title));   // first, not last
+        Assert.Equal(["M"], vm.Right.Children[1].Tabs().Select(t => t.Title));
+    }
+
+    [Fact]
     public void GroupsAndPinnedTabsAreReadAndTabsAreMarkedAgainstTheOtherSide()
     {
         var vm = Open();
